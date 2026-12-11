@@ -5793,6 +5793,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sorcar-orchestration-rpc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sorcar-core",
+ "sorcar-orchestration",
+ "sorcar-rpc",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "sorcar-ptyd"
 version = "0.1.0"
 dependencies = [
@@ -5819,6 +5832,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sorcar-orchestration-rpc",
  "sorcar-rpc",
  "tempfile",
  "tokio",

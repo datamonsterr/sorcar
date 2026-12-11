@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
+use sorcar_orchestration_rpc::OrchestrationModule;
 use sorcar_rpc::discovery::{self, RuntimeInfo};
 use sorcar_rpc::events::{EventBus, register_event_methods};
 use sorcar_rpc::lock::ProfileLock;
@@ -59,6 +60,7 @@ impl RuntimeBuilder {
 
         let mut registry = Registry::new();
         register_event_methods(&mut registry)?;
+        registry.add_module(Arc::new(OrchestrationModule::new(self.profile.dir.clone())))?;
         for module in self.modules {
             registry.add_module(module)?;
         }

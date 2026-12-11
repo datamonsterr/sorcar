@@ -179,8 +179,8 @@ async fn rpc_006_capabilities_and_preflight_guard() -> TestResult {
     )?;
     assert!(caps.contains(&json!("events.v1")));
 
-    // Missing orchestration.v1 -> fails before calling server.
-    let cap_err = match require_capability(&status, "orchestration.v1") {
+    // Missing capability -> fails before calling server.
+    let cap_err = match require_capability(&status, "missing.v1") {
         Ok(()) => return Err("expected capability_missing".into()),
         Err(e) => e,
     };
@@ -392,5 +392,29 @@ async fn rpc_012_single_runtime_per_profile_conflict() -> TestResult {
 
     drop(client);
     first.shutdown().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn orchestration_module_registered_with_capability() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let profile = Profile::at(dir.path());
+    let handle = RuntimeBuilder::new(profile.clone()).start().await?;
+
+    let client = Client::connect(handle.info()).await?;
+    let status = client.status().await?;
+    let caps = opt(
+        status.get("capabilities").and_then(Value::as_array),
+        "missing capabilities",
+    )?;
+    assert!(caps.contains(&json!("orchestration.v1")));
+    assert_eq!(
+        status.pointer("/modules/orchestration/initialized"),
+        Some(&json!(false))
+    );
+    assert!(!dir.path().join("sorcar.db").exists());
+
+    drop(client);
+    handle.shutdown().await?;
     Ok(())
 }
