@@ -1,8 +1,9 @@
-//! Headless, I/O-free chat and account model: agent chats are SO runs.
+//! Chat and account model and services: agent chats are SO runs.
 //!
 //! Everything here is plain data plus pure reducers and functions, so a service layer can
 //! drive it from SO events and a GPUI view can render [`view::ChatViewModel`]. Only
-//! [`service`] (the async chat service over SO) and [`store`] (its SQLite record) do I/O.
+//! [`service`] (the async chat service over SO), [`store`] (its SQLite record) and
+//! [`accounts::AccountService`] do I/O.
 
 pub mod accounts;
 pub mod composer;
