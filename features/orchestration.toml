@@ -1,0 +1,373 @@
+# Orchestration: Orca's coordinator/worker UX (runs, task DAG, ask/reply, review) executed on SO runs.
+# Mapping (see OPEN_QUESTIONS.md): orchestration Run = one SO session; worker dispatch = SO spawn_agent;
+# worker = SO run; ask/reply = SO ask_parent / send_message(kind=answer); review gate = SO review + accept/reject.
+
+[[feature]]
+id = "ORCH-001"
+title = "Create an orchestration run bound to a coordinator"
+source = "orca: src/cli/specs/orchestration.ts (run-create); skill-guides/orchestration/references/coordinator-loop.md"
+acceptance = [
+  "given no run, when run-create --objective 'ship X' is called, then a run with that objective exists, is bound to the caller and is the default for later commands",
+  "given two runs created in sequence, when a command omits --run, then it targets the newest run",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-002"
+title = "Create tasks with dependencies (DAG)"
+source = "orca: src/main/runtime/orchestration/db/tasks/task-store.ts"
+acceptance = [
+  "given run R, when task-create with no deps, then the task status is ready",
+  "given task A pending, when task B is created with deps [A], then B is pending; given A completed, B is created ready",
+  "given a dep from another run, when task-create, then it fails with 'Dependency task <id> must belong to run <R>'",
+  "given task-create with no run bound, when called, then it fails with 'Run is required'",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-003"
+title = "Dependency completion promotes pending tasks"
+source = "orca: src/main/runtime/orchestration/db/decision-gates/decision-gate-resolution.test.ts"
+acceptance = [
+  "given B depends on A and C, when A completes, then B stays pending; when C completes, then B becomes ready",
+  "given a dependency cycle would be created by task-update deps, when applied, then it is refused",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-004"
+title = "--deps flag parsing"
+source = "orca: src/main/runtime/orchestration/coordinator/dispatch/task-deps-flag.ts"
+acceptance = [
+  "given --deps '[\"task_a\",\"task_b\"]', when parsed, then deps are [task_a, task_b]",
+  "given --deps '[task_a,task_b]' (quotes stripped by a shell), when parsed, then it is accepted because every element is a generated task id",
+  "given --deps 'task_a', when parsed, then it fails 'Invalid --deps: must be a JSON array of task IDs'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-005"
+title = "Dispatch a ready task to a worker as an SO run"
+source = "orca: src/cli/specs/orchestration-worker-specs.ts (worker-start); so: SPEC.md §7.2"
+acceptance = [
+  "given ready task T in run R, when worker-start --task T --agent auto, then SO spawn_agent is called with the task spec as prompt, T becomes dispatched and the dispatch records the SO run id",
+  "given task T is pending, when worker-start --task T, then it fails with data {taskId, status:'pending', unmetDependencies:[...]} and no SO run is spawned",
+  "given --effort high without --model, when worker-start, then it is rejected before any spawn",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-006"
+title = "Worker preamble identifies task and dispatch"
+source = "orca: src/main/runtime/orchestration/workers/launch/worker-dispatch-preamble.ts"
+acceptance = [
+  "given a dispatched worker, when its prompt is built, then it contains the task id, the dispatch id and the commands for ask, escalation and worker_done with those ids filled in",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-007"
+title = "Worker isolation: worktree per worker"
+source = "orca: docs/site/content/docs/cli/orchestration.mdx (--worktree); so: SPEC.md §7.3"
+acceptance = [
+  "given --worktree new (default), when a worker is dispatched in a git repo, then the SO run uses isolation worktree and the task records the run's branch (prefix so/)",
+  "given --worktree current, when dispatched, then the run uses isolation none with cwd = the caller's workspace",
+  "given SO warns that the tree is dirty, when dispatched, then the warning is attached to the dispatch receipt",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-008"
+title = "SO worktrees appear as workspaces"
+source = "so: SPEC.md §7.3 (worktree_created event)"
+acceptance = [
+  "given an SO run that emits worktree_created{path, branch}, when processed, then a workspace for that path appears in sorcar's list, linked to the task and marked as SO-owned",
+  "given worktree_removed for that run, when processed, then the workspace is removed from the list without sorcar running git worktree remove itself",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-009"
+title = "worker_done settles dispatch and task"
+source = "orca: src/main/runtime/orchestration/workers/lifecycle/lifecycle-reconciliation.test.ts; src/cli/specs/orchestration-send-spec.ts"
+acceptance = [
+  "given dispatch D for task T, when worker_done --outcome succeeded arrives with D's ids, then D and T are completed and T's dependents are re-evaluated",
+  "given worker_done --outcome failed, when processed, then D and T are failed",
+  "given an identical worker_done replayed, when processed, then nothing changes; given a worker_done naming a dispatch it does not own, then it is rejected",
+  "given worker_done without --outcome, when sent, then it fails with invalid_argument",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-010"
+title = "SO run terminal states settle the dispatch"
+source = "so: SPEC.md §7.1; orca: docs cli/orchestration.mdx (exit without report)"
+acceptance = [
+  "given a dispatched SO run that reaches succeeded without a worker_done, when processed, then the task is completed with the SO run report as its result",
+  "given an SO run that ends failed or cancelled, when processed, then the dispatch fails, the task returns to ready (or failed if the breaker trips) and the coordinator gets an escalation naming the run state",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-011"
+title = "Circuit breaker after 3 failed attempts"
+source = "orca: src/main/runtime/orchestration/db/dispatch-context/dispatch-circuit-breaker.ts; task-start-claim.ts"
+acceptance = [
+  "given task T whose dispatches failed twice, when a third attempt fails, then the dispatch is circuit_broken and T is failed",
+  "given T is circuit broken, when worker-start --retry-of <broken dispatch>, then it fails with a message containing 'failed 3 times' and no SO run is spawned",
+  "given T is set back to ready by the coordinator, when dispatched again, then a fresh attempt series starts at count zero",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-012"
+title = "Retry a task reusing the previous workspace and agent"
+source = "orca: src/cli/specs/orchestration-worker-specs.ts (--retry-of)"
+acceptance = [
+  "given failed dispatch D on agent codex in worktree W, when worker-start --task T --retry-of D, then the new run uses harness codex and cwd W",
+  "given W no longer exists, when retried without --worktree, then it fails naming the missing workspace",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "ORCH-013"
+title = "Worker asks the coordinator a question"
+source = "orca: src/cli/specs/orchestration.ts (ask); so: crates/so-supervisor/tests/comm/ask_parent.rs"
+acceptance = [
+  "given a worker run, when it asks 'which database?' with options [sqlite, postgres], then the coordinator's inbox has a question message with those options and the task shows waiting",
+  "given ask --timeout-ms 2000 and no reply, when the timeout passes, then the ask returns timed out, exits 1 and the question stays pending with its message id",
+  "given --timeout-ms 0 or 1800001, when called, then it is rejected (allowed 1..1800000)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-014"
+title = "Coordinator replies to a question"
+source = "orca: src/cli/specs/orchestration.ts (reply); so: SPEC.md §9 send_message kind answer"
+acceptance = [
+  "given a pending question M from run X, when reply --id M --body 'sqlite', then SO send_message(run X, 'sqlite', kind answer) is called and the worker's ask returns 'sqlite'",
+  "given M already answered, when replied again, then the second reply is delivered as a normal message, not a second answer",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-015"
+title = "Escalations reach the coordinator"
+source = "orca: src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.test.ts; so: crates/so-supervisor/tests/comm/stalls.rs"
+acceptance = [
+  "given a worker sends --type escalation with subject 'Blocked: no repo access', when processed, then the coordinator inbox has it with priority high",
+  "given SO marks a run escalated after 3 nudges, when processed, then an escalation message for that dispatch is added to the coordinator inbox once",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-016"
+title = "Coordinator inbox: check consumes FIFO"
+source = "orca: src/cli/specs/orchestration.ts (check, inbox)"
+acceptance = [
+  "given 3 unread messages, when check runs, then they are returned oldest first as one delivery and marked handled; a second check prints 'No messages.'",
+  "given check --peek, when run, then messages are returned and remain unread",
+  "given check --wait and no mail, when a worker_done arrives 2 s later, then check returns it without waiting for the timeout",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-017"
+title = "Passive progress notes do not wake the coordinator"
+source = "orca: src/cli/orchestration/tasks/task-update-note.test.ts; src/shared/orchestration/mailbox/agent-status-rule.ts"
+acceptance = [
+  "given an active worker, when task-update --note 'step 2/5' is sent, then the task's latest note is 'step 2/5' and no coordinator wake is triggered",
+  "given --note together with --status, when sent, then it fails invalid_argument '--note is for passive worker updates and cannot be combined with --status.'",
+  "given a note of 501 characters, when sent, then it is rejected",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-018"
+title = "Review gate on worker runs"
+source = "so: SPEC.md §7.5; crates/so-supervisor/tests/comm/review_gate.rs"
+acceptance = [
+  "given a task dispatched with review on and checks ['cmd:cargo test'], when the run finishes and checks pass, then the task shows 'pending review' with the check results",
+  "given failed checks after check_attempts, when processed, then the task shows pending review marked blocked with the failed check names",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-019"
+title = "Review the diff of a pending run"
+source = "so: SPEC.md §7.5 get_run diff; crates/so-supervisor/tests/comm/landing.rs (get_run_diff_*)"
+acceptance = [
+  "given a run at pending_review with a worktree, when its review is opened, then sorcar shows base, branch, stat and per-file diffs from get_run(diff:true)",
+  "given truncated=true from SO, when shown, then a 'diff truncated at 64 KiB' notice and an 'open worktree' action are shown",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-020"
+title = "Accept a reviewed run (optionally merging)"
+source = "so: crates/so-supervisor/tests/comm/landing.rs; review_gate.rs (review_passes_then_accept)"
+acceptance = [
+  "given a run at pending_review, when accepted without merge, then the run is succeeded, the task completed, and the merge command 'git -C <repo> merge <branch>' is shown",
+  "given accept with merge and a clean base on the spawn branch, when accepted, then the branch is merged and the SO worktree workspace disappears",
+  "given accept with merge and a conflict, when accepted, then the error names the conflicting files and the run stays pending_review",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-021"
+title = "Reject a reviewed run with feedback"
+source = "so: crates/so-supervisor/tests/comm/review_gate.rs (reject_sends_feedback_on_the_same_session)"
+acceptance = [
+  "given a run at pending_review, when rejected with feedback 'rename it', then the same native session resumes, the run goes to running and the task back to dispatched",
+  "given feedback that is blank or whitespace, when rejected, then it is refused before calling SO",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-022"
+title = "Decision gates block tasks until resolved"
+source = "orca: src/main/runtime/orchestration/db/decision-gates/decision-gate-resolution.test.ts"
+acceptance = [
+  "given task T with a pending gate G, when T's deps complete, then T is blocked, not ready",
+  "given gate-resolve G yes twice, when processed, then both succeed and T becomes ready; a later gate-resolve G no fails with answer_conflict",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-023"
+title = "DAG convergence and stuck detection"
+source = "orca: src/main/runtime/orchestration/coordinator/coordinator-dag-convergence.ts"
+acceptance = [
+  "given a run with no tasks, when evaluated, then the state is empty; with all tasks completed or failed, all-done",
+  "given only blocked tasks and none active, when evaluated, then state is stuck and the message says 'N tasks blocked with no active tasks'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-024"
+title = "Send messages to workers"
+source = "orca: src/cli/specs/orchestration-send-spec.ts; so: crates/so-supervisor/tests/comm/messages.rs"
+acceptance = [
+  "given a running worker dispatch D, when send --to dispatch:D --body 'also update docs', then SO send_message delivers it live to D's run",
+  "given a finished worker, when sent a message, then its native session resumes and the receipt says 'resumed'",
+  "given --to @all, when sent, then every live dispatch of the sender's run (not the coordinator) receives it",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-025"
+title = "Cancel a worker and its subtree"
+source = "orca: src/cli/specs/orchestration.ts (task cancel); so: SPEC.md §13 cancel_agent"
+acceptance = [
+  "given a worker run with one child run, when the task is cancelled, then SO cancel_agent cancels both runs, the dispatch fails and the task is failed with result 'cancelled'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-026"
+title = "Task and worker list views"
+source = "orca: src/cli/orchestration/tasks/task-list-full.test.ts; orchestration-worker-specs.ts (worker-list)"
+acceptance = [
+  "given tasks in states pending, ready and completed, when task-list runs, then rows print as '<id> [<status>] <title>' with the title cut at 60 code units without splitting an emoji",
+  "given task-list --ready, when run, then only ready tasks are listed",
+  "given worker-list --limit 101, when run, then it is rejected (1-100)",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-027"
+title = "Idempotent orchestration mutations"
+source = "orca: src/cli/specs/orchestration.ts (request-show, --retry-request); src/cli/orchestration/recovery/older-runtime-run-binding.test.ts"
+acceptance = [
+  "given worker-start with request id Q whose reply was lost, when re-run with --retry-request Q, then the original receipt is returned and no second SO run is spawned",
+  "given request id Q reused with different parameters, when sent, then it fails with request_mismatch",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "ORCH-028"
+title = "Orchestration state survives restart and reconciles with SO"
+source = "orca: docs cli/orchestration.mdx; so: crates/so-supervisor/tests/supervisor.rs (reconcile_*)"
+acceptance = [
+  "given a run with a dispatched task whose SO run finished while sorcar was closed, when sorcar starts, then the task is settled from the SO run's final state",
+  "given a dispatched task whose SO run id is unknown to SO, when reconciled, then the dispatch is marked lost and an escalation is raised",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-029"
+title = "Live run timeline per orchestration"
+source = "so: SPEC.md §12, §14 (session timeline); orca: docs model/agents-sessions.mdx"
+acceptance = [
+  "given a run with three worker runs, when SO events state_changed, failover and question_asked arrive, then the timeline model has one lane per worker with state segments and markers in timestamp order",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "ORCH-030"
+title = "Nested worker depth limit"
+source = "orca: docs cli/orchestration.mdx (depth); so: crates/so-supervisor/tests/runs.rs (depth_two_caller_cannot_spawn...)"
+acceptance = [
+  "given a worker at SO depth 2, when it tries to start a helper worker, then it fails with SO DEPTH_LIMIT (-32001) and the error is shown to the worker",
+]
+headless = true
+parity = "spec"
+priority = "p1"

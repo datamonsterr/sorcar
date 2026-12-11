@@ -1,0 +1,173 @@
+# Simple editor: open, edit, save files in a workspace; file tree; quick open; find in files.
+
+[[feature]]
+id = "EDIT-001"
+title = "Open, edit, save and reopen a file"
+source = "orca: tests/e2e/golden-journeys/golden-file-open-edit-save.spec.ts"
+acceptance = [
+  "given README.md in workspace W, when opened, then the buffer equals the file content and the tab title is 'README.md'",
+  "given the buffer with text appended, when saved, then the file on disk equals the buffer and git status shows README.md modified",
+  "given the tab closed and reopened, when loaded, then the saved text is present",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-002"
+title = "Dirty state and close confirmation"
+source = "orca: src/shared/workspace-layout/commands/workspace-layout-commands.test.ts"
+acceptance = [
+  "given an edited unsaved buffer, when queried, then dirty=true; after save, dirty=false",
+  "given a dirty editor tab, when close is requested without force, then it is refused with editor_tab_has_unsaved_draft and other tabs in the same request still close",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-003"
+title = "External change reload and conflict"
+source = "orca: src/renderer/src/components/editor/external-changes/reload-from-disk/editor-reload-from-disk.test.ts"
+acceptance = [
+  "given a clean open buffer, when the file changes on disk, then the buffer reloads to the new content",
+  "given a dirty buffer, when the file changes on disk, then the buffer is kept and a conflict state offers reload, keep, or compare",
+  "given the file is deleted on disk, when detected, then the tab shows deleted state and keeps its content",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-004"
+title = "Save refused while disk changed underneath"
+source = "orca: src/renderer/src/components/editor/autosave/editor-autosave-conflict-flow.test.ts"
+acceptance = [
+  "given disk content 'agent write' differs from the buffer's baseline and the buffer is dirty, when saved, then save fails with 'changed on disk', the disk is untouched and the buffer stays dirty",
+  "given sorcar's own save, when the watcher reports it, then the buffer is not marked as externally changed",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-005"
+title = "Line endings preserved"
+source = "orca: src/renderer/src/components/editor/diff/monaco-view/diff-model-line-ending.test.tsx; docs settings.mdx"
+acceptance = [
+  "given a CRLF file, when opened, edited and saved, then all lines still end with CRLF",
+  "given a new file on Linux, when saved, then it uses LF",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-006"
+title = "Binary and large files"
+source = "orca: docs/site/content/docs/editing/viewers.mdx"
+acceptance = [
+  "given a file containing NUL bytes, when opened, then it is not loaded into the text buffer and a 'binary file' placeholder with size is shown",
+  "given a text file over the size limit (default 10 MiB), when opened, then it opens read-only with a notice",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-007"
+title = "Opening an already open file focuses its tab"
+source = "orca: src/shared/workspace-layout/commands/workspace-layout-commands.test.ts"
+acceptance = [
+  "given /w/a.ts already open, when opened again, then the existing tab is focused and no second tab is created",
+  "given a preview tab for b.ts, when c.ts is opened as preview, then c.ts replaces b.ts in the same tab",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-008"
+title = "File tree listing"
+source = "orca: docs/site/content/docs/editing/file-explorer.mdx; src/shared/file-listing/file-name-filter-tokens.test.ts"
+acceptance = [
+  "given entries '100', '9', '99', dir 'z/', when listed, then 'z/' first then '9', '99', '100' (directories first, natural order)",
+  "given .git and gitignored entries, when listed, then .git is hidden and gitignored entries are marked ignored",
+  "given a file created on disk, when the tree is watched, then it appears within 2 s",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-009"
+title = "File operations in the tree"
+source = "orca: docs/site/content/docs/editing/file-explorer.mdx"
+acceptance = [
+  "given file a.txt, when renamed to b.txt, then a.txt is gone, b.txt has the same content and an open tab follows the new path",
+  "given a new file request 'dir/new.rs', when created, then the file exists and opens in the editor",
+  "given a delete request, when confirmed, then the file is moved to the OS trash (not unlinked) and its tab closes",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-010"
+title = "Quick open (fuzzy file search)"
+source = "orca: src/shared/quick-open/quick-open-path-search.test.ts; quick-open-filter.test.ts"
+acceptance = [
+  "given files main.go and cmd/server/main.go, when querying './main.go', then results are ['main.go', 'cmd/server/main.go'] in that order",
+  "given query '.\\\\src\\\\foo.ts', when normalised, then it matches src/foo.ts",
+  "given a nested registered worktree at src/wt, when listing, then files under src/wt are excluded but src/wt-keep.ts is included",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "EDIT-011"
+title = "Find in files"
+source = "orca: src/shared/file-search/text-search.test.ts"
+acceptance = [
+  "given exclude './dist, out', when the search args are built, then excludes are '!/dist', '!out', '!{.git,.jj}' and VCS dirs stay excluded even with include '*'",
+  "given include 'src', when expanded, then globs are '**/src' and '**/src/**'",
+  "given 500 matches and maxResults 100, when searched, then 100 results are returned with truncated=true, files sorted by path",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-012"
+title = "Syntax highlighting"
+source = "orca: docs/site/content/docs/editing/monaco.mdx"
+acceptance = [
+  "given a .rs, .ts, .py, .md, .toml or .json file, when highlighted, then keywords, strings and comments get distinct token kinds matching recorded fixtures",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-013"
+title = "Find and replace in a buffer"
+source = "orca: src/shared/keybindings/definitions-core-*.ts (Mod+F, Mod+H)"
+acceptance = [
+  "given a buffer with 3 occurrences of 'foo', when finding 'foo', then 3 matches are reported; when replace-all with 'bar', then 0 'foo' remain and dirty=true",
+  "given regex mode and pattern 'f(o+)', when replacing with 'g$1', then 'foo' becomes 'goo'",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "EDIT-014"
+title = "Undo and redo"
+source = "orca: docs/site/content/docs/editing/monaco.mdx"
+acceptance = [
+  "given typing 'abc' then undo, when applied, then the buffer equals the original; redo restores 'abc'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
