@@ -6250,6 +6250,7 @@ dependencies = [
  "sorcar-terminal",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "trash",
  "unicode-normalization",
 ]

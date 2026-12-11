@@ -21,6 +21,7 @@ unicode-normalization.workspace = true
 trash.workspace = true
 thiserror.workspace = true
 sorcar-terminal.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

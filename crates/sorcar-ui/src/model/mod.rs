@@ -9,3 +9,4 @@ pub mod keymap;
 pub mod layout;
 pub mod shell;
 pub mod source_control;
+pub mod terminal;
