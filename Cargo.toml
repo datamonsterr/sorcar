@@ -28,11 +28,15 @@ sorcar-core = { path = "crates/sorcar-core" }
 sorcar-git = { path = "crates/sorcar-git" }
 sorcar-runtime = { path = "crates/sorcar-runtime" }
 sorcar-rpc = { path = "crates/sorcar-rpc" }
-tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal", "process"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
 assert_cmd = "2"
 predicates = "3"
+portable-pty = "0.9"
+alacritty_terminal = "0.26"
+base64 = "0.22"
+nix = { version = "0.30", features = ["signal", "process"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

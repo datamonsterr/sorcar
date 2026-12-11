@@ -12,6 +12,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-002"
@@ -26,6 +27,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-003"
@@ -39,6 +41,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-004"
@@ -50,6 +53,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-005"
@@ -61,6 +65,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-006"
@@ -73,6 +78,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-007"
@@ -84,6 +90,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-008"
@@ -96,6 +103,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-009"
@@ -109,6 +117,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-010"
@@ -133,6 +142,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-012"
@@ -146,6 +156,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-013"
@@ -158,6 +169,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-014"
@@ -182,6 +194,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-016"
@@ -195,6 +208,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-017"
@@ -207,6 +221,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-018"
@@ -219,6 +234,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-019"
@@ -232,6 +248,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-020"
@@ -245,6 +262,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "TERM-021"
@@ -256,6 +274,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "TERM-022"
@@ -267,3 +286,4 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"

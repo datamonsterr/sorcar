@@ -1,0 +1,57 @@
+{
+  "cols": 10,
+  "rows": 4,
+  "cursor": {"col": 3, "row": 0},
+  "alt_screen": true,
+  "cells": [
+    [
+      {"char": "a", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "l", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "t", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "!", "fg": {"Named": "Red"}, "bg": {"Indexed": 17}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ]
+  ],
+  "scrollback": []
+}
