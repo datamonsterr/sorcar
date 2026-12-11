@@ -64,6 +64,7 @@ headless = true
 parity = "oracle"
 status = "done"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-006"
