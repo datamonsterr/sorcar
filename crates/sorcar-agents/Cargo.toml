@@ -12,7 +12,18 @@ workspace = true
 
 [dependencies]
 so-core.workspace = true
+so-accounts.workspace = true
+sorcar-so = { path = "../sorcar-so" }
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
 unicode-segmentation.workspace = true
+
+[dev-dependencies]
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+so-supervisor.workspace = true
+so-testkit.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

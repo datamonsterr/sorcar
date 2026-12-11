@@ -5729,7 +5729,14 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "so-accounts",
  "so-core",
+ "so-supervisor",
+ "so-testkit",
+ "sorcar-so",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "unicode-segmentation",
 ]
 
