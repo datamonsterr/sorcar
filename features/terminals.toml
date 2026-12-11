@@ -1,0 +1,269 @@
+# Terminals: PTY sessions owned by sorcar, scoped to workspaces.
+
+[[feature]]
+id = "TERM-001"
+title = "Spawn a shell terminal in the workspace directory"
+source = "orca: tests/e2e/golden-journeys/golden-shell-command.spec.ts; golden-fresh-profile-terminal.spec.ts"
+acceptance = [
+  "given workspace W at path P, when a terminal is opened in W, then a PTY is alive and 'pwd' prints P",
+  "given the terminal, when 'echo marker-123' and Enter are written, then the output stream contains 'marker-123' within 5 s",
+  "given the output stream, when the shell starts, then no leaked terminal-query reply (e.g. CSI '997;1n') appears in the visible buffer",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-002"
+title = "Default shell selection"
+source = "orca: src/main/providers/local-pty/local-pty-session-operations.ts; spawn-options-assembly.test.ts"
+acceptance = [
+  "given SHELL='/usr/bin/fish ' on POSIX, when the default shell is resolved, then it is '/usr/bin/fish' launched as a login shell",
+  "given SHELL unset on POSIX, when resolved, then the first existing of /bin/zsh, /bin/bash, /bin/sh is used",
+  "given Windows with a shell setting unset, when resolved, then the order is setting, %COMSPEC%, powershell.exe",
+  "given a custom shell path and an empty args list in settings, when spawned, then the shell runs with no arguments",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "TERM-003"
+title = "PTY environment variables"
+source = "orca: src/main/daemon/pty-subprocess/spawn-environment.test.ts"
+acceptance = [
+  "given a spawned terminal, when 'env' runs, then TERM=xterm-256color, COLORTERM=truecolor, TERM_PROGRAM=sorcar and SORCAR_TERMINAL_HANDLE=<handle> are set",
+  "given the parent has NO_COLOR set, when a terminal spawns, then NO_COLOR is absent in the child",
+  "given LANG unset in the parent, when a terminal spawns, then LANG=en_US.UTF-8",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "TERM-004"
+title = "sorcar CLI is on PATH inside terminals"
+source = "orca: src/main/pty/shell-startup/fish-cli-path-restore.live-shell.test.ts"
+acceptance = [
+  "given a terminal running bash, zsh or fish whose rc file rewrites PATH, when 'command -v sorcar' runs, then it resolves to the bundled sorcar CLI",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "TERM-005"
+title = "Resize propagates to the PTY"
+source = "orca: src/main/pty/rust-pty-host/rust-pty-host.test.ts"
+acceptance = [
+  "given a terminal spawned at 88x26, when resized to 120x35, then 'stty size' prints '35 120'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-006"
+title = "Exit code and final output are captured"
+source = "orca: src/main/pty/rust-pty-host/rust-pty-host.test.ts"
+acceptance = [
+  "given a command 'printf \"FAST_UTF8_🐳\"; exit 3' as the terminal program, when it exits immediately, then the captured output contains 'FAST_UTF8_🐳' intact and the exit code is 3",
+  "given a terminal whose shell exits, when the exit is processed, then the terminal state is exited with its code and no further input is accepted",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-007"
+title = "UTF-8 stream decoding across chunk boundaries"
+source = "orca: src/shared/agent-status/transport/agent-status-osc.test.ts"
+acceptance = [
+  "given a multi-byte UTF-8 character or an OSC sequence split across two PTY reads, when decoded, then the character / sequence is reconstructed exactly once and not replaced by U+FFFD",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "TERM-008"
+title = "Startup command waits for shell readiness"
+source = "orca: src/main/daemon/sessions/session-shell-ready-barrier.test.ts"
+acceptance = [
+  "given a terminal created with startup command 'claude', when the shell prints its first prompt, then exactly 'claude\\n' is written after the prompt and not before",
+  "given the shell never signals readiness within the timeout, when the timeout fires, then the command is written once without a preceding Ctrl-U",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-009"
+title = "Terminals persist across app restart"
+source = "orca: tests/e2e/golden-journeys/golden-pi-keepalive-restart.spec.ts; docs/site/content/docs/model/session-restore.mdx"
+acceptance = [
+  "given a terminal running 'sleep 600' with PID X, when the UI process is closed and reopened (without 'quit completely'), then the terminal is reattached and PID X is still its foreground process",
+  "given output produced while the UI was closed, when reattached, then that output is present in the scrollback",
+  "given 'quit completely', when the app restarts, then no previous PTY processes remain alive",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-010"
+title = "Scrollback snapshot and restore after host reboot"
+source = "orca: src/main/daemon/emulation/testing/terminal-snapshot-serialize-roundtrip.test.ts; workspace-session-terminal-buffers.test.ts"
+acceptance = [
+  "given a terminal grid with SGR colours, cursor at (12,5) and alt-screen active, when snapshotted and restored, then cells, styles, cursor and alt-screen flag are identical",
+  "given the PTY process is gone (host reboot), when the workspace is reopened, then the last scrollback is shown read-only and a fresh shell starts in the last known cwd",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "TERM-011"
+title = "Last working directory is remembered"
+source = "orca: src/shared/workspace-layout/tab-groups/tab-title-resolution.test.ts; docs/site/content/docs/terminal.mdx"
+acceptance = [
+  "given a terminal that ran 'cd sub', when the shell emits OSC 7 or the cwd is polled, then the terminal's recorded cwd is <workspace>/sub",
+  "given the recorded cwd, when the terminal is respawned after reboot, then it starts in <workspace>/sub",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "TERM-012"
+title = "Terminal tab titles"
+source = "orca: src/shared/workspace-layout/tab-groups/tab-title-resolution.test.ts"
+acceptance = [
+  "given a plain shell with startup cwd /x/apps/desktop, when the title is resolved, then it is 'desktop'",
+  "given three shells in folders named 'orca', when titles are resolved, then they are 'orca', 'orca · 2', 'orca · 3' and closing the second does not renumber the third",
+  "given a user rename 'runner' and an OSC title from the shell, when resolved, then the title is 'runner' (priority: rename > agent title > shell OSC title > folder)",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "TERM-013"
+title = "Agent TUI launched in a terminal"
+source = "orca: tests/e2e/golden-journeys/golden-agent-tui-launch.spec.ts; golden-tab-bar-agent-launch.spec.ts"
+acceptance = [
+  "given an agent command override codex -> a stub agent, when a Codex terminal is launched, then the stub prints its ready marker and the tab title matches /Codex/",
+  "given the agent TUI, when 'hello', Shift+Enter, 'second line' are typed, then the agent receives a newline without submit (bracketed or CSI-u encoding) and does not submit",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-014"
+title = "Agent launched in a terminal uses an SO account"
+source = "so: SPEC.md §5.3 (wrappers, so exec)"
+acceptance = [
+  "given SO account codex-acc2, when a Codex terminal is launched with account codex-acc2, then the process runs via 'so exec codex-acc2 --' and CODEX_HOME equals that account's credential home",
+  "given the launched interactive session, when SO status is queried, then codex-acc2 shows one more active run against its cap",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-015"
+title = "Shell is usable after the agent exits"
+source = "orca: tests/e2e/golden-journeys/golden-shell-after-agent-exit.spec.ts"
+acceptance = [
+  "given an agent terminal whose agent exits, when a new terminal tab is opened, then exactly one tab is added and 'echo after-agent' prints 'after-agent'",
+  "given an agent started as the startup command of a shell, when the agent exits, then the same pane returns to a live shell prompt",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "TERM-016"
+title = "Agent process recognition from the foreground command"
+source = "orca: src/shared/agent-status/process/agent-process-recognition.test.ts"
+acceptance = [
+  "given argv 'sh - /usr/local/bin/claude', when recognised, then the agent is 'claude'",
+  "given argv '& \"C:\\\\x\\\\codex.exe\"', when recognised, then the agent is 'codex'",
+  "given argv 'sh -- /usr/local/bin/claude -p hi' (headless) or 'node server.js --root /x/claude', when recognised, then the result is none",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "TERM-017"
+title = "Agent activity status from terminal output"
+source = "orca: src/shared/agent-status/transport/agent-status-osc.test.ts; docs/site/content/docs/notifications.mdx"
+acceptance = [
+  "given an agent terminal emitting a status OSC 'working' then 'idle', when parsed, then the terminal's agent status transitions working -> done and one finish event is emitted",
+  "given an agent that exits silently, when the exit is detected, then exactly one exit event is reported",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "TERM-018"
+title = "Closing a terminal kills its process tree"
+source = "orca: src/main/pty/process-retirement/pty-descendant-termination.test.ts"
+acceptance = [
+  "given a terminal whose shell started 'sleep 600 &' and a foreground child, when the terminal is closed, then within the grace period plus 2 s no process of that session remains",
+  "given a closed terminal, when a spawn request for its pane arrives afterwards, then it is refused and no PTY is created",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-019"
+title = "Read terminal output by cursor"
+source = "orca: src/cli/terminals/terminal-read-cursor.test.ts"
+acceptance = [
+  "given a terminal that printed 'a' then 'b', when read with no cursor, then the response contains both and a nextCursor N",
+  "given cursor N, when read again after 'c' is printed, then only 'c' is returned",
+  "given cursor 9007199254740993, when read, then it fails with '--cursor must be a non-negative safe integer'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "TERM-020"
+title = "Send input to a terminal"
+source = "orca: src/cli/terminals/terminal-send.test.ts; src/shared/native-chat/input/composer/native-chat-paste-bytes.test.ts"
+acceptance = [
+  "given text 'ls' and enter=true, when sent, then bytes 'ls\\r' are written",
+  "given enter=true with no text, when sent, then exactly one Enter byte is written (bytesWritten=1)",
+  "given multi-line paste text containing ESC[201~, when pasted, then it is wrapped in bracketed-paste markers and the embedded end marker is neutralised",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "TERM-021"
+title = "Find in scrollback"
+source = "orca: docs/site/content/docs/terminal.mdx"
+acceptance = [
+  "given scrollback with 3 lines containing 'error', when searching 'error', then 3 matches are reported with line positions and next/previous cycles through them",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "TERM-022"
+title = "Terminal emulator renders standard VT sequences"
+source = "orca: src/main/daemon/emulation (headless xterm)"
+acceptance = [
+  "given the vttest-style fixture of CSI cursor moves, erase, SGR 256/truecolor, alt-screen enter/exit and wide CJK/emoji, when fed to the emulator, then the resulting grid matches the recorded expected grid",
+]
+headless = true
+parity = "oracle"
+priority = "p0"

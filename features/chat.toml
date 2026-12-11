@@ -1,0 +1,230 @@
+# Agent chat: structured conversations with Claude/Codex/agy/opencode, backed by SO harness runs.
+
+[[feature]]
+id = "CHAT-001"
+title = "Start a chat with a chosen harness in a workspace"
+source = "orca: docs/site/content/docs/agents/native-chat.mdx; so: SPEC.md §7.2"
+acceptance = [
+  "given workspace W and harness codex, when a chat is started with prompt 'hi', then an SO run is spawned with cwd = W's path, harness codex, isolation none and prose_result true, and the chat records its run id",
+  "given harness auto, when a chat is started, then SO routing picks harness, account and model and the chat header shows all three",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-002"
+title = "Stream assistant output, tool calls and status"
+source = "orca: src/shared/native-chat/transcript/streaming/native-chat-streaming.test.ts; so: SPEC.md §12"
+acceptance = [
+  "given a running chat, when SO emits assistant_message, tool_call_started{name:'Bash'} and tool_call_finished{ok:true}, then the transcript shows an assistant block and one tool row 'Bash' marked done, in event order",
+  "given a streaming preview followed by the final reply with the same text prefix, when the final reply arrives, then the preview is hidden and the text is shown once",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-003"
+title = "Follow-up messages continue the same native session"
+source = "so: SPEC.md §9 (send_message resumes a finished run); crates/so-supervisor/tests/comm/messages.rs"
+acceptance = [
+  "given a chat whose run has finished, when the user sends 'and now add tests', then SO send_message resumes the same native session and the run returns to running",
+  "given a chat whose run is still running, when the user sends a message, then it is delivered live to the run and appears in the transcript as a user turn",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-004"
+title = "Queue messages while the agent is working"
+source = "orca: src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-queue-batch.test.ts; docs agents/native-chat.mdx"
+acceptance = [
+  "given the agent is working, when the user submits two messages, then both are shown as queued cards in submit order and not sent",
+  "given two queued cards, when the turn ends, then they are sent in one follow-up with their text joined in order, byte for byte",
+  "given a queued card, when the user deletes it before the turn ends, then it is never sent",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-005"
+title = "Send state: sending, sent, not sent, retry"
+source = "orca: docs/site/content/docs/agents/native-chat.mdx; src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends.test.ts"
+acceptance = [
+  "given a message submitted, when SO has not yet acknowledged it, then its state is sending; when acknowledged, sent",
+  "given SO returns an error for the send, when processed, then the message state is not_sent with the error text and retry is offered only for that message",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-006"
+title = "Stop the current turn"
+source = "orca: src/main/native-chat/agent-session-wire/providers/adapter-interrupt-turn.test.ts; so: SPEC.md §13 cancel_agent"
+acceptance = [
+  "given a working chat, when Stop is pressed, then the run is cancelled (or interrupted where the harness supports it), the chat state becomes idle within 5 s, and queued cards are kept unsent",
+  "given a steer message cut off by Stop, when the transcript renders, then that message is marked 'not answered'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-007"
+title = "Agent questions and approvals surface in the chat"
+source = "orca: src/shared/agent-session/view/structured-agent-session-agent-status.test.ts; so: crates/so-supervisor/tests/comm/ask_parent.rs"
+acceptance = [
+  "given a run that asks 'which database?' with options [sqlite, postgres], when the question event arrives, then the chat state is waiting and the options are rendered as choices",
+  "given the user picks 'sqlite', when submitted, then SO receives send_message kind=answer text 'sqlite' and the chat returns to working",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-008"
+title = "Chat status values"
+source = "orca: src/shared/agent-session/view/structured-agent-session-agent-status.test.ts; docs notifications.mdx"
+acceptance = [
+  "given SO run states queued, starting, running, waiting(question), stalled, failed, succeeded, when mapped, then the chat status is queued, working, working, waiting, stalled, failed, done respectively",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-009"
+title = "Model and effort selection per chat"
+source = "orca: src/main/native-chat/agent-model-catalog/agent-model-catalog-persistence-ttl.test.ts; so: SPEC.md §8.2 model refs"
+acceptance = [
+  "given model ref 'codex/gpt-6.1-sol/high', when the chat is started, then the spawn pins harness codex, model gpt-6.1-sol, effort high",
+  "given a ref that contradicts the chosen harness, when the chat is started, then SO's INVALID_PARAMS error is shown and no run is created",
+  "given the model list for a harness, when requested, then it comes from SO's catalog (list_harnesses choices) for that harness",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-010"
+title = "Chat transcript persists and reloads"
+source = "orca: src/main/native-chat/agent-session-wire/structured-agent-session-cold-resume-catch-up.test.ts; so: SPEC.md §12 transcript.jsonl"
+acceptance = [
+  "given a chat with 4 turns, when the app restarts, then the chat lists the same 4 turns in order from SO's transcript and sorcar's local record",
+  "given a restored finished chat, when the user sends a new message, then it resumes the same SO run",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-011"
+title = "Chat naming"
+source = "orca: src/main/native-chat/structured-chat-naming.test.ts"
+acceptance = [
+  "given a new chat whose first message is 'Fix the login redirect bug in auth.rs', when named, then the title is derived from that message and is at most 60 characters",
+  "given an empty first message (attachment only), when named, then the title is '<Harness> Chat' e.g. 'Codex Chat'",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-012"
+title = "Delete a chat"
+source = "orca: src/main/native-chat/chat-deletion/orca-chat-delete.test.ts"
+acceptance = [
+  "given a working chat with queued cards, when deleted, then queued cards are dropped first, the run is cancelled, and the chat no longer appears in the chat list",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-013"
+title = "Attachments (files and images) in messages"
+source = "orca: src/main/native-chat/agent-session-attachments/agent-session-attachment-store.test.ts"
+acceptance = [
+  "given an image pasted into the composer, when sent, then it is stored under the chat's attachment dir and its path is passed to the run in the prompt",
+  "given an attachment upload that fails midway, when cleaned up, then only that partial file is removed",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "CHAT-014"
+title = "Background completion marks chat unread and notifies"
+source = "orca: docs/site/content/docs/notifications.mdx; src/shared/notifications/notification-burst-cooldown.test.ts"
+acceptance = [
+  "given a chat that is not focused, when its run succeeds, then the chat and its workspace are marked unread",
+  "given three completion alerts for the same chat at t, t+1000 ms and t+5000 ms, when deduplicated, then alerts fire at t and t+5000 only (5000 ms cooldown)",
+  "given a run that fails or is cancelled, when processed, then the chat is not marked unread as done but shows failed",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-015"
+title = "Usage-limit cut shows reset time and resumes on another account"
+source = "orca: src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-queue-recovery.test.ts; so: SPEC.md §8.5 failover"
+acceptance = [
+  "given SO emits failover{from:'codex-a', to:'codex-b'} during a chat, when processed, then the transcript shows a divider naming both accounts and the chat continues in the same run",
+  "given the run fails with error_kind quota and no other account, when processed, then the chat shows 'usage limit' with the earliest reset time from SO headroom",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-016"
+title = "Slash commands in the composer"
+source = "orca: src/shared/agent-session/view/structured-agent-session-composer.test.ts"
+acceptance = [
+  "given composer text '/COMPACT', when parsed, then it is the compact command; given '/compact now', then it is plain text",
+  "given '/new' in a chat, when submitted, then a new chat is started in the same workspace with the same harness and no message is sent to the old run",
+]
+headless = true
+parity = "oracle"
+priority = "p2"
+
+[[feature]]
+id = "CHAT-017"
+title = "Tool-row labels and safe truncation"
+source = "orca: src/shared/native-chat/tools/native-chat-tool-line-label.test.ts; native-chat-tool-summary.test.ts"
+acceptance = [
+  "given a tool argument summary longer than the limit containing an emoji at the cut point, when truncated, then no lone surrogate or split grapheme remains",
+  "given a plan tool call with steps [done, in_progress 'Write tests', pending], when labelled, then the row shows 'Write tests'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-018"
+title = "Session history list and resume"
+source = "orca: docs/site/content/docs/agents/session-history.mdx"
+acceptance = [
+  "given past chats in workspaces W1 and W2, when history is listed with scope W1, then only W1's chats are returned newest first with title, harness, account and last activity",
+  "given a search 'login', when applied, then only chats whose title or first message contains 'login' (case-insensitive) are returned",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CHAT-019"
+title = "Agent start failure is explained"
+source = "orca: src/shared/agent-session/failures/agent-session-mcp-server-failure.test.ts; so: crates/so-core/src/proto.rs error codes"
+acceptance = [
+  "given SO returns UNAVAILABLE (-32004) because no account is eligible, when a chat start fails, then the chat shows the SO message and a link to the accounts view, and no run id is recorded",
+  "given the SO daemon is not running and cannot be started, when a chat starts, then the error says SO is unreachable and names the socket path",
+]
+headless = true
+parity = "spec"
+priority = "p0"
