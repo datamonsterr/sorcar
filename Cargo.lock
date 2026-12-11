@@ -6133,7 +6133,12 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "sorcar-core",
+ "sorcar-rpc",
+ "sorcar-runtime",
  "sorcar-ui",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -6242,6 +6247,7 @@ dependencies = [
  "serde_json",
  "sorcar-core",
  "sorcar-git",
+ "sorcar-terminal",
  "tempfile",
  "thiserror 2.0.21",
  "trash",
