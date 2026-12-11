@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 use thiserror::Error;
+use unicode_normalization::UnicodeNormalization;
 
 /// An entry in a workspace tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +79,11 @@ pub fn split_file_name_filter_tokens(query: &str) -> Vec<String> {
 /// Test that every filter token occurs in a path, ignoring case.
 pub fn matches_file_name_filter(path: &str, tokens: &[String]) -> bool {
     let lower = path.to_lowercase();
-    tokens.iter().all(|token| lower.contains(token))
+    let composed: String = lower.nfc().collect();
+    tokens.iter().all(|token| {
+        lower.contains(token)
+            || (!token.is_ascii() && composed.contains(&token.nfc().collect::<String>()))
+    })
 }
 
 /// A path mutation error.
@@ -288,40 +293,51 @@ pub fn mark_git_ignored(root: impl AsRef<Path>, paths: &[String]) -> io::Result<
 
 /// Normalize a quick-open query to slash-separated lowercase text and drop leading `./`.
 pub fn normalize_quick_open_query(query: &str) -> String {
-    let q = query.trim().replace('\\', "/").to_lowercase();
-    q.split_whitespace()
-        .map(|s| s.trim_start_matches("./"))
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    query.trim().replace('\\', "/").to_lowercase()
 }
 /// Rank quick-open paths with a greedy subsequence score; exact filename hits rank first.
 pub fn rank_quick_open_paths(query: &str, paths: &[String], limit: usize) -> Vec<String> {
-    let q = normalize_quick_open_query(query);
-    if q.is_empty() {
+    let terms: Vec<String> = normalize_quick_open_query(query)
+        .split_whitespace()
+        .map(|term| term.trim_start_matches("./").to_owned())
+        .filter(|term| !term.is_empty())
+        .collect();
+    if terms.is_empty() {
         return Vec::new();
     }
     let mut scored: Vec<(i64, usize, String)> = paths
         .iter()
         .enumerate()
-        .filter_map(|(i, p)| {
-            let path = p.replace('\\', "/").to_lowercase();
-            let mut pos = 0;
-            let mut score = 0i64;
-            for c in q.chars() {
-                let rel = path[pos..].find(c)?;
-                score += rel as i64;
-                pos += rel + 1;
+        .filter_map(|(index, original)| {
+            let normalized = original.replace('\\', "/");
+            let path = normalized.to_lowercase();
+            let mut total = 0i64;
+            for term in &terms {
+                let mut pos = 0usize;
+                let mut score = 0i64;
+                for ch in term.chars() {
+                    let needle = ch.to_string();
+                    let found = path.get(pos..)?.find(&needle)? + pos;
+                    score += (found - pos) as i64;
+                    if found == 0
+                        || "/.-_".contains(path.as_bytes()[found.saturating_sub(1)] as char)
+                    {
+                        score -= 5;
+                    }
+                    pos = found + ch.len_utf8();
+                }
+                if path.rsplit('/').next().unwrap_or(&path).contains(term) {
+                    score -= 100;
+                }
+                total += score;
             }
-            if path.rsplit('/').next().unwrap_or(&path).contains(&q) {
-                score -= 100;
-            }
-            Some((score, i, p.clone()))
+            Some((total, index, original.clone()))
         })
         .collect();
-    scored.sort_by_key(|x| (x.0, x.1));
-    scored.into_iter().take(limit).map(|x| x.2).collect()
+    scored.sort_by_key(|item| (item.0, item.1));
+    scored.into_iter().take(limit).map(|item| item.2).collect()
 }
+
 /// Whether a quick-open path is excluded by generated directories.
 pub fn should_include_quick_open_path(path: &str) -> bool {
     let excluded = [".git", ".jj", ".next", ".nuxt", ".cache", "node_modules"];
@@ -330,6 +346,66 @@ pub fn should_include_quick_open_path(path: &str) -> bool {
         .split('/')
         .any(|part| excluded.contains(&part))
 }
+/// Compute slash-normalized relative exclusions below a root, ignoring escapes and malformed paths.
+pub fn build_exclude_path_prefixes(root: &str, paths: &[&str]) -> Vec<String> {
+    let root = root.trim_end_matches(['/', '\\']);
+    paths
+        .iter()
+        .filter_map(|path| {
+            let path = path.replace('\\', "/");
+            let root_normal = root.replace('\\', "/");
+            let rel = path.strip_prefix(&root_normal)?.strip_prefix('/')?;
+            if rel.is_empty() || rel == ".." || rel.starts_with("../") {
+                None
+            } else {
+                Some(rel.trim_end_matches('/').to_owned())
+            }
+        })
+        .collect()
+}
+/// Normalize a ripgrep output path to a root-relative path, rejecting parent escapes.
+pub fn normalize_quick_open_rg_line(line: &str, root: Option<&str>) -> Option<String> {
+    if line.is_empty() {
+        return None;
+    }
+    if let Some(root) = root {
+        let windows =
+            root.starts_with("\\") || (root.len() > 2 && root.as_bytes().get(1) == Some(&b':'));
+        let normalized = if windows {
+            line.replace('\\', "/")
+        } else {
+            line.to_owned()
+        };
+        let normalized_root = format!(
+            "{}/",
+            if windows {
+                root.replace('\\', "/").trim_end_matches('/').to_owned()
+            } else {
+                root.trim_end_matches('/').to_owned()
+            }
+        );
+        let rel = normalized.strip_prefix(&normalized_root)?;
+        if rel.is_empty() || rel.starts_with('/') || rel == ".." || rel.starts_with("../") {
+            return None;
+        }
+        return Some(rel.to_owned());
+    }
+    let rel = line.strip_prefix("./").unwrap_or(line);
+    if rel == "." || rel.is_empty() || rel.starts_with('/') || rel == ".." || rel.starts_with("../")
+    {
+        None
+    } else {
+        Some(rel.to_owned())
+    }
+}
+/// Return nested-worktree listing globs and a slash-normalized path predicate.
+pub fn build_nested_worktree_exclude_globs(prefixes: &[String]) -> Vec<String> {
+    prefixes
+        .iter()
+        .flat_map(|prefix| [format!("!/{prefix}"), format!("!/{prefix}/**")])
+        .collect()
+}
+
 /// Exclude a path by a root-relative prefix with a segment boundary.
 pub fn is_excluded_by_prefix(path: &str, prefixes: &[String]) -> bool {
     let path = path.replace('\\', "/");
@@ -363,18 +439,33 @@ pub fn build_rg_args(query: &str, target: &str, opts: &SearchOptions) -> Vec<Str
     } else {
         a.push("--fixed-strings".into());
     }
-    for p in split_globs(&opts.include_pattern) {
-        for g in expand_glob(&p) {
-            a.push("--glob".into());
-            a.push(g);
-        }
+    let include_patterns = split_globs(&opts.include_pattern);
+    let positive = include_patterns.iter().any(|p| !p.starts_with('!'));
+    let mut include_globs = Vec::new();
+    for p in include_patterns {
+        include_globs.extend(expand_glob(&p));
+    }
+    if positive && include_globs.iter().all(|g| g.starts_with('!')) {
+        include_globs = vec!["!*".into()];
+    }
+    for g in include_globs {
+        a.push("--glob".into());
+        a.push(if let Some(rest) = g.strip_prefix('#') {
+            format!(r"\#{rest}")
+        } else {
+            g
+        });
     }
     for p in split_globs(&opts.exclude_pattern) {
+        let (negated, body) = p
+            .strip_prefix('!')
+            .map_or((false, p.as_str()), |v| (true, v));
+        let rooted = body
+            .strip_prefix("./")
+            .map(|v| format!("/{v}"))
+            .unwrap_or_else(|| body.to_owned());
         a.push("--glob".into());
-        a.push(format!(
-            "!{}",
-            p.trim_start_matches("./").to_string().pipe_root()
-        ));
+        a.push(format!("{}{}", if negated { "" } else { "!" }, rooted));
     }
     a.extend([
         "--glob".into(),
@@ -385,38 +476,83 @@ pub fn build_rg_args(query: &str, target: &str, opts: &SearchOptions) -> Vec<Str
     ]);
     a
 }
-trait RootGlob {
-    fn pipe_root(self) -> String;
-}
-impl RootGlob for String {
-    fn pipe_root(self) -> String {
-        if self == "out" {
-            self
-        } else {
-            format!("/{self}")
+pub(super) fn split_globs(input: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut escaped = false;
+    let mut braces = 0usize;
+    let mut class = false;
+    for ch in input.chars() {
+        if escaped {
+            current.push('\\');
+            current.push(ch);
+            escaped = false;
+            continue;
         }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        match ch {
+            '[' => class = true,
+            ']' => class = false,
+            '{' if !class => braces += 1,
+            '}' if !class => braces = braces.saturating_sub(1),
+            ',' if !class && braces == 0 => {
+                let item = current.trim();
+                if !item.is_empty() {
+                    result.push(item.to_owned());
+                }
+                current.clear();
+                continue;
+            }
+            _ => {}
+        }
+        current.push(ch);
     }
-}
-fn split_globs(s: &str) -> Vec<String> {
-    s.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-pub(super) fn expand_glob(p: &str) -> Vec<String> {
-    let t = p.trim_end_matches('/');
-    if t.is_empty() {
-        return vec![];
+    if escaped {
+        current.push('\\');
     }
-    let pat = if t.contains('/') || t.starts_with('!') || t.starts_with('/') {
-        t.to_owned()
+    let item = current.trim();
+    if !item.is_empty() {
+        result.push(item.to_owned());
+    }
+    result
+}
+
+pub(super) fn expand_glob(glob: &str) -> Vec<String> {
+    let trim = glob.trim_end_matches('/');
+    if trim.is_empty() {
+        return Vec::new();
+    }
+    let rooted = trim
+        .strip_prefix("./")
+        .map(|s| format!("/{s}"))
+        .unwrap_or_else(|| trim.to_owned());
+    if rooted == trim && trim.starts_with('!') {
+        return vec![rooted];
+    }
+    if rooted.starts_with('/') {
+        return if trim.len() == glob.len() {
+            vec![rooted.clone(), format!("{rooted}/**")]
+        } else {
+            vec![format!("{rooted}/**")]
+        };
+    }
+    let pat = if rooted.contains('/') {
+        rooted
     } else {
-        format!("**/{t}")
+        format!("**/{rooted}")
     };
-    if t.len() != p.len() {
-        vec![format!("{pat}/**")]
-    } else {
+    let mut out = if trim.len() == glob.len() {
         vec![pat.clone(), format!("{pat}/**")]
-    }
+    } else {
+        vec![format!("{pat}/**")]
+    };
+    out.iter_mut().for_each(|s| {
+        if s.starts_with('#') {
+            *s = format!("\\{s}");
+        }
+    });
+    out
 }
