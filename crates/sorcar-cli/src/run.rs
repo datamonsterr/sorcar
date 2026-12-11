@@ -85,7 +85,7 @@ pub fn run(argv: Vec<String>, executor: &dyn Executor) -> Rendered {
 
     let outcome = executor.execute(spec, &parsed);
     let code = exit::exit_code(&parsed.command_path, &outcome);
-    let mut rendered = output::render(outcome, json);
+    let mut rendered = output::render_command(&parsed.command_path, outcome, json);
     rendered.exit_code = code;
     rendered
 }

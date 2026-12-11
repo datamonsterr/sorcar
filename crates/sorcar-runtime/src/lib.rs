@@ -38,6 +38,12 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Adds the workspace, project and git module, storing its data in the profile directory.
+    pub fn with_workspaces(self) -> Result<Self, RpcError> {
+        let module = sorcar_workspace_rpc::WorkspaceModule::open(self.profile.dir())?;
+        Ok(self.module(Arc::new(module)))
+    }
+
     /// Sets the `$/keepalive` interval used by the JSON-RPC server.
     pub fn keepalive_interval(mut self, interval: Duration) -> Self {
         self.keepalive_interval = interval;
@@ -234,9 +240,12 @@ impl Drop for RuntimeHandle {
     }
 }
 
-/// Starts a headless runtime with no extra modules, serves until Ctrl-C, and shuts down cleanly.
+/// Starts a headless runtime with the workspace module, serves until Ctrl-C, and shuts down cleanly.
 pub async fn serve_headless(profile: Profile) -> Result<(), RpcError> {
-    let handle = RuntimeBuilder::new(profile).start().await?;
+    let handle = RuntimeBuilder::new(profile)
+        .with_workspaces()?
+        .start()
+        .await?;
     if let Err(err) = tokio::signal::ctrl_c().await {
         let _ = handle.shutdown().await;
         return Err(RpcError::new(
