@@ -356,7 +356,7 @@ fn cli_007_text_error_with_next_steps() {
 }
 
 #[test]
-fn cli_008_exit_codes_and_not_running_stub() {
+fn cli_008_exit_codes_and_status_when_not_running() {
     let mock_ok = RecordingMockExecutor::ok(json!("ok"));
     assert_eq!(run(argv(&["status"]), &mock_ok).exit_code, 0);
 
@@ -369,8 +369,10 @@ fn cli_008_exit_codes_and_not_running_stub() {
         2
     );
 
-    // Real binary stub for `sorcar status` when app is not running.
+    // Real binary: `sorcar status` against an empty profile (no runtime running).
+    let home = tempfile::tempdir().unwrap();
     sorcar_cmd()
+        .env("SORCAR_HOME", home.path())
         .arg("status")
         .assert()
         .code(1)

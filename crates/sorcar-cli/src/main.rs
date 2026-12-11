@@ -1,22 +1,17 @@
 //! The `sorcar` command-line interface.
 #![allow(clippy::print_stdout)]
 
-use serde_json::Value;
-use sorcar_cli::args::{CliError, ParsedArgs};
-use sorcar_cli::run::{Executor, run};
-use sorcar_cli::spec::CommandSpec;
-
-struct StubExecutor;
-
-impl Executor for StubExecutor {
-    fn execute(&self, _spec: &CommandSpec, _parsed: &ParsedArgs) -> Result<Value, CliError> {
-        Err(CliError::new("not_running", "sorcar is not running"))
-    }
-}
+use sorcar_cli::output;
+use sorcar_cli::run::run;
+use sorcar_cli::runtime_exec::RuntimeExecutor;
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let rendered = run(argv, &StubExecutor);
+    let json = argv.iter().any(|a| a == "--json");
+    let rendered = match RuntimeExecutor::new() {
+        Ok(executor) => run(argv, &executor),
+        Err(err) => output::render(Err(err), json),
+    };
     if !rendered.stdout.is_empty() {
         print!("{}", rendered.stdout);
     }
