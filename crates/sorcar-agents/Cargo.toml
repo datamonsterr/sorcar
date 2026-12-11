@@ -16,3 +16,12 @@ serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 unicode-segmentation.workspace = true
+sorcar-so = { path = "../sorcar-so" }
+rusqlite.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+tempfile.workspace = true
