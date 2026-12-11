@@ -41,7 +41,12 @@ impl Executor for RuntimeExecutor {
                 format!("Command `{}` has no runtime method", spec.path.join(" ")),
             ));
         };
-        let params = params_from_flags(parsed);
+        let mut params = params_from_flags(parsed);
+        // Lets the runtime resolve the `current` workspace selector.
+        if let (Some(obj), Ok(cwd)) = (params.as_object_mut(), std::env::current_dir()) {
+            obj.entry("cwd")
+                .or_insert_with(|| Value::String(cwd.to_string_lossy().into_owned()));
+        }
         self.rt.block_on(call(&profile, method, params))
     }
 }
@@ -49,6 +54,8 @@ impl Executor for RuntimeExecutor {
 /// Runs a headless runtime in the foreground until Ctrl-C (`sorcar serve`).
 async fn serve(profile: Profile) -> Result<Value, CliError> {
     let handle = RuntimeBuilder::new(profile)
+        .with_workspaces()
+        .map_err(from_rpc)?
         .start()
         .await
         .map_err(from_rpc)?;
