@@ -1,0 +1,17 @@
+[package]
+name = "sorcar-ptyd"
+description = "Detached PTY host: owns terminal PTYs and serves them over a local socket."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sorcar-terminal = { path = "../sorcar-terminal" }
+
+[dev-dependencies]
+tempfile.workspace = true
