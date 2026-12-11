@@ -1,0 +1,159 @@
+//! The single place that spawns `git`.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use sorcar_core::{CoreError, ErrorCode};
+
+/// A failed git invocation.
+#[derive(Debug, thiserror::Error)]
+pub enum GitError {
+    /// `git` could not be started.
+    #[error("could not run git: {0}")]
+    Spawn(#[from] std::io::Error),
+    /// `git` exited non-zero.
+    #[error("git {args} failed ({code:?}): {stderr}")]
+    Failed {
+        /// Arguments, space-joined, for diagnostics.
+        args: String,
+        /// Exit code, if any.
+        code: Option<i32>,
+        /// Trimmed stderr (falls back to stdout when stderr is empty).
+        stderr: String,
+    },
+}
+
+impl GitError {
+    /// Stderr of a failed command, empty for spawn failures.
+    pub fn stderr(&self) -> &str {
+        match self {
+            Self::Failed { stderr, .. } => stderr,
+            Self::Spawn(_) => "",
+        }
+    }
+}
+
+impl From<GitError> for CoreError {
+    fn from(e: GitError) -> Self {
+        CoreError::new(ErrorCode::Git, e.to_string())
+    }
+}
+
+/// Runs git commands in one working directory.
+#[derive(Debug, Clone)]
+pub struct Git {
+    cwd: PathBuf,
+}
+
+impl Git {
+    /// A runner whose commands run in `cwd`.
+    pub fn new(cwd: impl Into<PathBuf>) -> Self {
+        Self { cwd: cwd.into() }
+    }
+
+    /// The working directory.
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
+    }
+
+    fn command<I, S>(&self, args: I) -> Command
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let mut cmd = Command::new("git");
+        cmd.current_dir(&self.cwd)
+            .args(args)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null());
+        cmd
+    }
+
+    /// Runs git and returns the raw output whatever the exit status.
+    pub fn output<I, S>(&self, args: I) -> Result<Output, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        Ok(self.command(args).output()?)
+    }
+
+    /// Runs git, failing on a non-zero exit; returns stdout bytes.
+    pub fn run_bytes<I, S>(&self, args: I) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
+        let out = self.output(&args)?;
+        if out.status.success() {
+            return Ok(out.stdout);
+        }
+        let mut stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if stderr.is_empty() {
+            stderr = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        }
+        Err(GitError::Failed {
+            args: args
+                .iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" "),
+            code: out.status.code(),
+            stderr,
+        })
+    }
+
+    /// Runs git, failing on a non-zero exit; returns stdout as (lossy) UTF-8.
+    pub fn run<I, S>(&self, args: I) -> Result<String, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        Ok(String::from_utf8_lossy(&self.run_bytes(args)?).into_owned())
+    }
+
+    /// Like [`Git::run`] but trims trailing whitespace (for single-value queries).
+    pub fn run_trimmed<I, S>(&self, args: I) -> Result<String, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        Ok(self.run(args)?.trim_end().to_string())
+    }
+
+    /// Runs git with `stdin` piped from `input`; fails on non-zero exit.
+    pub fn run_with_stdin<I, S>(&self, args: I, input: &[u8]) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        use std::io::Write;
+        let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
+        let mut child = self
+            .command(&args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(input)?;
+        }
+        let out = child.wait_with_output()?;
+        if out.status.success() {
+            return Ok(out.stdout);
+        }
+        Err(GitError::Failed {
+            args: args
+                .iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" "),
+            code: out.status.code(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        })
+    }
+}
