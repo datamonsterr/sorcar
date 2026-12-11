@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Exposes `fake::FakeBackend` for other crates' tests.
+test-fake = []
+
 [dependencies]
 sorcar-core.workspace = true
 so-core.workspace = true
