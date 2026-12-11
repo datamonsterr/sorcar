@@ -1,0 +1,39 @@
+//! Added and removed line counts.
+
+use serde::{Deserialize, Serialize};
+
+/// Added and removed logical lines in a file diff.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffLineStats {
+    /// Number of lines only present in the modified text.
+    pub added: usize,
+    /// Number of lines only present in the original text.
+    pub removed: usize,
+}
+
+/// Counts line multiplicity differences, ignoring CR characters before line endings.
+pub fn compute_line_stats(original: &str, modified: &str) -> DiffLineStats {
+    let mut counts = std::collections::HashMap::<&str, isize>::new();
+    let mut removed = 0usize;
+    for line in logical_lines(original) {
+        *counts.entry(line).or_default() += 1;
+        removed += 1;
+    }
+    let mut added = 0usize;
+    for line in logical_lines(modified) {
+        let count = counts.entry(line).or_default();
+        if *count > 0 {
+            *count -= 1;
+            removed -= 1;
+        } else {
+            added += 1;
+        }
+    }
+    DiffLineStats { added, removed }
+}
+
+fn logical_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split_terminator('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+}
