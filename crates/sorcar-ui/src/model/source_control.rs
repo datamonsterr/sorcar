@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::model::files::TreeWatcher;
 use sorcar_core::error::Result;
 use sorcar_git::actions::{PrimaryAction, PrimaryActionInput, primary_action};
 use sorcar_git::commit::CommitResult;
@@ -436,6 +437,7 @@ pub struct StatusRefresher {
     debounce_ms: u64,
     due_at: Option<u64>,
     generation: u64,
+    applied_generation: u64,
     mutation_epoch: u64,
     latest: Option<GitStatus>,
 }
@@ -447,6 +449,7 @@ impl StatusRefresher {
             debounce_ms,
             due_at: None,
             generation: 0,
+            applied_generation: 0,
             mutation_epoch: 0,
             latest: None,
         }
@@ -460,6 +463,17 @@ impl StatusRefresher {
     /// Record a notification at a supplied monotonic millisecond time.
     pub fn notify_changed_at(&mut self, now: u64) {
         self.due_at = Some(now.saturating_add(self.debounce_ms));
+    }
+
+    /// Poll the workspace tree, schedule a debounced refresh for file changes, and return a
+    /// refresh token if one is due. Git's metadata directory is excluded by `TreeWatcher`.
+    pub fn tick(&mut self, watcher: &mut TreeWatcher, now: u64) -> Option<RefreshToken> {
+        if watcher.poll().is_ok_and(|diff| {
+            !diff.added.is_empty() || !diff.removed.is_empty() || !diff.modified.is_empty()
+        }) {
+            self.notify_changed_at(now);
+        }
+        self.poll_due(now)
     }
 
     /// Return a refresh token when the debounce deadline has elapsed.
@@ -483,9 +497,11 @@ impl StatusRefresher {
 
     /// Apply a refresh result unless it began before the latest mutation.
     pub fn apply(&mut self, status: GitStatus, token: RefreshToken) -> bool {
-        if token.mutation_epoch < self.mutation_epoch {
+        if token.mutation_epoch < self.mutation_epoch || token.generation < self.applied_generation
+        {
             return false;
         }
+        self.applied_generation = token.generation;
         self.latest = Some(status);
         true
     }

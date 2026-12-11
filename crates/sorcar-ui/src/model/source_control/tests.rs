@@ -3,6 +3,7 @@ use super::*;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod test_cases {
     use super::*;
+    use crate::model::files::TreeWatcher;
     use std::process::Command;
     use std::time::{Duration, Instant};
     use tempfile::tempdir;
@@ -192,12 +193,12 @@ mod test_cases {
     #[test]
     fn git_019_external_modification_reflected_within_2s() {
         let repo = Repo::new();
+        let mut watcher = TreeWatcher::new(&repo.path, Duration::from_millis(5)).unwrap();
         let mut refresher = StatusRefresher::new(20);
-        refresher.notify_changed();
         let started = Instant::now();
+        std::fs::write(repo.path.join("outside.txt"), "external\n").unwrap();
         loop {
-            if let Some(token) = refresher.poll_due(elapsed_ms(started)) {
-                std::fs::write(repo.path.join("outside.txt"), "external\n").unwrap();
+            if let Some(token) = refresher.tick(&mut watcher, elapsed_ms(started)) {
                 assert!(refresher.apply(repo.status(), token));
                 break;
             }
@@ -212,6 +213,23 @@ mod test_cases {
                 .iter()
                 .any(|entry| entry.path == "outside.txt")
         );
+    }
+
+    #[test]
+    fn git_019_out_of_order_poll_results_keep_newest() {
+        let repo = Repo::new();
+        let mut refresher = StatusRefresher::new(0);
+        refresher.notify_changed_at(0);
+        let older = refresher.poll_due(0).unwrap();
+        refresher.notify_changed_at(1);
+        let newer = refresher.poll_due(1).unwrap();
+        let mut newest_status = repo.status();
+        newest_status.branch.ahead = Some(0);
+        assert!(refresher.apply(newest_status, newer));
+        let mut old_status = repo.status();
+        old_status.branch.ahead = Some(2);
+        assert!(!refresher.apply(old_status, older));
+        assert_eq!(refresher.latest().unwrap().branch.ahead, Some(0));
     }
 
     fn elapsed_ms(started: Instant) -> u64 {
