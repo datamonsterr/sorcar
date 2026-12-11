@@ -12,6 +12,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-002"
@@ -23,6 +24,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-003"
@@ -36,6 +38,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-004"
@@ -50,6 +53,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-005"
@@ -61,6 +65,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-006"
@@ -73,6 +78,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-007"
@@ -84,6 +90,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-008"
@@ -97,6 +104,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-009"
