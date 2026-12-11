@@ -1,0 +1,57 @@
+{
+  "cols": 10,
+  "rows": 4,
+  "cursor": {"col": 8, "row": 2},
+  "alt_screen": false,
+  "cells": [
+    [
+      {"char": "a", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "b", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "c", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "d", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "e", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "f", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "Z", "fg": {"Indexed": 196}, "bg": {"Rgb": {"r": 10, "g": 20, "b": 30}}, "flags": {"bold": true, "italic": true, "underline": true, "inverse": true}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "5", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "6", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "7", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "8", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "9", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": "A", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": "界", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}, "flags": {"wide": true}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}, "flags": {"wide_spacer": true}},
+      {"char": "🙂", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}, "flags": {"wide": true}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}, "flags": {"wide_spacer": true}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ],
+    [
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}},
+      {"char": " ", "fg": {"Named": "Foreground"}, "bg": {"Named": "Background"}}
+    ]
+  ],
+  "scrollback": []
+}
