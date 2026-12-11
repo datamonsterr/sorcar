@@ -1,5 +1,7 @@
 //! Bounded terminal output storage with byte-offset cursors.
 
+use std::collections::VecDeque;
+
 /// Default retained output size: 8 MiB.
 pub const DEFAULT_OUTPUT_CAP: usize = 8 * 1024 * 1024;
 /// Largest cursor value that can be represented exactly by JavaScript numbers.
@@ -42,7 +44,7 @@ pub struct ReadResult {
 
 /// Append-only output log retaining a bounded tail.
 pub struct OutputLog {
-    bytes: Vec<u8>,
+    bytes: VecDeque<u8>,
     start_cursor: u64,
     end_cursor: u64,
     cap: usize,
@@ -63,7 +65,7 @@ impl OutputLog {
     /// Creates a log with a configurable retained byte capacity.
     pub fn with_cap(cap: usize) -> Self {
         Self {
-            bytes: Vec::new(),
+            bytes: VecDeque::new(),
             start_cursor: 0,
             end_cursor: 0,
             cap,
@@ -73,11 +75,10 @@ impl OutputLog {
     /// Appends output bytes, discarding the oldest bytes beyond the configured cap.
     pub fn append(&mut self, data: &[u8]) {
         self.end_cursor = self.end_cursor.saturating_add(data.len() as u64);
-        self.bytes.extend_from_slice(data);
-        if self.bytes.len() > self.cap {
-            let discard = self.bytes.len() - self.cap;
-            self.bytes.drain(..discard);
-            self.start_cursor = self.start_cursor.saturating_add(discard as u64);
+        self.bytes.extend(data.iter().copied());
+        while self.bytes.len() > self.cap {
+            self.bytes.pop_front();
+            self.start_cursor = self.start_cursor.saturating_add(1);
         }
     }
 
@@ -87,7 +88,7 @@ impl OutputLog {
         let effective = requested.max(self.start_cursor).min(self.end_cursor);
         let offset = (effective - self.start_cursor) as usize;
         ReadResult {
-            data: self.bytes[offset..].to_vec(),
+            data: self.bytes.iter().skip(offset).copied().collect(),
             next_cursor: self.end_cursor,
             truncated: requested < self.start_cursor,
         }

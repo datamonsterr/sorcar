@@ -10,7 +10,20 @@ pub fn build_pty_environment(
     parent: &HashMap<String, String>,
     handle: &str,
 ) -> HashMap<String, String> {
+    build_pty_environment_with(parent, &HashMap::new(), handle)
+}
+
+/// Builds a child environment with explicit per-terminal overrides.
+///
+/// Overrides apply after inherited variables, while Sorcar's terminal identity variables and
+/// defaults are applied afterward. `NO_COLOR` is removed even when present in the overrides.
+pub fn build_pty_environment_with(
+    parent: &HashMap<String, String>,
+    overrides: &HashMap<String, String>,
+    handle: &str,
+) -> HashMap<String, String> {
     let mut child = parent.clone();
+    child.extend(overrides.clone());
     child.remove("NO_COLOR");
     child.insert("TERM".to_owned(), "xterm-256color".to_owned());
     child.insert("COLORTERM".to_owned(), "truecolor".to_owned());
@@ -60,5 +73,23 @@ mod tests {
         let parent = HashMap::from([("LANG".to_owned(), "C.UTF-8".to_owned())]);
         let child = build_pty_environment(&parent, "h");
         assert_eq!(child.get("LANG").map(String::as_str), Some("C.UTF-8"));
+    }
+
+    #[test]
+    fn term_003_env_applies_explicit_overrides_before_sorcar_identity() {
+        let parent = HashMap::from([
+            ("CUSTOM".to_owned(), "parent".to_owned()),
+            ("TERM_PROGRAM".to_owned(), "other".to_owned()),
+        ]);
+        let overrides = HashMap::from([
+            ("CUSTOM".to_owned(), "override".to_owned()),
+            ("TERM_PROGRAM".to_owned(), "override".to_owned()),
+        ]);
+        let child = build_pty_environment_with(&parent, &overrides, "h");
+        assert_eq!(child.get("CUSTOM").map(String::as_str), Some("override"));
+        assert_eq!(
+            child.get("TERM_PROGRAM").map(String::as_str),
+            Some("sorcar")
+        );
     }
 }

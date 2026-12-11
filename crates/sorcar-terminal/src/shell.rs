@@ -160,6 +160,18 @@ mod tests {
     }
 
     #[test]
+    fn term_002_shell_windows_settings_path_wins_over_comspec() {
+        let launch = resolve_shell(&ShellEnvironment {
+            platform: ShellPlatform::Windows,
+            env_var: &|key| (key == "COMSPEC").then(|| "cmd.exe".to_owned()),
+            file_exists: &|_| false,
+            settings_shell_path: Some("C:\\Custom\\shell.exe"),
+            settings_args: None,
+        });
+        assert_eq!(launch.program, PathBuf::from("C:\\Custom\\shell.exe"));
+    }
+
+    #[test]
     fn term_002_shell_honors_explicit_empty_arguments() {
         let launch = resolve_shell(&ShellEnvironment {
             platform: ShellPlatform::Posix,

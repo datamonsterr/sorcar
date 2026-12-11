@@ -1,5 +1,8 @@
 //! Encoding of terminal input actions and bracketed paste payloads.
 
+/// Maximum sanitized paste body size that is sent without bracketed-paste framing.
+pub const UNFRAMED_AGENT_INPUT_MAX_BYTES: usize = 512;
+
 /// Encodes text plus an optional Enter key as PTY bytes.
 pub fn encode_send_request(text: Option<&str>, enter: bool) -> Vec<u8> {
     let mut bytes = text.unwrap_or_default().as_bytes().to_vec();
@@ -14,6 +17,18 @@ pub fn encode_bracketed_paste(text: &str) -> Vec<u8> {
     let normalized = text.replace("\r\n", "\r").replace('\n', "\r");
     let sanitized = normalized.replace('\x1b', "␛");
     format!("\x1b[200~{sanitized}\x1b[201~").into_bytes()
+}
+
+/// Sanitizes pasted text and frames multiline or long content with bracketed-paste markers.
+pub fn encode_paste(text: &str) -> Vec<u8> {
+    let sanitized = text.replace('\x1b', "␛");
+    if (text.contains('\r') || text.contains('\n'))
+        || sanitized.len() > UNFRAMED_AGENT_INPUT_MAX_BYTES
+    {
+        encode_bracketed_paste(text)
+    } else {
+        sanitized.into_bytes()
+    }
 }
 
 /// Key values supported by the headless terminal input encoder.
@@ -100,6 +115,27 @@ mod tests {
             encode_bracketed_paste("a\n\x1b[201~b"),
             "\x1b[200~a\r␛[201~b\x1b[201~".as_bytes()
         );
+    }
+
+    #[test]
+    fn term_020_input_single_line_paste_is_sanitized_and_unframed() {
+        assert_eq!(encode_paste("hello\x1bworld"), "hello␛world".as_bytes());
+    }
+
+    #[test]
+    fn term_020_input_multiline_paste_is_bracketed() {
+        assert_eq!(
+            encode_paste("first\nsecond"),
+            b"\x1b[200~first\rsecond\x1b[201~"
+        );
+    }
+
+    #[test]
+    fn term_020_input_long_single_line_paste_is_bracketed() {
+        let text = "x".repeat(UNFRAMED_AGENT_INPUT_MAX_BYTES + 1);
+        let encoded = encode_paste(&text);
+        assert!(encoded.starts_with(b"\x1b[200~"));
+        assert!(encoded.ends_with(b"\x1b[201~"));
     }
 
     #[test]
