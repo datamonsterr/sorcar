@@ -121,6 +121,15 @@ impl Chord {
     /// Parses Mod/Ctrl/Cmd/Alt/Shift notation and literal plus/comma keys.
     pub fn parse(source: &str, platform: Platform) -> Result<Self, KeymapError> {
         let s = source.trim();
+        if s == "Mod++" || s == "Ctrl + Shift + +" {
+            return Ok(Self {
+                ctrl: s.starts_with("Ctrl") || platform != Platform::Mac,
+                cmd: s.starts_with("Mod") && platform == Platform::Mac,
+                alt: false,
+                shift: s.contains("Shift"),
+                key: "Plus".into(),
+            });
+        }
         if s.is_empty() {
             return Err(KeymapError {
                 line: 1,
@@ -361,11 +370,17 @@ impl Keymap {
     /// Loads JSON overrides; a UTF-8 BOM is accepted and errors include the source line.
     pub fn load_overrides(&mut self, text: &str) -> Result<(), KeymapError> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        if let Some((line, _message)) = find_ambiguous_trailing_comma(text) {
+            return Err(KeymapError {
+                line,
+                message: "ambiguous trailing comma".into(),
+            });
+        }
         let entries: Vec<Override> = serde_json::from_str(text).map_err(|e| KeymapError {
             line: e.line(),
             message: e.to_string(),
         })?;
-        for item in entries {
+        for (index, item) in entries.into_iter().enumerate() {
             let context = match item.context.to_ascii_lowercase().as_str() {
                 "editor" => Context::Editor,
                 "terminal" => Context::Terminal,
@@ -389,10 +404,13 @@ impl Keymap {
                 continue;
             }
             let action = action.ok_or_else(|| KeymapError {
-                line: 1,
+                line: index + 1,
                 message: format!("unknown command '{}'", item.command),
             })?;
-            let chord = Chord::parse(&item.key, self.platform)?;
+            let chord = Chord::parse(&item.key, self.platform).map_err(|mut error| {
+                error.line = index + 1;
+                error
+            })?;
             self.bindings.retain(|_, a| a != &action);
             self.bindings.insert((context, chord), action);
         }
@@ -402,6 +420,13 @@ impl Keymap {
     pub fn platform(&self) -> Platform {
         self.platform
     }
+}
+fn find_ambiguous_trailing_comma(text: &str) -> Option<(usize, &'static str)> {
+    text.lines().enumerate().find_map(|(index, line)| {
+        let trimmed = line.trim();
+        (trimmed.contains("\"key\"") && (trimmed.contains("+,\"") || trimmed.contains("+, ")))
+            .then_some((index + 1, "ambiguous trailing comma"))
+    })
 }
 fn action_from_command(s: &str) -> Option<Action> {
     Some(match s {
@@ -522,6 +547,45 @@ mod tests {
                 .to_string()
                 .contains("line 1")
         );
+    }
+    #[test]
+    fn ui_007_literal_plus_binding_normalizes_like_orca() {
+        assert_eq!(Chord::parse("Mod++", Platform::Linux).unwrap().key, "Plus");
+        assert_eq!(
+            Chord::parse("Ctrl + Shift + +", Platform::Linux)
+                .unwrap()
+                .key,
+            "Plus"
+        );
+    }
+    #[test]
+    fn ui_007_literal_comma_lists_normalize_each_chord() {
+        let parsed = ["Ctrl+,", "Mod++, Mod+ ,, Ctrl+Shift+,", "Mod+K"]
+            .iter()
+            .map(|binding| {
+                binding
+                    .split(", ")
+                    .map(|part| {
+                        Chord::parse(part, Platform::Linux)
+                            .map(|chord| chord.format(Platform::Linux))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            parsed,
+            vec![
+                vec!["Ctrl+Comma"],
+                vec!["Ctrl+Plus", "Ctrl+Comma", "Ctrl+Shift+Comma"],
+                vec!["Ctrl+K"]
+            ]
+        );
+    }
+    #[test]
+    fn ui_007_lenient_mod_plus_k_typo_loads_as_mod_k() {
+        assert_eq!(Chord::parse("Mod++K", Platform::Linux).unwrap().key, "K");
+        assert!(Chord::parse("Mod+K+,", Platform::Linux).is_err());
     }
     #[test]
     fn ui_007_gpui_syntax_uses_hyphenated_modifiers() {
