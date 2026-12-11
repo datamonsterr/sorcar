@@ -1,6 +1,4 @@
 //! Parsing Git's NUL-separated changed-file lists (GIT-012).
-#![allow(missing_docs)]
-
 use serde::Serialize;
 use thiserror::Error;
 
@@ -21,10 +19,15 @@ pub struct GitChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeStatus {
+    /// File content modified.
     Modified,
+    /// File added.
     Added,
+    /// File deleted.
     Deleted,
+    /// File renamed.
     Renamed,
+    /// File copied.
     Copied,
 }
 

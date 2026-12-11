@@ -1,5 +1,4 @@
 //! Branch ref labels and upstream status (GIT-008).
-#![allow(missing_docs)]
 use crate::Git;
 use serde::Serialize;
 
@@ -31,9 +30,13 @@ pub fn branch_ref_labels(refs: &[&str]) -> Vec<String> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchStatus {
+    /// Current local branch ref.
     pub branch: Option<String>,
+    /// Effective upstream ref.
     pub upstream: Option<String>,
+    /// Commits ahead of upstream.
     pub ahead: usize,
+    /// Commits behind upstream.
     pub behind: usize,
 }
 /// Read branch status and fallback to origin/<branch> when no configured upstream exists.

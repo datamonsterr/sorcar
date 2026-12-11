@@ -1,24 +1,33 @@
 //! Primary source-control action selection (GIT-009).
-#![allow(missing_docs)]
 use serde::Serialize;
 
 /// Available primary action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PrimaryAction {
+    /// Stage working-tree changes.
     Stage,
+    /// Commit staged changes.
     Commit,
+    /// Push local commits.
     Push,
+    /// Pull upstream commits.
     Pull,
+    /// Sync diverged history.
     Sync,
 }
 /// Inputs needed for the core action decision.
 #[derive(Debug, Clone, Copy)]
 pub struct PrimaryActionInput {
+    /// Number of staged entries.
     pub staged: usize,
+    /// Whether working-tree changes exist.
     pub has_unstaged: bool,
+    /// Commits ahead of upstream.
     pub ahead: usize,
+    /// Commits behind upstream.
     pub behind: usize,
+    /// Whether an upstream is available.
     pub has_upstream: bool,
 }
 /// Select the action matching Orca's core source-control priority.
