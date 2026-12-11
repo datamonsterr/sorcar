@@ -13,6 +13,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-002"
@@ -26,6 +27,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-003"
@@ -40,6 +42,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-004"
@@ -51,6 +54,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-005"
@@ -63,6 +67,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-006"
@@ -74,6 +79,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-007"
@@ -87,6 +93,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-008"
@@ -98,6 +105,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-009"
@@ -124,6 +132,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-011"
@@ -138,6 +147,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-012"
@@ -164,6 +174,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-014"
@@ -178,6 +189,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "WS-015"
@@ -202,6 +214,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-017"
@@ -277,3 +290,4 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"

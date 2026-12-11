@@ -13,6 +13,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-002"
@@ -25,6 +26,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "GIT-003"
@@ -37,6 +39,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "GIT-004"
@@ -49,6 +52,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "GIT-005"
@@ -62,6 +66,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-006"
@@ -76,6 +81,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-007"
@@ -89,6 +95,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-008"
@@ -102,6 +109,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-009"
@@ -114,6 +122,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "GIT-010"
@@ -152,6 +161,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-013"
@@ -165,6 +175,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-014"
@@ -177,6 +188,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "GIT-015"
@@ -190,6 +202,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "GIT-016"
