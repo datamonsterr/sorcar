@@ -3,6 +3,7 @@
 //! See `DESIGN.md` next to this crate's manifest for the ownership split and the SO mapping.
 
 pub mod backend;
+pub mod board;
 pub mod dag;
 pub mod deps_flag;
 pub mod engine;

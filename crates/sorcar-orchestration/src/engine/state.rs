@@ -264,16 +264,7 @@ pub(crate) fn task_view(
     open_questions: &HashSet<String>,
 ) -> Result<TaskView> {
     let latest = latest_dispatch(conn, &task.id)?;
-    let display = match latest.as_ref().filter(|d| d.status.is_live()) {
-        Some(d) if open_questions.contains(&d.id) || d.so_state == "waiting" => {
-            "waiting".to_string()
-        }
-        Some(d) if d.so_state == "pending_review" && d.review_blocked => {
-            "pending_review_blocked".to_string()
-        }
-        Some(d) if d.so_state == "pending_review" => "pending_review".to_string(),
-        _ => task.status.as_str().to_string(),
-    };
+    let display = crate::board::display_state(task.status, latest.as_ref(), open_questions);
     let row = format_task_row(&task);
     Ok(TaskView {
         display,
