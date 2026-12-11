@@ -117,6 +117,24 @@ impl TextBuffer {
         self.cursor = position_at(&self.text, start + value.len());
         self.typing_group = typed;
     }
+    /// Inserts text received from a text input system, grouping consecutive single-character
+    /// insertions into one undo step while preserving atomic paste and marked-text replacement.
+    pub fn insert_typed(&mut self, value: &str) {
+        let typed = value.chars().count() == 1 && !value.contains('\n') && self.selection.is_none();
+        if typed && self.typing_group {
+            let range = TextRange {
+                start: self.cursor,
+                end: self.cursor,
+            };
+            let start = offset_at(&self.text, range.start);
+            self.text.insert_str(start, value);
+            self.cursor = position_at(&self.text, start + value.len());
+            self.redo.clear();
+            return;
+        }
+        self.insert(value);
+    }
+
     /// Deletes a character range.
     pub fn delete_range(&mut self, range: TextRange) {
         self.record_undo();
