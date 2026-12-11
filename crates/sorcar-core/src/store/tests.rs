@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use crate::naming::DISPLAY_NAME_MAX_CHARS;
 use crate::paths::db_path;
 use crate::types::{Project, ProjectId, ProjectKind, Workspace, WorkspaceId, WorkspaceSelector};
-use crate::{ErrorCode, store::Store};
+use crate::{ErrorCode, store::Store, store::selector_suggestions};
 
 fn sample_project(id: &str, root: PathBuf, kind: ProjectKind) -> Project {
     Project {
@@ -433,4 +433,156 @@ fn ws_022_workspaces_and_active_persist_across_reopen() {
     let list = reopened.list_workspaces(Some(&pid)).unwrap();
     assert_eq!(list, vec![w1, w2.clone(), w3]);
     assert_eq!(reopened.get_active_workspace().unwrap(), Some(w2));
+}
+
+#[test]
+fn ws_010_name_selector_resolves_exact_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    store
+        .insert_project(&sample_project(
+            "repo:p1",
+            dir.path().join("p1"),
+            ProjectKind::Repo,
+        ))
+        .unwrap();
+
+    let w1 = sample_workspace("w1", "repo:p1", "alpha", None, dir.path().join("w1"), true);
+    let w2 = sample_workspace(
+        "w2",
+        "repo:p1",
+        "alpha-two",
+        None,
+        dir.path().join("w2"),
+        false,
+    );
+    store.upsert_workspace(&w1).unwrap();
+    store.upsert_workspace(&w2).unwrap();
+
+    assert_eq!(
+        WorkspaceSelector::parse("name:alpha").unwrap(),
+        WorkspaceSelector::Name("alpha".to_string())
+    );
+    assert_eq!(
+        store.resolve_workspace("name:alpha", None).unwrap().id,
+        w1.id
+    );
+    assert_eq!(
+        store
+            .resolve_workspace("name:missing", None)
+            .unwrap_err()
+            .code(),
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        WorkspaceSelector::parse("name:   ").unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+}
+
+#[test]
+fn ws_010_name_selector_ambiguous() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    for pid in ["repo:p1", "repo:p2"] {
+        store
+            .insert_project(&sample_project(
+                pid,
+                dir.path().join(pid.replace(':', "_")),
+                ProjectKind::Repo,
+            ))
+            .unwrap();
+    }
+    store
+        .upsert_workspace(&sample_workspace(
+            "w1",
+            "repo:p1",
+            "main",
+            None,
+            dir.path().join("w1"),
+            true,
+        ))
+        .unwrap();
+    store
+        .upsert_workspace(&sample_workspace(
+            "w2",
+            "repo:p2",
+            "main",
+            None,
+            dir.path().join("w2"),
+            true,
+        ))
+        .unwrap();
+
+    assert_eq!(
+        store
+            .resolve_workspace("name:main", None)
+            .unwrap_err()
+            .code(),
+        ErrorCode::Ambiguous
+    );
+}
+
+#[test]
+fn ws_010_project_selector_by_id_path_and_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let p1_root = dir.path().join("alpha");
+    let p2_root = dir.path().join("beta");
+    let p3_root = dir.path().join("gamma");
+    std::fs::create_dir_all(&p1_root).unwrap();
+    std::fs::create_dir_all(&p2_root).unwrap();
+    std::fs::create_dir_all(&p3_root).unwrap();
+
+    let mut p1 = sample_project("repo:p1", p1_root.clone(), ProjectKind::Repo);
+    p1.name = "shared".to_string();
+    let mut p2 = sample_project("repo:p2", p2_root.clone(), ProjectKind::Repo);
+    p2.name = "shared".to_string();
+    let mut p3 = sample_project("folder:p3", p3_root.clone(), ProjectKind::Folder);
+    p3.name = "unique".to_string();
+
+    store.insert_project(&p1).unwrap();
+    store.insert_project(&p2).unwrap();
+    store.insert_project(&p3).unwrap();
+
+    // By exact id
+    assert_eq!(store.resolve_project("repo:p1").unwrap().id, p1.id);
+    // By absolute root path (including un-normalized segments)
+    let dotted = p2_root.join(".").join("../beta");
+    assert_eq!(
+        store.resolve_project(&dotted.to_string_lossy()).unwrap().id,
+        p2.id
+    );
+    // By exact unique name
+    assert_eq!(store.resolve_project("unique").unwrap().id, p3.id);
+    // Ambiguous name
+    assert_eq!(
+        store.resolve_project("shared").unwrap_err().code(),
+        ErrorCode::Ambiguous
+    );
+    // Empty and missing
+    assert_eq!(
+        store.resolve_project("   ").unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        store.resolve_project("nope").unwrap_err().code(),
+        ErrorCode::NotFound
+    );
+}
+
+#[test]
+fn ws_010_selector_suggestions() {
+    assert_eq!(
+        selector_suggestions("foo"),
+        vec!["name:foo".to_string(), "branch:foo".to_string()]
+    );
+    assert_eq!(selector_suggestions("/x/y"), vec!["path:/x/y".to_string()]);
+    assert!(selector_suggestions("active").is_empty());
+    assert!(selector_suggestions("current").is_empty());
+    assert!(selector_suggestions("id:w1").is_empty());
+    assert!(selector_suggestions("path:/x/y").is_empty());
+    assert!(selector_suggestions("branch:main").is_empty());
+    assert!(selector_suggestions("name:foo").is_empty());
+    assert!(selector_suggestions("   ").is_empty());
 }

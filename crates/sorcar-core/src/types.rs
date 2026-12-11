@@ -198,6 +198,8 @@ pub enum WorkspaceSelector {
     Branch(String),
     /// Match by workspace id (`"id:<id>"`).
     Id(WorkspaceId),
+    /// Match by workspace name (`"name:<name>"`).
+    Name(String),
     /// Bare selector string matching either workspace id or workspace name.
     Bare(String),
 }
@@ -211,6 +213,7 @@ impl WorkspaceSelector {
     /// - `"path:<abs>"`
     /// - `"branch:<name>"`
     /// - `"id:<id>"`
+    /// - `"name:<name>"`
     /// - bare string (workspace id or name)
     pub fn parse(raw: &str) -> Result<Self> {
         let trimmed = raw.trim();
@@ -226,25 +229,14 @@ impl WorkspaceSelector {
         if trimmed == "current" {
             return Ok(Self::Current);
         }
-        if let Some(rest) = trimmed.strip_prefix("id:") {
-            let value = rest.trim();
-            if value.is_empty() {
-                return Err(CoreError::new(
-                    ErrorCode::InvalidArgument,
-                    "workspace selector 'id:' requires a value",
-                ));
-            }
+        if let Some(value) = parse_prefixed(trimmed, "id:")? {
             return Ok(Self::Id(WorkspaceId(value.to_owned())));
         }
-        if let Some(rest) = trimmed.strip_prefix("branch:") {
-            let value = rest.trim();
-            if value.is_empty() {
-                return Err(CoreError::new(
-                    ErrorCode::InvalidArgument,
-                    "workspace selector 'branch:' requires a value",
-                ));
-            }
+        if let Some(value) = parse_prefixed(trimmed, "branch:")? {
             return Ok(Self::Branch(value.to_owned()));
+        }
+        if let Some(value) = parse_prefixed(trimmed, "name:")? {
+            return Ok(Self::Name(value.to_owned()));
         }
         if let Some(rest) = trimmed.strip_prefix("path:") {
             let value = rest.trim();
@@ -264,4 +256,18 @@ impl WorkspaceSelector {
         }
         Ok(Self::Bare(trimmed.to_owned()))
     }
+}
+
+fn parse_prefixed<'a>(trimmed: &'a str, prefix: &str) -> Result<Option<&'a str>> {
+    let Some(rest) = trimmed.strip_prefix(prefix) else {
+        return Ok(None);
+    };
+    let value = rest.trim();
+    if value.is_empty() {
+        return Err(CoreError::new(
+            ErrorCode::InvalidArgument,
+            format!("workspace selector '{prefix}' requires a value"),
+        ));
+    }
+    Ok(Some(value))
 }

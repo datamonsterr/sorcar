@@ -4,12 +4,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value, json};
-use similar::TextDiff;
 use sorcar_core::store::Store;
 use sorcar_git::Git;
 use sorcar_git::branch::read_branch_status;
 use sorcar_git::commit::commit;
-use sorcar_git::diff::{DiffKind, DiffScope, read_diff_content};
+use sorcar_git::diff::{DiffKind, DiffScope, read_diff_content, unified_diff};
 use sorcar_git::stage::{discard, stage, unstage};
 use sorcar_git::status::{StatusArea, read_status};
 use sorcar_rpc::proto::{ErrorCode, RpcError};
@@ -235,7 +234,7 @@ async fn diff_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcE
 
         if let Some(p) = path {
             let content = read_diff_content(&git, &p, scope).map_err(core_to_rpc)?;
-            let diff = format_single_diff(&p, content.kind, &content.original, &content.modified);
+            let diff = unified_diff(&p, &content);
             return Ok(json!({
                 "path": p,
                 "kind": content.kind,
@@ -261,12 +260,7 @@ async fn diff_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcE
             if content.kind == DiffKind::Binary {
                 any_binary = true;
             }
-            let chunk = format_single_diff(
-                &entry.path,
-                content.kind,
-                &content.original,
-                &content.modified,
-            );
+            let chunk = unified_diff(&entry.path, &content);
             combined.push_str(&chunk);
             if !combined.ends_with('\n') && !chunk.is_empty() {
                 combined.push('\n');
@@ -285,14 +279,4 @@ async fn diff_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcE
         }))
     })
     .await
-}
-
-fn format_single_diff(path: &str, kind: DiffKind, original: &str, modified: &str) -> String {
-    if kind == DiffKind::Binary {
-        return "Binary files differ".to_string();
-    }
-    TextDiff::from_lines(original, modified)
-        .unified_diff()
-        .header(&format!("a/{path}"), &format!("b/{path}"))
-        .to_string()
 }

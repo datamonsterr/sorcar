@@ -12,7 +12,6 @@ use sorcar_rpc::server::{CallContext, Registry};
 
 use crate::errors::{core_to_rpc, invalid_params, opt_str, params_object, require_str};
 use crate::run_blocking;
-use crate::selector::resolve_project;
 
 /// Registers `project.add`, `project.list`, and `project.remove` on `registry`.
 pub(crate) fn register(registry: &mut Registry, store: &Arc<Mutex<Store>>) -> Result<(), RpcError> {
@@ -103,7 +102,7 @@ async fn remove(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcErr
                 "store lock poisoned",
             )
         })?;
-        let project = resolve_project(&guard, &selector)?;
+        let project = guard.resolve_project(&selector).map_err(core_to_rpc)?;
         let removed = guard.remove_project(&project.id).map_err(core_to_rpc)?;
         Ok(json!({
             "id": project.id,

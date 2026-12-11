@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sorcar_core::naming::sanitize_worktree_name;
+use sorcar_core::paths::normalize_path;
 use sorcar_core::store::Store;
 use sorcar_core::{ProjectId, ProjectKind, Workspace, WorkspaceId};
 use sorcar_git::projects::sync_workspaces;
@@ -17,7 +18,7 @@ use crate::errors::{
     core_to_rpc, invalid_params, opt_bool, opt_cwd, opt_str, params_object, require_str,
 };
 use crate::run_blocking;
-use crate::selector::{normalize_path, resolve_project, resolve_workspace};
+use crate::selector::resolve_workspace;
 
 /// Wire representation of a workspace returned by `workspace.*` RPC methods.
 #[derive(Debug, Clone, Serialize)]
@@ -119,7 +120,7 @@ async fn list(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError
 
         let workspaces = match project_selector {
             Some(sel) => {
-                let project = resolve_project(&guard, &sel)?;
+                let project = guard.resolve_project(&sel).map_err(core_to_rpc)?;
                 let _ = sync_workspaces(&guard, &project);
                 guard
                     .list_workspaces(Some(&project.id))
@@ -169,7 +170,7 @@ async fn create_ws(
         let guard = store
             .lock()
             .map_err(|_| RpcError::new(ErrorCode::Internal, "store lock poisoned"))?;
-        let project = resolve_project(&guard, &project_sel)?;
+        let project = guard.resolve_project(&project_sel).map_err(core_to_rpc)?;
         if project.kind != ProjectKind::Repo {
             return Err(RpcError::new(
                 ErrorCode::InvalidArgument,

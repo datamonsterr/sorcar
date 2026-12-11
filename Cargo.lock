@@ -5895,7 +5895,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "similar",
  "sorcar-core",
  "sorcar-git",
  "sorcar-rpc",
