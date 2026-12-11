@@ -6019,6 +6019,7 @@ name = "sorcar-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "regex",
  "serde",
  "serde_json",
  "sorcar-core",
