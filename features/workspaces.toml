@@ -279,6 +279,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "WS-022"
