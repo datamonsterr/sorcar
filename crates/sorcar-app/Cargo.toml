@@ -14,3 +14,8 @@ workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 sorcar-ui = { path = "../sorcar-ui" }
+tokio.workspace = true
+sorcar-runtime.workspace = true
+sorcar-rpc.workspace = true
+sorcar-core.workspace = true
+tempfile.workspace = true
