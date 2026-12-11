@@ -1,6 +1,6 @@
 //! The daemon's terminals: one PTY session, output log and emulator per handle.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
@@ -240,11 +240,6 @@ pub(crate) fn attach(
 pub(crate) async fn close_session(terminal: Arc<Terminal>, grace: Duration) {
     let session = Arc::clone(&terminal.session);
     let _ = tokio::task::spawn_blocking(move || session.close(grace)).await;
-}
-
-/// The environment the daemon inherited, as a map.
-pub(crate) fn parent_env() -> BTreeMap<String, String> {
-    std::env::vars().collect()
 }
 
 pub(crate) fn error(code: ErrorCode, message: impl Into<String>) -> ErrorBody {

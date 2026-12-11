@@ -240,3 +240,29 @@ async fn term_005_daemon_resize_reaches_emulator() {
     }
     client.shutdown(true).await.expect("shutdown");
 }
+
+#[tokio::test]
+async fn term_008_daemon_startup_command_runs_once_after_shell_ready() {
+    let (fixture, client) = Fixture::start().await;
+    let ws = fixture.workspace();
+    let (program, command, expected) = if cfg!(windows) {
+        ("powershell.exe", "echo started-42", "started-42")
+    } else {
+        ("bash", "echo started-$((40+2))", "started-42")
+    };
+    let mut req = common::request("agent", Some(program), &[], &ws);
+    req.env
+        .insert("HOME".to_owned(), ws.to_string_lossy().into_owned());
+    req.startup_command = Some(command.to_owned());
+    client.spawn(req).await.expect("spawn");
+    let output = wait_output(&client, "agent", expected).await;
+    assert!(
+        !output.contains("sorcar-shell-ready"),
+        "ready marker is stripped from the stream"
+    );
+    if cfg!(unix) {
+        // Exactly one run: the typed line echoes `$((40+2))`, only the result prints 42.
+        assert_eq!(output.matches("started-42").count(), 1, "{output:?}");
+    }
+    client.shutdown(true).await.expect("shutdown");
+}
