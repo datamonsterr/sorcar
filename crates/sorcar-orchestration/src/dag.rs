@@ -44,6 +44,18 @@ pub enum ConvergenceState {
     InProgress,
 }
 
+impl ConvergenceState {
+    /// Wire name (`empty`, `all_done`, `stuck`, `in_progress`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::AllDone => "all_done",
+            Self::Stuck => "stuck",
+            Self::InProgress => "in_progress",
+        }
+    }
+}
+
 /// Result of evaluating DAG convergence for a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Convergence {

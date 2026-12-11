@@ -52,7 +52,10 @@ impl From<rusqlite::Error> for OrchError {
 
 impl From<serde_json::Error> for OrchError {
     fn from(e: serde_json::Error) -> Self {
-        Self::new(codes::STORE, format!("orchestration store encoding error: {e}"))
+        Self::new(
+            codes::STORE,
+            format!("orchestration store encoding error: {e}"),
+        )
     }
 }
 

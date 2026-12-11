@@ -1,7 +1,7 @@
 //! Runs, tasks and decision gates (ORCH-001/002/017/022/023/025/026).
 
 use crate::backend::{SoBackend, SoSession};
-use crate::dag::{self, ConvergenceState, NewTask};
+use crate::dag::{self, NewTask};
 use crate::deps_flag::parse_deps_flag;
 use crate::engine::state::{
     get_dispatch, get_task, live_dispatch, open_question_dispatches, task_view,
@@ -223,14 +223,8 @@ impl<B: SoBackend> Orchestrator<B> {
         self.with_store(|conn| {
             let run = resolve_run(conn, run.as_deref())?;
             let c = dag::convergence(conn, &run.id)?;
-            let state = match c.state {
-                ConvergenceState::Empty => "empty",
-                ConvergenceState::AllDone => "all_done",
-                ConvergenceState::Stuck => "stuck",
-                ConvergenceState::InProgress => "in_progress",
-            };
             Ok(ConvergenceView {
-                state: state.to_string(),
+                state: c.state.as_str().to_string(),
                 message: c.message,
             })
         })

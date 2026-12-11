@@ -316,11 +316,8 @@ pub trait SoSession: Send + Sync + 'static {
     fn spawn(&self, spec: SpawnSpec) -> impl Future<Output = SoResult<SpawnReceipt>> + Send;
 
     /// `get_run`, optionally with the diff.
-    fn get_run(
-        &self,
-        run_id: &str,
-        diff: bool,
-    ) -> impl Future<Output = SoResult<SoRunInfo>> + Send;
+    fn get_run(&self, run_id: &str, diff: bool)
+    -> impl Future<Output = SoResult<SoRunInfo>> + Send;
 
     /// `send_message`.
     fn send_message(

@@ -9,6 +9,7 @@
 //! Lock order: store, then sessions, then operator. Never take the store lock while holding a
 //! session lock.
 
+mod board;
 mod events;
 mod mail;
 mod review;
