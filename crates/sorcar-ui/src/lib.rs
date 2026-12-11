@@ -1,5 +1,8 @@
 //! GPUI views for sorcar; the only library crate allowed to depend on gpui.
 
+pub mod model;
+pub mod views;
+
 use gpui::{Context, IntoElement, Render, SharedString, Window, div, prelude::*, rgb};
 
 /// Title of the main application window.

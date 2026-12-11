@@ -23,6 +23,9 @@ unicode-normalization = "0.1"
 unicode-segmentation = "1"
 similar = "2"
 sorcar-core = { path = "crates/sorcar-core" }
+sorcar-git = { path = "crates/sorcar-git" }
+sorcar-runtime = { path = "crates/sorcar-runtime" }
+sorcar-rpc = { path = "crates/sorcar-rpc" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
