@@ -10,4 +10,18 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "sorcar"
+path = "src/main.rs"
+
 [dependencies]
+sorcar-rpc = { path = "../sorcar-rpc" }
+sorcar-runtime = { path = "../sorcar-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
