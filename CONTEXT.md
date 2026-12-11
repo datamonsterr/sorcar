@@ -1,0 +1,26 @@
+# sorcar
+
+Rust + GPUI port of Orca (stablyai/orca) that delegates agent work through SO (datamonsterr/so) across many accounts.
+
+Rules are enforced by CI (`cargo xtask ci`), not by prose. If a rule matters, it is a check.
+
+## Terms
+
+- **Orca**: the TypeScript/Electron app being ported. Reference clone: `/home/dat/dev/sorcar/refs/orca` (read-only).
+- **SO**: the multi-account delegation engine. Reference clone: `/home/dat/dev/sorcar/refs/so`. sorcar talks to the per-user `so daemon` through `so_supervisor::SupervisorClient` (git dependency), never by embedding a second supervisor.
+- **rust-anything**: parity tool (`/home/dat/dev/sorcar/refs/rust-anything`). Used for oracle recording of headless pure-logic units ported from Orca.
+- **Feature**: a user-visible behaviour with an ID such as `WS-001`, listed in `features/*.toml`. Every feature needs at least one passing test whose name starts with the lowercase ID (`ws_001_...`). `cargo xtask features` enforces this.
+- **Gate**: `cargo xtask ci`. Same command locally and in CI on Linux, macOS and Windows.
+
+## v1 scope
+
+1. Workspaces + terminals: git worktrees/workspaces, tabs/splits, persistent PTY terminals.
+2. Agent chat + providers: Claude/Codex/agy chat, multiple accounts, backed by SO harnesses.
+3. Orchestration via SO: coordinator/worker dispatch, task DAG, ask/reply, review gate on SO runs.
+4. Git/diff/editor + CLI: source control, diff viewer, simple editor, `sorcar` CLI over a JSON-RPC runtime.
+
+Out of v1: mobile, cloud relay, embedded Chromium browser pane, plugins, bots, automations, computer use, emulators, Google/Slack/Linear/Jira integrations.
+
+## Decisions
+
+See `docs/adr/`.
