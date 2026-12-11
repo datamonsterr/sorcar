@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the full gate before every push. Install with `cargo xtask install-hooks`.
+set -e
+exec cargo xtask ci

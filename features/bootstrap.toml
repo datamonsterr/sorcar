@@ -1,0 +1,7 @@
+[[feature]]
+id = "BOOT-001"
+title = "workspace builds and the app window type exists"
+source = "sorcar: bootstrap (no Orca counterpart)"
+acceptance = [
+  "given the workspace, when it is built and tested, then sorcar-ui exposes SorcarWindow titled \"sorcar\"",
+]
