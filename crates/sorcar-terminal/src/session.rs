@@ -263,6 +263,22 @@ impl PtySession {
         self.pid
     }
 
+    /// The PTY's foreground process group leader (the running job, or the shell when idle).
+    /// Unix only; `None` on Windows or when the PTY is gone.
+    pub fn foreground_pid(&self) -> Option<u32> {
+        #[cfg(unix)]
+        {
+            let master = self.master.lock().ok()?;
+            master
+                .process_group_leader()
+                .and_then(|pid| u32::try_from(pid).ok())
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
+    }
+
     /// Read the process lifecycle state.
     pub fn state(&self) -> SessionState {
         self.state

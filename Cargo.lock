@@ -5655,6 +5655,7 @@ version = "0.1.0"
 dependencies = [
  "sorcar-terminal",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
