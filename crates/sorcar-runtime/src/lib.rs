@@ -44,6 +44,12 @@ impl RuntimeBuilder {
         Ok(self.module(Arc::new(module)))
     }
 
+    /// Adds the terminal module, storing its mapping in the profile directory and connecting lazily to `sorcar-ptyd`.
+    pub fn with_terminals(self) -> Result<Self, RpcError> {
+        let module = sorcar_terminal_rpc::TerminalModule::open(self.profile.dir(), None)?;
+        Ok(self.module(Arc::new(module)))
+    }
+
     /// Sets the `$/keepalive` interval used by the JSON-RPC server.
     pub fn keepalive_interval(mut self, interval: Duration) -> Self {
         self.keepalive_interval = interval;
@@ -244,6 +250,7 @@ impl Drop for RuntimeHandle {
 pub async fn serve_headless(profile: Profile) -> Result<(), RpcError> {
     let handle = RuntimeBuilder::new(profile)
         .with_workspaces()?
+        .with_terminals()?
         .start()
         .await?;
     if let Err(err) = tokio::signal::ctrl_c().await {

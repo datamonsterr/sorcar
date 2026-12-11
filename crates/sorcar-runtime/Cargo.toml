@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 sorcar-rpc = { path = "../sorcar-rpc" }
+sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
 sorcar-workspace-rpc = { path = "../sorcar-workspace-rpc" }
 serde.workspace = true
 serde_json.workspace = true

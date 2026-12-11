@@ -5792,6 +5792,8 @@ dependencies = [
  "serde_json",
  "sorcar-rpc",
  "sorcar-runtime",
+ "sorcar-terminal",
+ "sorcar-terminal-rpc",
  "tempfile",
  "tokio",
 ]
@@ -5855,6 +5857,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sorcar-rpc",
+ "sorcar-terminal-rpc",
  "sorcar-workspace-rpc",
  "tempfile",
  "tokio",
@@ -5880,6 +5883,21 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "sorcar-terminal-rpc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sorcar-core",
+ "sorcar-rpc",
+ "sorcar-runtime",
+ "sorcar-terminal",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
