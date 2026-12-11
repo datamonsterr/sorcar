@@ -5,3 +5,7 @@ source = "sorcar: bootstrap (no Orca counterpart)"
 acceptance = [
   "given the workspace, when it is built and tested, then sorcar-ui exposes SorcarWindow titled \"sorcar\"",
 ]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

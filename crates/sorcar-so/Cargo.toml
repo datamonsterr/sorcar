@@ -11,4 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+
+# SO talks over a Unix socket (tokio::net::UnixStream), so so-supervisor builds only on Unix.
+[target.'cfg(unix)'.dependencies]
 so-supervisor.workspace = true

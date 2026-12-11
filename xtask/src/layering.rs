@@ -27,10 +27,7 @@ struct Dependency {
 
 /// Runs the check against the real workspace.
 pub fn run(root: &Path) -> Result<(), String> {
-    let json = util::cargo_output(
-        root,
-        &["metadata", "--format-version", "1", "--no-deps", "--locked"],
-    )?;
+    let json = util::cargo_output(root, &["metadata", "--format-version", "1", "--no-deps"])?;
     let violations = violations(&json)?;
     if violations.is_empty() {
         println!(
