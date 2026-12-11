@@ -139,10 +139,22 @@ impl Git {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(input)?;
-        }
+        // Write stdin on a thread so a child that produces lots of output (or exits early,
+        // like a rejecting hook) can never deadlock us; a broken pipe just means git stopped
+        // reading, and its exit status reports the real failure.
+        let writer = child.stdin.take().map(|mut stdin| {
+            let input = input.to_vec();
+            std::thread::spawn(move || match stdin.write_all(&input) {
+                Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+                other => other,
+            })
+        });
         let out = child.wait_with_output()?;
+        if let Some(handle) = writer {
+            handle
+                .join()
+                .map_err(|_| std::io::Error::other("stdin writer thread panicked"))??;
+        }
         if out.status.success() {
             return Ok(out.stdout);
         }
@@ -155,5 +167,27 @@ impl Git {
             code: out.status.code(),
             stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::test_repo::TestRepo;
+
+    #[test]
+    fn stdin_larger_than_a_pipe_buffer_is_not_a_deadlock_or_broken_pipe() {
+        let r = TestRepo::with_commit();
+        let big = vec![b'x'; 4 << 20];
+        let out = r
+            .runner()
+            .run_with_stdin(["hash-object", "--stdin"], &big)
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out).trim().len(), 40);
+        // A command that never reads stdin and fails: the git error wins, not BrokenPipe.
+        let err = r
+            .runner()
+            .run_with_stdin(["rev-parse", "--verify", "nope"], &big)
+            .unwrap_err();
+        assert!(matches!(err, crate::GitError::Failed { .. }), "{err:?}");
     }
 }
