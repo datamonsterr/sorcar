@@ -24,4 +24,6 @@ tokio.workspace = true
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true
+sorcar-terminal = { path = "../sorcar-terminal" }
+sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
 tempfile.workspace = true

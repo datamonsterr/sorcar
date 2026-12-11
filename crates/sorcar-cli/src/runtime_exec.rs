@@ -42,6 +42,16 @@ impl Executor for RuntimeExecutor {
             ));
         };
         let mut params = params_from_flags(parsed);
+        // For `terminal` subcommands (except create/list), fall back to SORCAR_TERMINAL_HANDLE.
+        if spec.path.first().copied() == Some("terminal")
+            && !matches!(spec.path.get(1).copied(), Some("create") | Some("list"))
+            && let Some(obj) = params.as_object_mut()
+            && !obj.contains_key("terminal")
+            && let Ok(handle) = std::env::var("SORCAR_TERMINAL_HANDLE")
+            && !handle.is_empty()
+        {
+            obj.insert("terminal".to_string(), Value::String(handle));
+        }
         // Lets the runtime resolve the `current` workspace selector.
         if let (Some(obj), Ok(cwd)) = (params.as_object_mut(), std::env::current_dir()) {
             obj.entry("cwd")
@@ -55,6 +65,8 @@ impl Executor for RuntimeExecutor {
 async fn serve(profile: Profile) -> Result<Value, CliError> {
     let handle = RuntimeBuilder::new(profile)
         .with_workspaces()
+        .map_err(from_rpc)?
+        .with_terminals()
         .map_err(from_rpc)?
         .start()
         .await
