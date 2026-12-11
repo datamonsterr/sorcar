@@ -5,7 +5,8 @@ use rusqlite::Connection;
 use crate::{CoreError, ErrorCode, error::Result};
 
 /// Ordered list of SQL migrations. Version N corresponds to `MIGRATIONS[N - 1]`.
-pub const MIGRATIONS: &[&str] = &[r#"
+pub const MIGRATIONS: &[&str] = &[
+    r#"
     CREATE TABLE projects (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
