@@ -57,6 +57,30 @@ fn next_steps_from_data(data: Option<&Value>) -> Vec<&str> {
 
 /// Renders a command outcome into [`Rendered`] output streams and exit code.
 pub fn render(outcome: Result<Value, CliError>, json: bool) -> Rendered {
+    render_command(&[], outcome, json)
+}
+
+/// Renders a command outcome into [`Rendered`] output streams and exit code, applying
+/// command-specific text formatting when `json` is `false`.
+pub fn render_command(
+    command_path: &[String],
+    outcome: Result<Value, CliError>,
+    json: bool,
+) -> Rendered {
+    if !json
+        && command_path.len() == 2
+        && command_path[0] == "git"
+        && command_path[1] == "diff"
+        && let Ok(Value::Object(ref map)) = outcome
+        && let Some(diff) = map.get("diff").and_then(Value::as_str)
+    {
+        return Rendered {
+            stdout: ensure_trailing_newline(diff.to_string()),
+            stderr: String::new(),
+            exit_code: 0,
+        };
+    }
+
     if json {
         return match outcome {
             Ok(result) => Rendered {
@@ -152,5 +176,29 @@ mod tests {
             "sorcar is not running\nNext step: run sorcar status\n"
         );
         assert_eq!(rendered.exit_code, 1);
+    }
+
+    #[test]
+    fn git_diff_text_mode_prints_raw_unified_diff() {
+        let path = vec!["git".to_string(), "diff".to_string()];
+        let val = json!({
+            "path": "a.txt",
+            "kind": "text",
+            "diff": "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n",
+        });
+
+        let text_out = render_command(&path, Ok(val.clone()), false);
+        assert_eq!(text_out.exit_code, 0);
+        assert!(text_out.stderr.is_empty());
+        assert_eq!(
+            text_out.stdout,
+            "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
+        );
+
+        let json_out = render_command(&path, Ok(val), true);
+        assert_eq!(json_out.exit_code, 0);
+        let parsed: Value = serde_json::from_str(json_out.stdout.trim()).unwrap();
+        assert_eq!(parsed["ok"], true);
+        assert_eq!(parsed["result"]["path"], "a.txt");
     }
 }
