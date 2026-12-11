@@ -15,6 +15,8 @@ gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "194722b24d8a819b987f7ec65cb8efe6c1391ba6" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+regex = "1"
+trash = "5"
 toml = "1.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 thiserror = "2"
@@ -23,6 +25,10 @@ unicode-normalization = "0.1"
 unicode-segmentation = "1"
 similar = "2"
 sorcar-core = { path = "crates/sorcar-core" }
+sorcar-git = { path = "crates/sorcar-git" }
+sorcar-terminal = { path = "crates/sorcar-terminal" }
+sorcar-runtime = { path = "crates/sorcar-runtime" }
+sorcar-rpc = { path = "crates/sorcar-rpc" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal", "process"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"

@@ -12,6 +12,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-002"
@@ -24,6 +25,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-003"
@@ -37,6 +39,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-004"
@@ -49,6 +52,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-005"
@@ -61,6 +65,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-006"
@@ -73,6 +78,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-007"
@@ -85,6 +91,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-008"
@@ -98,6 +105,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-009"
@@ -111,6 +119,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-010"
@@ -124,6 +133,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "EDIT-011"
@@ -137,6 +147,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-012"
@@ -148,6 +159,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-013"
@@ -160,6 +172,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "EDIT-014"
@@ -171,3 +184,4 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"

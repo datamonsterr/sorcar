@@ -1,0 +1,1 @@
+const value = "hi"; // note

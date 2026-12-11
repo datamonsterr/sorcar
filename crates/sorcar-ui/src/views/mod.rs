@@ -1,0 +1,13 @@
+//! GPUI views rendering the [`crate::model`] view models.
+
+pub mod diff;
+pub mod editor;
+pub mod keys;
+pub mod palette;
+pub mod pane;
+pub mod shell;
+pub mod sidebar;
+pub mod source_control;
+pub mod status_bar;
+pub mod terminal_ptyd;
+pub mod terminal_slot;

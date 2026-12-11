@@ -12,6 +12,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-002"
@@ -24,6 +25,7 @@ acceptance = [
 ]
 headless = true
 parity = "oracle"
+status = "done"
 priority = "p0"
 
 [[feature]]
@@ -36,6 +38,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-004"
@@ -48,6 +51,7 @@ acceptance = [
 ]
 headless = true
 parity = "oracle"
+status = "done"
 priority = "p1"
 
 [[feature]]
@@ -60,6 +64,7 @@ acceptance = [
 ]
 headless = true
 parity = "oracle"
+status = "done"
 priority = "p0"
 
 [[feature]]
@@ -73,6 +78,7 @@ acceptance = [
 ]
 headless = true
 parity = "spec"
+status = "done"
 priority = "p0"
 
 [[feature]]
@@ -86,6 +92,7 @@ acceptance = [
 ]
 headless = true
 parity = "oracle"
+status = "done"
 priority = "p1"
 
 [[feature]]
@@ -99,6 +106,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-009"
@@ -112,6 +120,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-010"
@@ -124,6 +133,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-011"
@@ -148,6 +158,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-013"
@@ -160,6 +171,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-014"
@@ -172,6 +184,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-015"
@@ -207,3 +220,4 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
