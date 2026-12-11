@@ -137,6 +137,15 @@ pub(crate) fn register_all<B: SoBackend>(
     reg_fn(
         registry,
         inner,
+        "orchestration.board",
+        |engine, map| async move {
+            let run = opt_string(&map, "run")?;
+            engine_res(engine.board(run).await)
+        },
+    )?;
+    reg_fn(
+        registry,
+        inner,
         "orchestration.worker-start",
         |engine, map| async move {
             let input = parse_worker_start(&map).await?;

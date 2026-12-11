@@ -297,3 +297,28 @@ fn real_backend_reports_clear_error_when_so_unreachable() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn orch_board_rpc_returns_columns_for_newest_run() -> TestResult {
+    let (reg, _fake) = setup_fake()?;
+    call(
+        &reg,
+        "orchestration.run-create",
+        json!({ "objective": "board" }),
+    )
+    .await?;
+    call(
+        &reg,
+        "orchestration.task-create",
+        json!({ "spec": "First" }),
+    )
+    .await?;
+    let board = call(&reg, "orchestration.board", json!({})).await?;
+    assert_eq!(
+        board.pointer("/run/objective").and_then(Value::as_str),
+        Some("board")
+    );
+    let columns = opt(board.get("columns").and_then(Value::as_array), "columns")?;
+    assert_eq!(columns.len(), 6);
+    Ok(())
+}
