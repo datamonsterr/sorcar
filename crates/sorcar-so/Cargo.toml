@@ -10,6 +10,23 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Test fixtures (`sorcar_so::testing`): a real in-process SO supervisor over a temp config
+# dir with scripted fake-harness accounts. Unix only; the module is empty elsewhere.
+test-support = ["dep:so-accounts", "dep:so-testkit"]
+
 [dependencies]
 so-supervisor.workspace = true
 so-core.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+serde.workspace = true
+so-accounts = { workspace = true, optional = true }
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+so-testkit = { workspace = true, optional = true }
+
+[dev-dependencies]
+sorcar-so = { path = ".", features = ["test-support"] }
+tokio.workspace = true
