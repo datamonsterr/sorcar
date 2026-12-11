@@ -5,9 +5,13 @@
 pub mod backend;
 pub mod dag;
 pub mod deps_flag;
+pub mod engine;
 pub mod error;
+#[cfg(any(test, feature = "test-fake"))]
+pub mod fake;
 pub mod listing;
 pub mod model;
+pub mod preamble;
 pub mod store;
 
 pub use error::{OrchError, Result};

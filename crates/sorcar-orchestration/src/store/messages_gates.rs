@@ -55,6 +55,33 @@ impl<'c> OrchStore<'c> {
             .map_err(Into::into)
     }
 
+    /// Lists messages of `run_id` addressed to `to` in FIFO `seq` order, optionally only unread.
+    pub fn list_messages_for_run(
+        &self,
+        run_id: &str,
+        to: &str,
+        unread_only: bool,
+    ) -> Result<Vec<Message>> {
+        let sql = format!(
+            "SELECT {MSG_COLS} FROM orch_messages
+             WHERE run_id = ?1 AND to_handle = ?2 AND (?3 = 0 OR read = 0) ORDER BY seq ASC"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![run_id, to, i64::from(unread_only)], row_to_message)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Into::into)
+    }
+
+    /// Lists messages threaded under `thread_id` (replies to a question) in `seq` order.
+    pub fn list_thread_messages(&self, thread_id: &str) -> Result<Vec<Message>> {
+        let sql =
+            format!("SELECT {MSG_COLS} FROM orch_messages WHERE thread_id = ?1 ORDER BY seq ASC");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([thread_id], row_to_message)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Into::into)
+    }
+
     /// Marks a message as read.
     pub fn mark_message_read(&self, id: &str) -> Result<()> {
         self.conn
