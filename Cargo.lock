@@ -5727,6 +5727,7 @@ name = "sorcar-agents"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "rusqlite",
  "serde",
  "serde_json",
  "so-accounts",
@@ -5738,6 +5739,23 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "unicode-segmentation",
+ "uuid",
+]
+
+[[package]]
+name = "sorcar-agents-rpc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "so-core",
+ "so-testkit",
+ "sorcar-agents",
+ "sorcar-rpc",
+ "sorcar-runtime",
+ "sorcar-so",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -5818,6 +5836,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sorcar-agents-rpc",
  "sorcar-rpc",
  "tempfile",
  "tokio",

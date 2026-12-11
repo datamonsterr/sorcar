@@ -234,9 +234,14 @@ impl Drop for RuntimeHandle {
     }
 }
 
-/// Starts a headless runtime with no extra modules, serves until Ctrl-C, and shuts down cleanly.
+/// Starts a headless runtime with the agents module, serves until Ctrl-C, and shuts down cleanly.
 pub async fn serve_headless(profile: Profile) -> Result<(), RpcError> {
-    let handle = RuntimeBuilder::new(profile).start().await?;
+    let handle = RuntimeBuilder::new(profile.clone())
+        .module(Arc::new(sorcar_agents_rpc::AgentsModule::from_env(
+            profile.dir().join("chats.db"),
+        )))
+        .start()
+        .await?;
     if let Err(err) = tokio::signal::ctrl_c().await {
         let _ = handle.shutdown().await;
         return Err(RpcError::new(
