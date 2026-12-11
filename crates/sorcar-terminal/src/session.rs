@@ -12,7 +12,7 @@ use portable_pty::{CommandBuilder, ExitStatus, MasterPty, PtySize, native_pty_sy
 
 mod barrier;
 
-pub use barrier::{ReadyDecision, ShellReadyBarrier};
+pub use barrier::{ReadyDecision, SHELL_READY_MARKER_PREFIX, ShellReadyBarrier};
 
 type OutputCallback = Arc<Mutex<Box<dyn Fn(&[u8]) + Send>>>;
 
@@ -119,8 +119,9 @@ impl PtySession {
             .spawn_command(command)
             .map_err(|error| SessionError::Spawn(error.to_string()))?;
         let pid = child.process_id();
+        // portable-pty runs the child under setsid(), so its pid is the session id.
         #[cfg(unix)]
-        let session_id = pair.master.process_group_leader();
+        let session_id = pid.and_then(|pid| i32::try_from(pid).ok());
         let mut reader = pair
             .master
             .try_clone_reader()
@@ -339,26 +340,55 @@ fn signal_session_tree(session_id: i32, signal: nix::sys::signal::Signal) {
     use nix::sys::signal::{kill, killpg};
     use nix::unistd::Pid;
 
-    let _ = killpg(Pid::from_raw(session_id), signal);
-    for pid in session_processes(session_id) {
+    let (pids, groups) = session_processes(session_id);
+    for group in groups {
+        let _ = killpg(Pid::from_raw(group), signal);
+    }
+    for pid in pids {
         let _ = kill(Pid::from_raw(pid), signal);
-        let _ = killpg(Pid::from_raw(pid), signal);
     }
 }
 
+/// Every process descending from the session leader, plus their process groups. Uses only the
+/// `pid`, `ppid` and `pgid` ps keywords, which Linux and macOS both support.
 #[cfg(unix)]
-fn session_processes(session_id: i32) -> Vec<i32> {
-    let Ok(output) = Command::new("ps").args(["-eo", "pid=,ppid=,sid="]).output() else {
-        return Vec::new();
+fn session_processes(session_id: i32) -> (Vec<i32>, Vec<i32>) {
+    let Ok(output) = Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,pgid="])
+        .output()
+    else {
+        return (vec![session_id], vec![session_id]);
     };
-    String::from_utf8_lossy(&output.stdout)
+    let rows: Vec<(i32, i32, i32)> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             let pid = fields.next()?.parse::<i32>().ok()?;
-            let _parent = fields.next()?;
-            let sid = fields.next()?.parse::<i32>().ok()?;
-            (sid == session_id).then_some(pid)
+            let ppid = fields.next()?.parse::<i32>().ok()?;
+            let pgid = fields.next()?.parse::<i32>().ok()?;
+            Some((pid, ppid, pgid))
         })
-        .collect()
+        .collect();
+    let mut pids = vec![session_id];
+    let mut index = 0;
+    while index < pids.len() {
+        let parent = pids[index];
+        for (pid, ppid, _) in &rows {
+            if *ppid == parent && !pids.contains(pid) {
+                pids.push(*pid);
+            }
+        }
+        index += 1;
+    }
+    let own_group = nix::unistd::getpgrp().as_raw();
+    let mut groups: Vec<i32> = rows
+        .iter()
+        .filter(|(pid, _, _)| pids.contains(pid))
+        .map(|(_, _, pgid)| *pgid)
+        .filter(|pgid| *pgid > 1 && *pgid != own_group)
+        .collect();
+    groups.push(session_id);
+    groups.sort_unstable();
+    groups.dedup();
+    (pids, groups)
 }

@@ -20,7 +20,9 @@ pub struct ShellReadyBarrier {
     pending: bool,
 }
 
-const MARKER: &[u8] = b"\x1b]777;orca-shell-ready";
+/// OSC prefix a shell integration prints (followed by BEL) when its first prompt is ready.
+pub const SHELL_READY_MARKER_PREFIX: &[u8] = MARKER;
+const MARKER: &[u8] = b"\x1b]777;sorcar-shell-ready";
 
 impl ShellReadyBarrier {
     /// Create a barrier that writes `command` followed by LF once ready.

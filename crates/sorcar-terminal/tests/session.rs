@@ -116,7 +116,7 @@ fn term_006_fast_utf8_exit_drains_output_and_rejects_input() {
 
 #[test]
 fn term_008_barrier_scans_split_marker_and_releases_command_once() {
-    let marker = b"\x1b]777;orca-shell-ready\x07";
+    let marker = b"\x1b]777;sorcar-shell-ready\x07";
     let mut barrier = ShellReadyBarrier::new("claude".to_owned());
     let before = barrier.ingest(b"prompt ");
     assert_eq!(before.output, b"prompt ");
@@ -135,10 +135,10 @@ fn term_008_barrier_scans_split_marker_and_releases_command_once() {
 #[test]
 fn term_008_timeout_releases_once_without_control_bytes() {
     let mut barrier = ShellReadyBarrier::new("claude".to_owned());
-    let prefix = barrier.ingest(b"\x1b]777;orca");
+    let prefix = barrier.ingest(b"\x1b]777;sorcar");
     assert!(prefix.output.is_empty());
     let timeout = barrier.timeout_decision();
-    assert_eq!(timeout.output, b"\x1b]777;orca");
+    assert_eq!(timeout.output, b"\x1b]777;sorcar");
     assert_eq!(timeout.startup_input, Some(b"claude\n".to_vec()));
     assert_eq!(barrier.timeout(), None);
 }
@@ -154,7 +154,7 @@ fn term_008_startup_command_runs_after_shell_ready_marker() {
     );
     spawn.env.insert(
         "PS1".to_owned(),
-        "\\[\\e]777;orca-shell-ready\\a\\]READY$ ".to_owned(),
+        "\\[\\e]777;sorcar-shell-ready\\a\\]READY$ ".to_owned(),
     );
     spawn.startup_command = Some("echo TERM_008_AFTER_PROMPT".to_owned());
     spawn.ready_timeout = Duration::from_secs(3);
@@ -174,16 +174,19 @@ fn term_018_close_kills_background_and_foreground_session_processes() {
     write_line(&session, "sleep 600 & sleep 600").expect("start jobs");
     let pid = session.pid().expect("process id") as i32;
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !session_has_children(pid) {
+    let mut tree = descendants(pid);
+    while tree.len() < 3 {
         assert!(
             Instant::now() < deadline,
             "shell did not start sleep children"
         );
         thread::sleep(Duration::from_millis(10));
+        tree = descendants(pid);
     }
-    session.close(Duration::from_millis(200)).expect("close");
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while session_exists(pid) {
+    let grace = Duration::from_millis(200);
+    session.close(grace).expect("close");
+    let deadline = Instant::now() + grace + Duration::from_secs(2);
+    while tree.iter().any(|pid| alive(*pid)) {
         assert!(
             Instant::now() < deadline,
             "PTY session processes remain after close"
@@ -192,33 +195,48 @@ fn term_018_close_kills_background_and_foreground_session_processes() {
     }
 }
 
+/// The session leader and every process below it, via the portable `pid`/`ppid` ps keywords.
 #[cfg(unix)]
-fn session_has_children(session_id: i32) -> bool {
-    process_rows()
-        .iter()
-        .any(|(pid, sid)| *sid == session_id && *pid != session_id)
-}
-
-#[cfg(unix)]
-fn session_exists(session_id: i32) -> bool {
-    process_rows().iter().any(|(_, sid)| *sid == session_id)
-}
-
-#[cfg(unix)]
-fn process_rows() -> Vec<(i32, i32)> {
+fn descendants(root: i32) -> Vec<i32> {
     let Ok(output) = std::process::Command::new("ps")
-        .args(["-eo", "pid=,sid="])
+        .args(["-A", "-o", "pid=,ppid="])
         .output()
     else {
         return Vec::new();
     };
-    String::from_utf8_lossy(&output.stdout)
+    let rows: Vec<(i32, i32)> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
         })
-        .collect()
+        .collect();
+    let mut tree = vec![root];
+    let mut index = 0;
+    while index < tree.len() {
+        let parent = tree[index];
+        tree.extend(
+            rows.iter()
+                .filter(|(_, ppid)| *ppid == parent)
+                .map(|(pid, _)| *pid),
+        );
+        index += 1;
+    }
+    tree
+}
+
+/// Alive and not a zombie (reaped zombies are gone; unreaped ones show state Z).
+#[cfg(unix)]
+fn alive(pid: i32) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .map(|out| {
+            let stat = String::from_utf8_lossy(&out.stdout);
+            let stat = stat.trim();
+            !stat.is_empty() && !stat.starts_with('Z')
+        })
+        .unwrap_or(false)
 }
 
 #[test]
