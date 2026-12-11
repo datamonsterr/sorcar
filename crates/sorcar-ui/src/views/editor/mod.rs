@@ -1,16 +1,26 @@
 //! GPUI editor for a file-backed [`Document`](crate::model::editor::Document).
 
+mod render;
+#[cfg(test)]
+mod tests;
+pub use render::*;
+
+pub(super) const BACKGROUND: u32 = 0x1e1e1e;
+pub(super) const FOREGROUND: u32 = 0xd4d4d4;
+pub(super) const MUTED: u32 = 0x858585;
+pub(super) const ACCENT: u32 = 0x569cd6;
+pub(super) const ERROR: u32 = 0xf48771;
+
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
-    InteractiveElement, KeyBinding, Render, StatefulInteractiveElement, UTF16Selection, Window,
-    actions, div, prelude::*, px, rgb,
+    App, AppContext, Bounds, Context, Entity, EntityInputHandler, FocusHandle, Focusable,
+    KeyBinding, UTF16Selection, Window, actions,
 };
 
 use crate::model::{
-    editor::{Document, DocumentState, OpenResult, Position, TextRange},
-    highlight::{self, Language},
+    editor::{Document, OpenResult, Position, TextRange},
+    highlight,
 };
 
 actions!(
@@ -43,12 +53,6 @@ actions!(
     ]
 );
 
-const BACKGROUND: u32 = 0x1e1e1e;
-const FOREGROUND: u32 = 0xd4d4d4;
-const MUTED: u32 = 0x858585;
-const ACCENT: u32 = 0x569cd6;
-const ERROR: u32 = 0xf48771;
-
 /// Open a text document as a GPUI editor entity.
 pub fn open(path: impl AsRef<std::path::Path>, cx: &mut App) -> Result<Entity<EditorView>, String> {
     match Document::open(path).map_err(|error| error.to_string())? {
@@ -59,13 +63,52 @@ pub fn open(path: impl AsRef<std::path::Path>, cx: &mut App) -> Result<Entity<Ed
 
 /// Bind editor actions using the model keymap's platform chords.
 pub fn key_bindings(platform: crate::model::keymap::Platform) -> Vec<KeyBinding> {
+    use crate::model::keymap::{Action as ModelAction, Chord, Context as KeyContext, Keymap};
+    let model = Keymap::default_for(platform);
     let mut result = Vec::new();
-    let _ = platform;
-    result.extend([
-        KeyBinding::new("cmd-s", Save, Some("Editor")),
-        KeyBinding::new("cmd-z", Undo, Some("Editor")),
-        KeyBinding::new("cmd-shift-z", Redo, Some("Editor")),
-    ]);
+    let modifier = if platform == crate::model::keymap::Platform::Mac {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    let valid = [
+        Chord::parse("Mod+S", platform).ok().is_some_and(|chord| {
+            model.lookup(&chord, KeyContext::Editor) == Some(ModelAction::Save)
+        }),
+        Chord::parse("Mod+Z", platform).ok().is_some_and(|chord| {
+            model.lookup(&chord, KeyContext::Editor) == Some(ModelAction::Undo)
+        }),
+        Chord::parse("Mod+Shift+Z", platform)
+            .ok()
+            .is_some_and(|chord| {
+                model.lookup(&chord, KeyContext::Editor) == Some(ModelAction::Redo)
+            }),
+    ];
+    if valid[0] {
+        result.push(KeyBinding::new(
+            if modifier == "cmd" { "cmd-s" } else { "ctrl-s" },
+            Save,
+            Some("Editor"),
+        ));
+    }
+    if valid[1] {
+        result.push(KeyBinding::new(
+            if modifier == "cmd" { "cmd-z" } else { "ctrl-z" },
+            Undo,
+            Some("Editor"),
+        ));
+    }
+    if valid[2] {
+        result.push(KeyBinding::new(
+            if modifier == "cmd" {
+                "cmd-shift-z"
+            } else {
+                "ctrl-shift-z"
+            },
+            Redo,
+            Some("Editor"),
+        ));
+    }
     result.extend([
         KeyBinding::new("backspace", Backspace, Some("Editor")),
         KeyBinding::new("delete", Delete, Some("Editor")),
@@ -85,6 +128,7 @@ pub struct EditorView {
     document: Document,
     focus_handle: FocusHandle,
     last_error: Option<String>,
+    pub(super) compare_texts: Option<(String, String)>,
 }
 
 impl EditorView {
@@ -95,6 +139,7 @@ impl EditorView {
             document,
             focus_handle: cx.focus_handle(),
             last_error: None,
+            compare_texts: None,
         }
     }
 
@@ -314,9 +359,13 @@ impl EntityInputHandler for EditorView {
         let range = range.unwrap_or(default_offset..default_offset);
         let start = position_from_utf16(text_ref, range.start);
         let end = position_from_utf16(text_ref, range.end);
-        self.document
-            .buffer_mut()
-            .replace_range(TextRange { start, end }, text);
+        let current = self.document.buffer().cursor();
+        if start != end || start != current {
+            self.document
+                .buffer_mut()
+                .set_selection(Some(TextRange { start, end }));
+        }
+        self.document.buffer_mut().insert_typed(text);
         cx.notify();
     }
     fn replace_and_mark_text_in_range(
@@ -331,136 +380,7 @@ impl EntityInputHandler for EditorView {
     }
 }
 
-impl Render for EditorView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let language = Language::from_path(self.document.path());
-        let mut root = div()
-            .key_context("Editor")
-            .track_focus(&self.focus_handle)
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(rgb(BACKGROUND))
-            .text_color(rgb(FOREGROUND))
-            .on_action(cx.listener(Self::action_backspace))
-            .on_action(cx.listener(Self::action_delete))
-            .on_action(cx.listener(Self::action_enter))
-            .on_action(cx.listener(Self::action_left))
-            .on_action(cx.listener(Self::action_right))
-            .on_action(cx.listener(Self::action_up))
-            .on_action(cx.listener(Self::action_down))
-            .on_action(cx.listener(Self::action_home))
-            .on_action(cx.listener(Self::action_end))
-            .on_action(cx.listener(Self::action_undo))
-            .on_action(cx.listener(Self::action_redo))
-            .on_action(cx.listener(Self::action_save));
-        if let Some(notice) = self.document.notice() {
-            root = root.child(
-                div()
-                    .p_2()
-                    .text_color(rgb(0xe2c08d))
-                    .child(notice.to_owned()),
-            );
-        }
-        if let DocumentState::Conflict { .. } = self.document.state() {
-            root = root.child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .p_2()
-                    .child("File changed on disk")
-                    .child(button(
-                        "Reload",
-                        cx.listener(|this, _, _, cx| this.reload(cx)),
-                    ))
-                    .child(button("Keep", cx.listener(|this, _, _, cx| this.keep(cx))))
-                    .child("Compare"),
-            );
-        }
-        if self.document.state() == DocumentState::Deleted {
-            root = root.child(
-                div()
-                    .p_2()
-                    .child("File deleted on disk")
-                    .child(button("Keep", cx.listener(|this, _, _, cx| this.keep(cx)))),
-            );
-        }
-        if let Some(error) = &self.last_error {
-            root = root.child(div().p_2().text_color(rgb(ERROR)).child(error.clone()));
-        }
-        root = root.child(
-            div()
-                .id("editor-text")
-                .flex()
-                .flex_col()
-                .on_action(cx.listener(|this, _: &Save, _, cx| this.save(cx))),
-        );
-        // The input handler is attached to the editor's element by ElementInputHandler in render.
-        let content = self.text().to_owned();
-        let mut rows = div().flex().flex_col().p_2();
-        for (index, line) in content.split('\n').enumerate() {
-            let (spans, _) = highlight::highlight_line(
-                language.unwrap_or(Language::Markdown),
-                Default::default(),
-                line,
-            );
-            let colored = spans
-                .into_iter()
-                .map(|span| {
-                    div()
-                        .text_color(rgb(color_for(span.kind)))
-                        .child(line[span.range].to_owned())
-                })
-                .collect::<Vec<_>>();
-            rows = rows.child(
-                div()
-                    .flex()
-                    .min_h(px(22.))
-                    .child(
-                        div()
-                            .w(px(48.))
-                            .text_color(rgb(MUTED))
-                            .child(format!("{:>4}", index + 1)),
-                    )
-                    .children(colored),
-            );
-        }
-        rows = rows.child(div().text_color(rgb(ACCENT)).child(format!(
-            "{}:{}",
-            self.document.buffer().cursor().line + 1,
-            self.document.buffer().cursor().col + 1
-        )));
-        let focus_handle = self.focus_handle.clone();
-        let entity = cx.entity();
-        root.child(rows).child(
-            gpui::canvas(
-                |_, _, _| (),
-                move |bounds, _, window, cx| {
-                    window.handle_input(
-                        &focus_handle,
-                        ElementInputHandler::new(bounds, entity.clone()),
-                        cx,
-                    );
-                },
-            )
-            .size_full(),
-        )
-    }
-}
-
-fn button(
-    label: &'static str,
-    click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(label)
-        .px_2()
-        .py_1()
-        .bg(rgb(0x333333))
-        .on_click(click)
-        .child(label)
-}
-fn color_for(kind: highlight::TokenKind) -> u32 {
+pub(super) fn color_for(kind: highlight::TokenKind) -> u32 {
     match kind {
         highlight::TokenKind::Keyword => 0xc586c0,
         highlight::TokenKind::String => 0xce9178,
@@ -515,90 +435,4 @@ fn offset_from_position(text: &str, position: Position) -> usize {
         offset += value.len() + 1;
     }
     text.len()
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
-    use super::*;
-    use gpui::{TestAppContext, VisualTestContext};
-    use std::fs;
-
-    fn make_editor<'a>(
-        cx: &'a mut TestAppContext,
-        path: &std::path::Path,
-    ) -> (Entity<EditorView>, &'a mut VisualTestContext) {
-        let document = match Document::open(path).expect("document opens") {
-            OpenResult::Opened(document) => *document,
-            OpenResult::Binary { .. } => panic!("text file expected"),
-        };
-        cx.add_window_view(|_, cx| EditorView::new(document, cx))
-    }
-
-    #[gpui::test]
-    fn edit_001_view_types_and_saves(cx: &mut TestAppContext) {
-        let dir = tempfile::tempdir().expect("temp directory");
-        let path = dir.path().join("README.md");
-        fs::write(&path, "").expect("file");
-        let (editor, visual) = make_editor(cx, &path);
-        let handle = editor.read_with(visual, |view, app| view.focus_handle(app));
-        visual.update(|window, app| handle.focus(window, app));
-        visual.simulate_input("hi");
-        editor.update(visual, |view, cx| view.save(cx));
-        assert_eq!(fs::read_to_string(path).expect("saved file"), "hi");
-        assert!(!editor.read_with(visual, |view, _| view.is_dirty()));
-    }
-
-    #[gpui::test]
-    fn edit_002_view_dirty_marker_after_typing(cx: &mut TestAppContext) {
-        let dir = tempfile::tempdir().expect("temp directory");
-        let path = dir.path().join("README.md");
-        fs::write(&path, "read").expect("file");
-        let (editor, visual) = make_editor(cx, &path);
-        let handle = editor.read_with(visual, |view, app| view.focus_handle(app));
-        visual.update(|window, app| handle.focus(window, app));
-        visual.simulate_input("x");
-        assert!(editor.read_with(visual, |view, _| view.is_dirty()));
-        assert_eq!(
-            editor.read_with(visual, |view, _| view.tab_title()),
-            "● README.md"
-        );
-        editor.update(visual, |view, cx| view.save(cx));
-        assert_eq!(
-            editor.read_with(visual, |view, _| view.tab_title()),
-            "README.md"
-        );
-    }
-
-    #[gpui::test]
-    fn edit_014_view_undo_redo(cx: &mut TestAppContext) {
-        let dir = tempfile::tempdir().expect("temp directory");
-        let path = dir.path().join("README.md");
-        fs::write(&path, "start").expect("file");
-        let (editor, visual) = make_editor(cx, &path);
-        let handle = editor.read_with(visual, |view, app| view.focus_handle(app));
-        visual.update(|window, app| handle.focus(window, app));
-        visual.simulate_keystrokes("end");
-        visual.simulate_input("abc");
-        assert_eq!(
-            editor.read_with(visual, |view, _| view.text().to_owned()),
-            "startabc"
-        );
-        editor.update(visual, |view, cx| {
-            view.document.buffer_mut().undo();
-            cx.notify();
-        });
-        assert_eq!(
-            editor.read_with(visual, |view, _| view.text().to_owned()),
-            "startab"
-        );
-        editor.update(visual, |view, cx| {
-            view.document.buffer_mut().redo();
-            cx.notify();
-        });
-        assert_eq!(
-            editor.read_with(visual, |view, _| view.text().to_owned()),
-            "startabc"
-        );
-    }
 }

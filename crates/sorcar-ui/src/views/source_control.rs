@@ -22,7 +22,7 @@ const BACKGROUND: u32 = 0x1e1e1e;
 const FOREGROUND: u32 = 0xd4d4d4;
 
 /// Event requesting that the shell opens a diff tab.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenDiff {
     /// Repository relative file path.
     pub path: String,
@@ -183,11 +183,25 @@ impl Render for SourceControlPanel {
             for row in model.rows.iter().filter(|row| row.section == section) {
                 let path = row.path.clone();
                 let staged = section == ChangeSection::Staged;
-                let mut row_view = div().flex().items_center().gap_2().px_2().child(
-                    div()
-                        .flex_grow_1()
-                        .child(format!("{}  {}", row.label, path)),
-                );
+                let mut row_view = div()
+                    .id(format!("diff-row-{path}"))
+                    .debug_selector({
+                        let path = path.clone();
+                        move || format!("diff-row-{path}")
+                    })
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .on_click(cx.listener({
+                        let path = path.clone();
+                        move |this, _, _, cx| this.open_path_diff(path.clone(), staged, cx)
+                    }))
+                    .child(
+                        div()
+                            .flex_grow_1()
+                            .child(format!("{}  {}", row.label, path)),
+                    );
                 if staged {
                     let unstage_path = row.path.clone();
                     row_view = row_view.child(button(
@@ -429,6 +443,33 @@ mod tests {
         assert_eq!(
             panel.read_with(visual, |panel, _| panel.model().counts.changes),
             1
+        );
+    }
+
+    #[gpui::test]
+    fn git_015_view_row_click_emits_open_diff(cx: &mut TestAppContext) {
+        use gpui::Modifiers;
+        let (_dir, git, status) = repo();
+        let (panel, visual) =
+            cx.add_window_view(|_, cx| SourceControlPanel::from_git(status, git, cx));
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<OpenDiff>::new()));
+        let capture = events.clone();
+        let _subscription = visual.update(|_, app| {
+            app.subscribe(&panel, move |_, event: &OpenDiff, _| {
+                capture.borrow_mut().push(event.clone())
+            })
+        });
+        visual.run_until_parked();
+        let bounds = visual
+            .debug_bounds("diff-row-README.md")
+            .expect("row bounds");
+        visual.simulate_click(bounds.center(), Modifiers::default());
+        assert_eq!(
+            *events.borrow(),
+            vec![OpenDiff {
+                path: "README.md".to_owned(),
+                staged: false
+            }]
         );
     }
 
