@@ -8,6 +8,7 @@ pub mod deps_flag;
 pub mod error;
 pub mod listing;
 pub mod model;
+pub mod so_backend;
 pub mod store;
 
 pub use error::{OrchError, Result};
