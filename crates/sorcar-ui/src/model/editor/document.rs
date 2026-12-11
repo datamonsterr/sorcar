@@ -111,6 +111,10 @@ impl Document {
     pub fn path(&self) -> &Path {
         &self.path
     }
+    /// Updates the document path after a file rename.
+    pub fn set_path(&mut self, path: impl Into<PathBuf>) {
+        self.path = path.into();
+    }
     /// Returns the editable text buffer.
     pub fn buffer(&self) -> &TextBuffer {
         &self.buffer

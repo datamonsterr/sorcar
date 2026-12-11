@@ -157,6 +157,17 @@ impl EditorView {
         self.document.title()
     }
 
+    /// Document file path.
+    pub fn path(&self) -> &std::path::Path {
+        self.document.path()
+    }
+
+    /// Updates the document path after a file rename and refreshes the view.
+    pub fn set_path(&mut self, path: impl Into<std::path::PathBuf>, cx: &mut Context<Self>) {
+        self.document.set_path(path);
+        cx.notify();
+    }
+
     /// Whether the document has edits not saved to disk.
     pub fn is_dirty(&self) -> bool {
         self.document.is_dirty()

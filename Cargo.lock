@@ -6136,6 +6136,7 @@ dependencies = [
  "sorcar-core",
  "sorcar-rpc",
  "sorcar-runtime",
+ "sorcar-terminal",
  "sorcar-ui",
  "tempfile",
  "tokio",

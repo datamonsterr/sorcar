@@ -1,12 +1,17 @@
 //! Terminal surface abstraction and pane slot.
+use std::any::Any;
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, Context, FocusHandle, Focusable, IntoElement, KeyDownEvent, Render, Window, div,
-    prelude::*, rgb,
+    AnyElement, AsyncApp, Context, FocusHandle, Focusable, IntoElement, KeyDownEvent, Render, Task,
+    WeakEntity, Window, div, prelude::*, rgb,
 };
 use sorcar_terminal::input::{self, InputMode, Key, Modifiers};
 
+use crate::views::terminal_ptyd::PtydSurface;
+
 /// UI-facing terminal process adapter.
-pub trait TerminalSurface: Send + 'static {
+pub trait TerminalSurface: Any + Send + 'static {
     /// Returns the terminal title.
     fn title(&self) -> String;
     /// Writes encoded input bytes.
@@ -87,18 +92,54 @@ pub fn keystroke_to_terminal_bytes(
     ))
 }
 
-/// Focusable terminal pane that forwards key input to a terminal surface.
+/// Focusable terminal pane that forwards key input to a terminal surface and repaints on output.
 pub struct TerminalPane {
     surface: Box<dyn TerminalSurface>,
     focus_handle: FocusHandle,
+    _poll_task: Option<Task<()>>,
 }
 impl TerminalPane {
     /// Creates a terminal pane using GPUI's view context.
     pub fn new(surface: Box<dyn TerminalSurface>, cx: &mut Context<Self>) -> Self {
+        let poll_task = (&*surface as &dyn Any)
+            .downcast_ref::<PtydSurface>()
+            .map(|ptyd| {
+                let session = ptyd.session().clone();
+                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                    let mut last_version = session.change_version();
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(25))
+                            .await;
+                        let current = session.change_version();
+                        if current != last_version {
+                            last_version = current;
+                            if this.update(cx, |_, cx| cx.notify()).is_err() {
+                                break;
+                            }
+                        } else if this.upgrade().is_none() {
+                            break;
+                        }
+                    }
+                })
+            });
         Self {
             surface,
             focus_handle: cx.focus_handle(),
+            _poll_task: poll_task,
         }
+    }
+    /// Returns the underlying terminal surface.
+    pub fn surface(&self) -> &dyn TerminalSurface {
+        self.surface.as_ref()
+    }
+    /// Returns a mutable reference to the underlying terminal surface.
+    pub fn surface_mut(&mut self) -> &mut dyn TerminalSurface {
+        self.surface.as_mut()
+    }
+    /// Returns the current terminal title from the surface.
+    pub fn title(&self) -> String {
+        self.surface.title()
     }
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         if let Some(bytes) = keystroke_to_terminal_bytes(&event.keystroke, InputMode::Standard) {
@@ -107,6 +148,12 @@ impl TerminalPane {
             cx.notify();
         } else if event.keystroke.modifiers.control || event.keystroke.modifiers.alt {
             cx.stop_propagation();
+        } else if !event.keystroke.modifiers.platform
+            && let Some(text) = &event.keystroke.key_char
+        {
+            self.surface.write_input(text.as_bytes());
+            cx.stop_propagation();
+            cx.notify();
         }
     }
 }
@@ -125,6 +172,7 @@ impl Render for TerminalPane {
             .flex()
             .flex_col()
             .flex_1()
+            .size_full()
             .p_3()
             .bg(rgb(0x111111))
             .text_color(rgb(0xd4d4d4))

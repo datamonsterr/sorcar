@@ -12,6 +12,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-002"
@@ -37,6 +38,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "UI-004"
@@ -104,6 +106,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "UI-009"
