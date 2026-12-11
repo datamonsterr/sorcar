@@ -33,7 +33,9 @@ pub const MIGRATIONS: &[&str] = &[r#"
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
-    "#];
+    "#,
+    include_str!("migrations/0002_orchestration.sql"),
+];
 
 /// Applies any pending migrations up to `MIGRATIONS.len()`, updating `PRAGMA user_version`.
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {

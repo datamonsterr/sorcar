@@ -12,7 +12,11 @@ publish = false
 [workspace.dependencies]
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
-so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "194722b24d8a819b987f7ec65cb8efe6c1391ba6" }
+so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
+so-core = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
+so-accounts = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
+so-harness = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
+so-testkit = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1.1"
