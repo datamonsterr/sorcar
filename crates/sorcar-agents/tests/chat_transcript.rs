@@ -359,3 +359,30 @@ fn chat_019_unreachable_daemon_names_the_socket_path() {
     assert!(f.message.contains("/run/user/1000/so/so.sock"));
     assert_eq!(f.code, None);
 }
+
+#[test]
+fn chat_007_question_event_alone_makes_the_chat_wait_and_the_answer_resumes_it() {
+    // SO records the question without always emitting a `state_changed` for the wait.
+    let mut s = running_session();
+    s.apply_event(&ev(
+        1,
+        EventType::QuestionAsked,
+        json!({"question": "which database?", "options": ["sqlite"], "to": null}),
+    ));
+    assert_eq!(s.status, ChatStatus::Waiting);
+    s.apply_event(&ev(
+        2,
+        EventType::QuestionAnswered,
+        json!({"answer": "sqlite"}),
+    ));
+    assert_eq!(s.status, ChatStatus::Working);
+}
+
+#[test]
+fn chat_006_late_state_changes_after_stop_keep_the_chat_idle() {
+    let mut s = running_session();
+    s.stop();
+    s.apply_event(&state(1, "running"));
+    s.apply_event(&state(2, "cancelled"));
+    assert_eq!(s.status, ChatStatus::Idle);
+}

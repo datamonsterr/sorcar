@@ -69,6 +69,15 @@ impl UserTurn {
     }
 }
 
+/// A user turn as sorcar stored it locally, with the time it was first recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalTurn {
+    /// When the turn was submitted.
+    pub at: DateTime<Utc>,
+    /// The turn with its send state.
+    pub turn: UserTurn,
+}
+
 /// A tool call row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolRow {
@@ -176,6 +185,22 @@ pub struct Transcript {
     seen: BTreeSet<String>,
 }
 
+/// A local turn as it shows after a restart: `Sent` when SO has it, and never `Sending`,
+/// because nothing is in flight any more (a send cut off by the restart can be retried).
+fn restored_turn(turn: &UserTurn, seen_by_so: bool) -> UserTurn {
+    let send = match (&turn.send, seen_by_so) {
+        (_, true) => SendState::Sent,
+        (SendState::Sending, false) => SendState::NotSent {
+            error: "interrupted before SO acknowledged it".into(),
+        },
+        (other, false) => other.clone(),
+    };
+    UserTurn {
+        send,
+        ..turn.clone()
+    }
+}
+
 fn excerpt(data: &Value) -> Option<String> {
     ["excerpt", "text"]
         .iter()
@@ -200,16 +225,49 @@ impl Transcript {
     /// sent, merged by time (stable for equal times). Agent-to-user messages are skipped
     /// because their events already show them.
     pub fn from_run_view(view: &RunView) -> Self {
+        Self::from_run_view_with_local(view, &[])
+    }
+
+    /// Like [`Transcript::from_run_view`], merged with sorcar's local record of the user turns
+    /// (CHAT-010). SO does not keep the first prompt, and it never saw a message that was not
+    /// sent, so those exist only locally. A local turn whose text SO also has as a message from
+    /// the user is the same turn (shown once, `Sent`); a local turn still `Sending` that SO has
+    /// no trace of was cut off by a restart and becomes `NotSent`.
+    pub fn from_run_view_with_local(view: &RunView, local: &[LocalTurn]) -> Self {
         enum Entry<'a> {
             Ev(&'a Event),
             Msg(&'a so_core::proto::MessageView),
+            Local(&'a UserTurn, bool),
         }
-        let mut entries: Vec<(DateTime<Utc>, Entry<'_>)> = view
-            .recent_events
-            .iter()
-            .map(|e| (e.ts, Entry::Ev(e)))
-            .chain(view.messages.iter().map(|m| (m.created_at, Entry::Msg(m))))
-            .collect();
+        let mut claimed = vec![false; local.len()];
+        let mut entries: Vec<(DateTime<Utc>, Entry<'_>)> = Vec::new();
+        entries.extend(view.recent_events.iter().map(|e| (e.ts, Entry::Ev(e))));
+        for m in &view.messages {
+            let user_kind = m.from_run.is_none()
+                && matches!(
+                    m.kind,
+                    MessageKind::Answer | MessageKind::Message | MessageKind::Nudge
+                );
+            let mine = user_kind
+                .then(|| {
+                    local.iter().enumerate().position(|(i, l)| {
+                        !claimed[i] && l.turn.kind != TurnKind::Prompt && l.turn.text == m.body
+                    })
+                })
+                .flatten();
+            match mine {
+                Some(i) => {
+                    claimed[i] = true;
+                    entries.push((local[i].at, Entry::Local(&local[i].turn, true)));
+                }
+                None => entries.push((m.created_at, Entry::Msg(m))),
+            }
+        }
+        for (i, l) in local.iter().enumerate() {
+            if !claimed[i] {
+                entries.push((l.at, Entry::Local(&l.turn, false)));
+            }
+        }
         entries.sort_by_key(|(ts, _)| *ts);
         let mut t = Self::new();
         t.run_state = Some(view.state);
@@ -217,6 +275,9 @@ impl Transcript {
             match entry {
                 Entry::Ev(e) => {
                     t.apply_event(e);
+                }
+                Entry::Local(turn, seen_by_so) => {
+                    t.items.push(Item::User(restored_turn(turn, seen_by_so)));
                 }
                 Entry::Msg(m) => {
                     let from_user = m.from_run.is_none();
@@ -233,6 +294,17 @@ impl Transcript {
             }
         }
         t.run_state = Some(view.state);
+        t
+    }
+
+    /// A transcript of local turns only: what is left of a chat whose run SO no longer knows
+    /// or cannot be reached.
+    pub fn from_local_turns(local: &[LocalTurn]) -> Self {
+        let mut t = Self::new();
+        t.items = local
+            .iter()
+            .map(|l| Item::User(restored_turn(&l.turn, false)))
+            .collect();
         t
     }
 

@@ -20,12 +20,13 @@ chrono.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 unicode-segmentation.workspace = true
+rusqlite.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
 so-supervisor.workspace = true
 tempfile.workspace = true
-tokio.workspace = true
 
 # so-testkit uses std::os::unix, so the Unix-only integration tests get it only on Unix.
 [target.'cfg(unix)'.dev-dependencies]

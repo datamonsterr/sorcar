@@ -7,7 +7,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use so_core::proto::{HarnessesView, RunView, SendMessageParams};
-use so_core::{Event, Harness, RunState};
+use so_core::{Event, EventType, Harness, RunState};
 
 use crate::accounts::earliest_reset_for_harness;
 use crate::composer::{
@@ -15,7 +15,7 @@ use crate::composer::{
 };
 use crate::spawn::StartFailure;
 use crate::status::ChatStatus;
-use crate::transcript::{Transcript, TurnKind};
+use crate::transcript::{LocalTurn, Transcript, TurnKind};
 
 /// Harness, account and model shown in the chat header (CHAT-001 line 2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,14 +128,36 @@ impl ChatSession {
 
     /// Takes harness, account, model, state and transcript from a `get_run` reply.
     pub fn load_run(&mut self, view: &RunView) {
+        self.load_run_with_local(view, &[]);
+    }
+
+    /// [`ChatSession::load_run`], merging sorcar's locally recorded user turns into the
+    /// transcript (CHAT-010). A chat the user stopped stays idle when SO reports the run
+    /// ended (the cancel the user asked for).
+    pub fn load_run_with_local(&mut self, view: &RunView, local: &[LocalTurn]) {
         self.run_id = Some(view.run_id.clone());
         self.header = ChatHeader {
             harness: view.harness,
             account: view.account.clone(),
             model: view.model.clone(),
         };
-        self.transcript = Transcript::from_run_view(view);
-        self.status = ChatStatus::from_run_state(view.state);
+        self.transcript = Transcript::from_run_view_with_local(view, local);
+        if self.stopped && view.state.is_terminal() {
+            self.status = ChatStatus::Idle;
+        } else {
+            self.stopped = false;
+            self.status = ChatStatus::from_run_state(view.state);
+        }
+    }
+
+    /// The turn ended (status `Done`): flushes queued cards as one follow-up. Used after a
+    /// resync noticed the end that no event reported.
+    pub fn on_turn_end(&mut self) -> Vec<Effect> {
+        if self.status == ChatStatus::Done {
+            self.flush_queue()
+        } else {
+            Vec::new()
+        }
     }
 
     /// Applies one SO event and returns what the service must do next. When the turn ends
@@ -145,6 +167,19 @@ impl ChatSession {
         if !self.transcript.apply_event(ev) {
             return Vec::new();
         }
+        // SO records a question and the run's wait as separate facts, and does not always
+        // emit a `state_changed` for the wait: the question itself puts the chat in waiting.
+        match ev.event_type {
+            EventType::QuestionAsked if self.status.is_live() => {
+                self.status = ChatStatus::Waiting;
+                return Vec::new();
+            }
+            EventType::QuestionAnswered if self.status == ChatStatus::Waiting => {
+                self.status = ChatStatus::Working;
+                return Vec::new();
+            }
+            _ => {}
+        }
         let after = self.transcript.run_state;
         if after == before {
             return Vec::new();
@@ -152,12 +187,11 @@ impl ChatSession {
         let Some(state) = after else {
             return Vec::new();
         };
-        if self.stopped && state.is_terminal() {
-            // The run's end after Stop must not overwrite the local idle state.
+        if self.stopped {
+            // After Stop the run's remaining state changes (a late `running`, then the
+            // cancel itself) must not move the chat away from idle. A new message (or a
+            // reload from SO) ends this.
             return Vec::new();
-        }
-        if self.stopped && matches!(state, RunState::Running | RunState::Starting) {
-            self.stopped = false;
         }
         self.status = ChatStatus::from_run_state(state);
         if state == RunState::Succeeded {
