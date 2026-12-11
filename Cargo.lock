@@ -5713,6 +5713,13 @@ dependencies = [
 [[package]]
 name = "sorcar-agents"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "so-core",
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "sorcar-app"
