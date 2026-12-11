@@ -28,6 +28,9 @@ uuid = { version = "1", features = ["v4"] }
 dirs = "6"
 assert_cmd = "2"
 predicates = "3"
+interprocess = { version = "2", features = ["tokio"] }
+widestring = "1"
+win-security-identifier = { version = "0.2", features = ["std", "alloc"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
