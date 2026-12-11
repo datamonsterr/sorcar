@@ -1,41 +1,55 @@
 use super::*;
 use crate::test_repo::TestRepo;
 
+fn is_hash(s: &str) -> bool {
+    let s = s.trim();
+    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 #[test]
 fn git_013_reads_cached_removed_file_as_added_worktree_content() {
-    let repo = TestRepo::with_commit();
-    repo.git(&["rm", "-q", "--cached", "README.md"]);
-    let result = read_diff_content(&repo.runner(), "README.md", DiffScope::Unstaged).unwrap();
+    let repo = TestRepo::empty();
+    repo.write("f.txt", "line one\n");
+    repo.commit_all("add f");
+    repo.git(&["rm", "-q", "--cached", "f.txt"]);
+    let result = read_diff_content(&repo.runner(), "f.txt", DiffScope::Unstaged).unwrap();
     assert_eq!(result.original, "");
-    assert_eq!(result.modified, "hello\n");
+    assert_eq!(result.modified, "line one\n");
     assert_eq!(result.kind, DiffKind::Text);
 }
 
 #[test]
-fn git_013_marks_nul_content_binary_and_applies_textconv() {
+fn git_013_marks_a_bin_file_with_nul_as_binary() {
+    let repo = TestRepo::with_commit();
+    repo.write("raw.bin", "binary\0data");
+    repo.git(&["add", "-N", "raw.bin"]);
+    let raw = read_diff_content(&repo.runner(), "raw.bin", DiffScope::Unstaged).unwrap();
+    assert_eq!(raw.kind, DiffKind::Binary);
+}
+
+#[test]
+fn git_013_applies_textconv_to_index_head_and_worktree_sides() {
     let repo = TestRepo::empty();
     repo.write(".gitattributes", "*.bin diff=nul\n");
     repo.write("data.bin", "one\0");
+    // Portable textconv: git runs it through sh (also on Git for Windows) and prints a hash.
     repo.git(&["config", "diff.nul.textconv", "git hash-object --stdin <"]);
-    repo.git(&["add", ".gitattributes", "data.bin"]);
     repo.commit_all("base");
-    repo.write("raw.dat", "binary\0");
-    let raw = read_diff_content(&repo.runner(), "raw.dat", DiffScope::Unstaged).unwrap();
-    assert_eq!(raw.kind, DiffKind::Binary);
     repo.write("data.bin", "two\0");
     let unstaged = read_diff_content(&repo.runner(), "data.bin", DiffScope::Unstaged).unwrap();
     assert_eq!(unstaged.kind, DiffKind::Text);
-    assert_ne!(unstaged.original, "");
-    assert_ne!(unstaged.modified, "");
+    assert!(is_hash(&unstaged.original), "{:?}", unstaged.original);
+    assert!(is_hash(&unstaged.modified), "{:?}", unstaged.modified);
+    assert_ne!(unstaged.original, unstaged.modified);
     repo.git(&["add", "data.bin"]);
-    let result = read_diff_content(&repo.runner(), "data.bin", DiffScope::Staged).unwrap();
-    assert_eq!(result.kind, DiffKind::Text);
-    assert_ne!(result.original, "");
-    assert_ne!(result.modified, "");
+    let staged = read_diff_content(&repo.runner(), "data.bin", DiffScope::Staged).unwrap();
+    assert_eq!(staged.kind, DiffKind::Text);
+    assert_eq!(staged.original, unstaged.original);
+    assert_eq!(staged.modified, unstaged.modified);
 }
 
 #[test]
-fn git_014_counts_added_and_removed_lines_with_crlf_insensitivity() {
+fn git_014_counts_an_added_file() {
     assert_eq!(
         compute_line_stats("", "first\nsecond\n"),
         DiffLineStats {
@@ -43,6 +57,10 @@ fn git_014_counts_added_and_removed_lines_with_crlf_insensitivity() {
             removed: 0
         }
     );
+}
+
+#[test]
+fn git_014_ignores_crlf_against_an_lf_index_version() {
     assert_eq!(
         compute_line_stats("one\ntwo\nthree\n", "one\r\ntwo changed\r\nthree\r\n"),
         DiffLineStats {
@@ -53,29 +71,59 @@ fn git_014_counts_added_and_removed_lines_with_crlf_insensitivity() {
 }
 
 #[test]
-fn git_015_builds_hunks_rows_and_navigates_changes() {
-    let model = build_diff_model(
-        "src/hello.ts",
-        "export const hello = \"world\"",
-        "export const hello = \"golden daily loop\"",
-        DiffOptions::default(),
-    );
+fn git_015_aligns_one_changed_hunk_with_title() {
+    let original = "export const hello = \"world\"";
+    let modified = "export const hello = \"golden daily loop\"";
+    let model = build_diff_model("src/hello.ts", original, modified, DiffOptions::default());
     assert_eq!(model.title, "src/hello.ts (diff)");
-    assert_eq!(model.original, "export const hello = \"world\"");
-    assert_eq!(model.modified, "export const hello = \"golden daily loop\"");
     assert_eq!(model.hunks.len(), 1);
+    let row = &model.side_by_side_rows[0];
     assert_eq!(model.side_by_side_rows.len(), 1);
-    let ignored = build_diff_model(
+    assert_eq!(
+        row.original.as_ref().map(|c| c.text.as_str()),
+        Some(original)
+    );
+    assert_eq!(
+        row.modified.as_ref().map(|c| c.text.as_str()),
+        Some(modified)
+    );
+    let kinds: Vec<_> = model.inline_rows.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [DiffLineKind::Removed, DiffLineKind::Added]);
+}
+
+#[test]
+fn git_015_next_change_visits_first_then_second_hunk() {
+    let original: String = (1..=20).map(|i| format!("line {i}\n")).collect();
+    let modified = original
+        .replace("line 2\n", "line two\n")
+        .replace("line 18\n", "line eighteen\n");
+    let model = build_diff_model(
         "f",
-        "word  ",
-        "word",
+        &original,
+        &modified,
         DiffOptions {
-            ignore_whitespace: true,
-            context_lines: 3,
+            ignore_whitespace: false,
+            context_lines: 1,
         },
     );
-    assert!(ignored.hunks.is_empty());
+    assert_eq!(model.hunks.len(), 2);
     let mut cursor = NavigationCursor::default();
-    assert_eq!(cursor.next_change(2), Some(0));
-    assert_eq!(cursor.next_change(2), Some(1));
+    assert_eq!(cursor.next_change(model.hunks.len()), Some(0));
+    assert_eq!(cursor.next_change(model.hunks.len()), Some(1));
+    assert_eq!(model.hunks[1].original_range.start, 16);
+}
+
+#[test]
+fn git_015_ignore_whitespace_hides_trailing_space_changes() {
+    let opts = DiffOptions {
+        ignore_whitespace: true,
+        context_lines: 3,
+    };
+    assert!(
+        build_diff_model("f", "word  \nnext\n", "word\nnext\n", opts)
+            .hunks
+            .is_empty()
+    );
+    let shown = build_diff_model("f", "word  \n", "word\n", DiffOptions::default());
+    assert_eq!(shown.hunks.len(), 1);
 }
