@@ -1,2 +1,14 @@
 [alias]
 xtask = "run --package xtask --quiet --"
+
+# Shared compiler cache across every worktree and SO run (docs/adr/0003-build-cache-and-cleanup.md).
+# Dependencies (gpui, SO crates) compile once per machine; each worktree keeps its own target/.
+# Install: `mise use -g sccache` or `cargo install sccache --locked`.
+[build]
+rustc-wrapper = "sccache"
+
+[env]
+# Strip this checkout's path before hashing so every worktree hits the same cache entries.
+SCCACHE_BASEDIRS = { value = "", relative = true }
+# Size cap of the sccache disk cache (LRU). An existing environment value wins.
+SCCACHE_CACHE_SIZE = "20G"

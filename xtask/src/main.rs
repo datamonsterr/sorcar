@@ -1,17 +1,22 @@
 //! Repository automation. `cargo xtask ci` is the single gate, run the same way locally and in CI.
 #![allow(clippy::print_stdout)]
 
+mod build_env;
 mod ci;
+mod clean;
 mod features;
 mod hooks;
 mod layering;
 mod lint_size;
+mod timer;
 mod util;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <ci|features|lint-size|layering|install-hooks>";
+const USAGE: &str = "usage: cargo xtask <ci|features|lint-size|layering|build-env|install-hooks|\
+                     clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
+                     install-cleanup-timer>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,7 +26,10 @@ fn main() -> ExitCode {
         Some("features") => features::run(&root),
         Some("lint-size") => lint_size::run(&root),
         Some("layering") => layering::run(&root),
+        Some("build-env") => build_env::run(&root),
         Some("install-hooks") => hooks::install(&root),
+        Some("clean-builds") => clean::run(&root, &args[1..]),
+        Some("install-cleanup-timer") => timer::install(&root),
         _ => Err(USAGE.to_string()),
     };
     match result {

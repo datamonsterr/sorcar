@@ -1,0 +1,3 @@
+#!/bin/sh
+# Same cleanup as post-merge (see that hook).
+exec "$(dirname "$0")/post-merge"
