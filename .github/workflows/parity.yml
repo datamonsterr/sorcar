@@ -1,0 +1,58 @@
+name: Parity
+
+# Oracle parity (QUAL-046): re-records every parity/<ID> unit with rust-anything against
+# Orca at the commit in parity/orca.lock and fails when a committed cases.jsonl no longer
+# matches. The replay tests themselves need no node and run in ci.yml's gate; this job
+# only proves the recordings are still Orca's answers.
+# Runs on demand and when the recordings or their harness change. It is not a pull_request
+# workflow (it would skip on most PRs), so it is not one of ci-ok's needs.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "parity/**"
+      - ".github/workflows/parity.yml"
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: re-record oracle units and diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: lock
+        name: Read parity/orca.lock
+        shell: bash
+        run: |
+          for k in orca_repo orca_commit node rust_anything; do
+            echo "$k=$(sed -n "s/^$k=//p" parity/orca.lock)" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.lock.outputs.node }}
+      - name: Install rust-anything
+        shell: bash
+        env:
+          VERSION: ${{ steps.lock.outputs.rust_anything }}
+        run: npm install --global "rust-anything@$VERSION"
+      - name: Check out Orca at the locked commit
+        shell: bash
+        env:
+          REPO: ${{ steps.lock.outputs.orca_repo }}
+          COMMIT: ${{ steps.lock.outputs.orca_commit }}
+        run: |
+          git init --quiet "$RUNNER_TEMP/orca"
+          git -C "$RUNNER_TEMP/orca" remote add origin "$REPO"
+          git -C "$RUNNER_TEMP/orca" fetch --quiet --depth 1 origin "$COMMIT"
+          git -C "$RUNNER_TEMP/orca" checkout --quiet FETCH_HEAD
+      - name: Re-record and diff every unit
+        shell: bash
+        run: ORCA_DIR="$RUNNER_TEMP/orca" parity/record.sh --check
