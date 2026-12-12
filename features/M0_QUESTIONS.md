@@ -179,3 +179,12 @@ Order: W1, then W2, W3 and W6 in parallel, then W4 and W5 in parallel. QUAL-003 
 
 - User: Q1 ruleset on main now (PR required, required check `ci-ok`, up to date; workflow also listens to `merge_group`). Q3 pre-push runs `cargo xtask ci --fast` with `GIT_*` cleared; CI runs the full gate. Q5 new crates `sorcar-ui-kit` and `sorcar-ui-model`. Q6 all UI mutations go through an in-process runtime client; rendering reads stay direct on background executors.
 - Coordinator, following the recommendations: Q2, Q4, Q7-Q15 as recommended above.
+
+### Update (2026-12-12): collect all failures, do not stop early
+
+User decision, replaces the fail-fast ordering above. One CI round must report every failure so they can be fixed at once:
+- `cargo xtask ci` runs all steps even after one fails and ends with a summary of every failed step; `--fast` keeps the same behaviour.
+- nextest: `--no-fail-fast` in every profile used by CI and the gate; JUnit output; the failing tests listed in `$GITHUB_STEP_SUMMARY`.
+- Workflow: `fail-fast: false` on every matrix; lint, test and the 3 OS jobs start in parallel (macOS and Windows no longer wait for lint); tests split with nextest partitions (`--partition count:i/N`) where it shortens wall time; build once per OS and share the test archive (`cargo nextest archive`) across partitions.
+- `ci-ok` aggregates all jobs and fails if any failed, after all of them finish.
+- Cost stays low with path filters, concurrency cancellation of superseded runs, caching and job timeouts, not by early exit.
