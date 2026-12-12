@@ -1,0 +1,35 @@
+# Shrink-only allowlist for `cargo xtask manifest` (QUAL-011).
+# Existing crate manifest violations (path-dep, not-workspace, test-* feature).
+# This list only shrinks (W4/W5 fix the crates).
+crates/sorcar-agents/Cargo.toml path-dep sorcar-so
+crates/sorcar-agents-rpc/Cargo.toml path-dep sorcar-agents
+crates/sorcar-agents-rpc/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-agents-rpc/Cargo.toml path-dep sorcar-so
+crates/sorcar-agents-rpc/Cargo.toml path-dep sorcar-runtime
+crates/sorcar-app/Cargo.toml path-dep sorcar-ui
+crates/sorcar-app/Cargo.toml path-dep sorcar-agents-rpc
+crates/sorcar-app/Cargo.toml path-dep sorcar-so
+crates/sorcar-app/Cargo.toml path-dep sorcar-terminal
+crates/sorcar-app/Cargo.toml path-dep sorcar-terminal-rpc
+crates/sorcar-cli/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-cli/Cargo.toml path-dep sorcar-runtime
+crates/sorcar-cli/Cargo.toml path-dep sorcar-terminal
+crates/sorcar-cli/Cargo.toml path-dep sorcar-terminal-rpc
+crates/sorcar-cli/Cargo.toml path-dep sorcar-so
+crates/sorcar-orchestration/Cargo.toml feature test-fake
+crates/sorcar-orchestration-rpc/Cargo.toml path-dep sorcar-orchestration
+crates/sorcar-orchestration-rpc/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-ptyd/Cargo.toml path-dep sorcar-terminal
+crates/sorcar-runtime/Cargo.toml path-dep sorcar-agents-rpc
+crates/sorcar-runtime/Cargo.toml path-dep sorcar-orchestration-rpc
+crates/sorcar-runtime/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-runtime/Cargo.toml path-dep sorcar-terminal-rpc
+crates/sorcar-runtime/Cargo.toml path-dep sorcar-workspace-rpc
+crates/sorcar-so/Cargo.toml path-dep sorcar-so
+crates/sorcar-terminal-rpc/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-terminal-rpc/Cargo.toml path-dep sorcar-terminal
+crates/sorcar-terminal-rpc/Cargo.toml path-dep sorcar-runtime
+crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-git
+crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-rpc
+crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-runtime
+xtask/Cargo.toml not-workspace tempfile
