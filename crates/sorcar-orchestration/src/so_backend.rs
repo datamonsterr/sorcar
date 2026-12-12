@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use sorcar_core::{SoRunId, SoSessionId};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 pub use sorcar_so::session::{SupervisorBackend, SupervisorSession};
@@ -24,36 +25,36 @@ impl SoBackend for SupervisorBackend {
 }
 
 impl SoSession for SupervisorSession {
-    fn session_id(&self) -> String {
-        SupervisorSession::session_id(self)
+    fn session_id(&self) -> SoSessionId {
+        SupervisorSession::session_id(self).into()
     }
 
     async fn spawn(&self, spec: SpawnSpec) -> SoResult<SpawnReceipt> {
         SupervisorSession::spawn(self, spec).await
     }
 
-    async fn get_run(&self, run_id: &str, diff: bool) -> SoResult<SoRunInfo> {
+    async fn get_run(&self, run_id: &SoRunId, diff: bool) -> SoResult<SoRunInfo> {
         SupervisorSession::get_run(self, run_id, diff).await
     }
 
     async fn send_message(
         &self,
-        run_id: &str,
+        run_id: &SoRunId,
         text: &str,
         kind: SoMessageKind,
     ) -> SoResult<SoSendOutcome> {
         SupervisorSession::send_message(self, run_id, text, kind).await
     }
 
-    async fn cancel(&self, run_id: &str) -> SoResult<()> {
+    async fn cancel(&self, run_id: &SoRunId) -> SoResult<()> {
         SupervisorSession::cancel(self, run_id).await
     }
 
-    async fn accept(&self, run_id: &str, merge: bool) -> SoResult<SoAcceptOutcome> {
+    async fn accept(&self, run_id: &SoRunId, merge: bool) -> SoResult<SoAcceptOutcome> {
         SupervisorSession::accept(self, run_id, merge).await
     }
 
-    async fn reject(&self, run_id: &str, feedback: &str) -> SoResult<()> {
+    async fn reject(&self, run_id: &SoRunId, feedback: &str) -> SoResult<()> {
         SupervisorSession::reject(self, run_id, feedback).await
     }
 

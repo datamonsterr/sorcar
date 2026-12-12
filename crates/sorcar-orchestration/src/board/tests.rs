@@ -25,7 +25,7 @@ fn ev(so_run: &str, kind: &str, data: serde_json::Value) -> SoEvent {
     SoEvent {
         id: format!("ev_{}", uuid::Uuid::new_v4().simple()),
         session_id: "so_sess_1".into(),
-        run_id: Some(so_run.to_string()),
+        run_id: Some(so_run.into()),
         ts_ms: 1,
         kind: SoEventKind::from_wire(kind),
         data,

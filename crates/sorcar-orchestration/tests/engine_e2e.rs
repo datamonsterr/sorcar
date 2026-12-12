@@ -17,6 +17,7 @@ use std::time::Duration;
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, METHOD_ASK_PARENT};
 use sorcar_core::store::Store;
+use sorcar_core::{DispatchId, RunId, TaskId};
 use sorcar_orchestration::backend::SoRunState;
 use sorcar_orchestration::engine::Orchestrator;
 use sorcar_orchestration::engine::types::{
@@ -33,7 +34,7 @@ fn open_engine(env: &Env, store: Store) -> Engine {
     Orchestrator::new(env.backend(), store)
 }
 
-async fn setup_task(engine: &Engine, env: &Env) -> (String, String) {
+async fn setup_task(engine: &Engine, env: &Env) -> (RunId, TaskId) {
     let run = engine
         .run_create(RunCreateInput {
             objective: "e2e run".into(),
@@ -71,29 +72,29 @@ where
     }
 }
 
-async fn latest_dispatch(engine: &Engine, run_id: &str, dispatch_id: &str) -> Dispatch {
+async fn latest_dispatch(engine: &Engine, run_id: &RunId, dispatch_id: &DispatchId) -> Dispatch {
     engine
         .worker_list(WorkerListInput {
-            run: Some(run_id.to_string()),
+            run: Some(run_id.clone()),
             limit: None,
         })
         .await
         .unwrap()
         .into_iter()
-        .find(|d| d.id == dispatch_id)
+        .find(|d| &d.id == dispatch_id)
         .unwrap()
 }
 
-async fn task_view_of(engine: &Engine, run_id: &str, task_id: &str) -> TaskView {
+async fn task_view_of(engine: &Engine, run_id: &RunId, task_id: &TaskId) -> TaskView {
     engine
         .task_list(TaskListInput {
-            run: Some(run_id.to_string()),
+            run: Some(run_id.clone()),
             ..Default::default()
         })
         .await
         .unwrap()
         .into_iter()
-        .find(|v| v.task.id == task_id)
+        .find(|v| &v.task.id == task_id)
         .unwrap()
 }
 

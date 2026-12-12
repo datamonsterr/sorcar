@@ -11,6 +11,7 @@ mod tests;
 
 use rusqlite::Connection;
 use serde::de::DeserializeOwned;
+use sorcar_core::RequestId;
 
 use crate::error::{OrchError, Result, codes};
 
@@ -18,7 +19,7 @@ use crate::error::{OrchError, Result, codes};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestRecord {
     /// Client-supplied request id.
-    pub request_id: String,
+    pub request_id: RequestId,
     /// RPC method name.
     pub method: String,
     /// Canonical hash of request parameters.

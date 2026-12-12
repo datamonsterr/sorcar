@@ -2,6 +2,8 @@
 
 use std::future::Future;
 
+use sorcar_core::{SoRunId, SoSessionId};
+
 pub use sorcar_so::SoError;
 /// Compatibility name for the orchestration event type.
 pub use sorcar_so::runs::RunEvent as SoEvent;
@@ -17,35 +19,39 @@ pub type SoResult<T> = std::result::Result<T, SoError>;
 /// connection (cross-session review/message/cancel; `spawn` is refused).
 pub trait SoSession: Send + Sync + 'static {
     /// SO session id (empty for the operator connection).
-    fn session_id(&self) -> String;
+    fn session_id(&self) -> SoSessionId;
 
     /// `spawn_agent` (never waits).
     fn spawn(&self, spec: SpawnSpec) -> impl Future<Output = SoResult<SpawnReceipt>> + Send;
 
     /// `get_run`, optionally with the diff.
-    fn get_run(&self, run_id: &str, diff: bool)
-    -> impl Future<Output = SoResult<SoRunInfo>> + Send;
+    fn get_run(
+        &self,
+        run_id: &SoRunId,
+        diff: bool,
+    ) -> impl Future<Output = SoResult<SoRunInfo>> + Send;
 
     /// `send_message`.
     fn send_message(
         &self,
-        run_id: &str,
+        run_id: &SoRunId,
         text: &str,
         kind: SoMessageKind,
     ) -> impl Future<Output = SoResult<SoSendOutcome>> + Send;
 
     /// `cancel_agent` (cancels the run's subtree).
-    fn cancel(&self, run_id: &str) -> impl Future<Output = SoResult<()>> + Send;
+    fn cancel(&self, run_id: &SoRunId) -> impl Future<Output = SoResult<()>> + Send;
 
     /// `accept_run`.
     fn accept(
         &self,
-        run_id: &str,
+        run_id: &SoRunId,
         merge: bool,
     ) -> impl Future<Output = SoResult<SoAcceptOutcome>> + Send;
 
     /// `reject_run`.
-    fn reject(&self, run_id: &str, feedback: &str) -> impl Future<Output = SoResult<()>> + Send;
+    fn reject(&self, run_id: &SoRunId, feedback: &str)
+    -> impl Future<Output = SoResult<()>> + Send;
 
     /// Takes the stream of live events for runs visible to this connection (once).
     fn take_events(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<SoEvent>>;

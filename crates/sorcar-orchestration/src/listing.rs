@@ -54,8 +54,8 @@ mod tests {
 
     fn sample_task(id: &str, status: TaskStatus, title: &str) -> Task {
         Task {
-            id: id.to_string(),
-            run_id: "run_1".to_string(),
+            id: id.into(),
+            run_id: "run_1".into(),
             title: title.to_string(),
             spec: title.to_string(),
             display_name: None,

@@ -16,6 +16,7 @@ workspace = true
 test-support = ["dep:so-accounts", "dep:so-testkit", "dep:sorcar-git"]
 
 [dependencies]
+sorcar-core.workspace = true
 so-supervisor.workspace = true
 so-core.workspace = true
 thiserror.workspace = true

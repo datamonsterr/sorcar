@@ -6376,6 +6376,7 @@ dependencies = [
  "so-core",
  "so-supervisor",
  "so-testkit",
+ "sorcar-core",
  "sorcar-git",
  "sorcar-so",
  "thiserror 2.0.21",

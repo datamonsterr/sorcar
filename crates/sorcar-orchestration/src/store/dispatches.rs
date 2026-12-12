@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
+use sorcar_core::{DispatchId, RunId, SoRunId, TaskId};
 
 use crate::error::Result;
 use crate::model::{Dispatch, DispatchStatus, WorktreeMode};
@@ -57,7 +58,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Fetches a dispatch by id.
-    pub fn get_dispatch(&self, id: &str) -> Result<Option<Dispatch>> {
+    pub fn get_dispatch(&self, id: &DispatchId) -> Result<Option<Dispatch>> {
         let sql = format!("SELECT {DISPATCH_COLS} FROM orch_dispatches WHERE id = ?1");
         Ok(self
             .conn
@@ -100,7 +101,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Lists all dispatches for a task in attempt order.
-    pub fn list_dispatches_for_task(&self, task_id: &str) -> Result<Vec<Dispatch>> {
+    pub fn list_dispatches_for_task(&self, task_id: &TaskId) -> Result<Vec<Dispatch>> {
         let sql = format!(
             "SELECT {DISPATCH_COLS} FROM orch_dispatches WHERE task_id = ?1 ORDER BY attempt ASC, rowid ASC"
         );
@@ -111,7 +112,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Lists all dispatches for a run in creation order.
-    pub fn list_dispatches_for_run(&self, run_id: &str) -> Result<Vec<Dispatch>> {
+    pub fn list_dispatches_for_run(&self, run_id: &RunId) -> Result<Vec<Dispatch>> {
         let sql = format!(
             "SELECT {DISPATCH_COLS} FROM orch_dispatches WHERE run_id = ?1 ORDER BY created_at ASC, rowid ASC"
         );
@@ -133,7 +134,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Finds a dispatch by its SO run id.
-    pub fn find_dispatch_by_so_run_id(&self, so_run_id: &str) -> Result<Option<Dispatch>> {
+    pub fn find_dispatch_by_so_run_id(&self, so_run_id: &SoRunId) -> Result<Option<Dispatch>> {
         let sql = format!("SELECT {DISPATCH_COLS} FROM orch_dispatches WHERE so_run_id = ?1");
         Ok(self
             .conn

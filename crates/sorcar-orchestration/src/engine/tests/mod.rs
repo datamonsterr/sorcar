@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use sorcar_core::store::Store;
+use sorcar_core::{DispatchId, TaskId};
 
 use crate::backend::{SO_DEPTH_LIMIT, SoError, SoEvent, SoEventKind};
 use crate::engine::types::*;
@@ -80,20 +81,20 @@ fn event(so_run: &str, kind: &str, data: Value) -> SoEvent {
     SoEvent {
         id: format!("ev_{}", uuid::Uuid::new_v4().simple()),
         session_id: "so_sess_1".into(),
-        run_id: Some(so_run.to_string()),
+        run_id: Some(so_run.into()),
         ts_ms: 1,
         kind: SoEventKind::from_wire(kind),
         data,
     }
 }
 
-async fn task_of(o: &Orch, id: &str) -> Task {
+async fn task_of(o: &Orch, id: &TaskId) -> Task {
     o.with_store(|c| Ok(OrchStore::new(c).get_task(id)?.unwrap()))
         .await
         .unwrap()
 }
 
-async fn dispatch_of(o: &Orch, id: &str) -> Dispatch {
+async fn dispatch_of(o: &Orch, id: &DispatchId) -> Dispatch {
     o.with_store(|c| Ok(OrchStore::new(c).get_dispatch(id)?.unwrap()))
         .await
         .unwrap()

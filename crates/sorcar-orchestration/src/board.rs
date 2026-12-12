@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use sorcar_core::{DispatchId, RunId, SoRunId, TaskId};
 
 use crate::dag;
 use crate::engine::COORDINATOR;
@@ -45,7 +46,7 @@ pub struct BoardModel {
 #[serde(rename_all = "camelCase")]
 pub struct BoardRunHeader {
     /// Run id (`run_...`).
-    pub id: String,
+    pub id: RunId,
     /// What the run should achieve.
     pub objective: String,
     /// Coordinator handle bound to the run.
@@ -83,7 +84,7 @@ pub struct BoardColumn {
 #[serde(rename_all = "camelCase")]
 pub struct BoardDep {
     /// Dependency task id.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// Current status of the dependency task.
     pub status: TaskStatus,
 }
@@ -93,9 +94,9 @@ pub struct BoardDep {
 #[serde(rename_all = "camelCase")]
 pub struct BoardDispatch {
     /// Dispatch id (`ctx_...`).
-    pub id: String,
+    pub id: DispatchId,
     /// SO run id.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// Mirrored SO run state (`running`, `waiting`, `pending_review`, ...).
     pub so_state: String,
     /// Harness name, if known.
@@ -145,7 +146,7 @@ pub enum BoardBadge {
 #[serde(rename_all = "camelCase")]
 pub struct BoardCard {
     /// Task id (`task_...`).
-    pub task_id: String,
+    pub task_id: TaskId,
     /// Card title (`display_name` when set and non-blank, otherwise `task.title`).
     pub title: String,
     /// Underlying task status.
@@ -178,7 +179,7 @@ pub struct BoardInboxSummary {
 pub(crate) fn display_state(
     status: TaskStatus,
     latest_dispatch: Option<&Dispatch>,
-    open_questions: &HashSet<String>,
+    open_questions: &HashSet<DispatchId>,
 ) -> String {
     match latest_dispatch.filter(|d| d.status.is_live()) {
         Some(d) if open_questions.contains(&d.id) || d.so_state == "waiting" => {
@@ -194,7 +195,7 @@ pub(crate) fn display_state(
 
 impl BoardModel {
     /// Builds a complete board snapshot for `run_id` from `conn`.
-    pub fn build(conn: &Connection, run_id: &str) -> Result<Self> {
+    pub fn build(conn: &Connection, run_id: &RunId) -> Result<Self> {
         let store = OrchStore::new(conn);
         let run = store
             .get_run(run_id)?
@@ -226,7 +227,7 @@ impl BoardModel {
             }
         }
 
-        let mut dispatches_by_task: HashMap<String, Vec<Dispatch>> = HashMap::new();
+        let mut dispatches_by_task: HashMap<TaskId, Vec<Dispatch>> = HashMap::new();
         for d in dispatches {
             dispatches_by_task
                 .entry(d.task_id.clone())
@@ -237,7 +238,7 @@ impl BoardModel {
             list.sort_by_key(|d| d.attempt);
         }
 
-        let tasks_by_id: HashMap<&str, &Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+        let tasks_by_id: HashMap<&TaskId, &Task> = tasks.iter().map(|t| (&t.id, t)).collect();
         let mut cards_by_status: HashMap<TaskStatus, Vec<BoardCard>> = HashMap::new();
         for task in &tasks {
             let task_dispatches = dispatches_by_task
@@ -281,9 +282,9 @@ impl BoardModel {
 fn build_card(
     store: &OrchStore<'_>,
     task: &Task,
-    tasks_by_id: &HashMap<&str, &Task>,
+    tasks_by_id: &HashMap<&TaskId, &Task>,
     task_dispatches: &[Dispatch],
-    open_questions: &HashSet<String>,
+    open_questions: &HashSet<DispatchId>,
 ) -> Result<BoardCard> {
     let title = task
         .display_name
@@ -295,7 +296,7 @@ fn build_card(
 
     let mut deps = Vec::with_capacity(task.deps.len());
     for dep_id in &task.deps {
-        let status = match tasks_by_id.get(dep_id.as_str()).copied() {
+        let status = match tasks_by_id.get(dep_id).copied() {
             Some(dep) => dep.status,
             None => {
                 store

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sorcar_core::{MessageId, SoRunId, SoSessionId};
 
 /// SO's JSON-RPC application error code for the nesting depth limit.
 pub const SO_DEPTH_LIMIT: i64 = so_core::proto::DEPTH_LIMIT;
@@ -119,7 +120,7 @@ pub struct SpawnSpec {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpawnReceipt {
     /// New SO run id.
-    pub run_id: String,
+    pub run_id: SoRunId,
     /// Initial state.
     pub state: SoRunState,
     /// Non-fatal notes (dirty tree, not a git repo, ...).
@@ -148,9 +149,9 @@ pub struct SoDiff {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SoRunInfo {
     /// Run id.
-    pub run_id: String,
+    pub run_id: SoRunId,
     /// Owning SO session.
-    pub session_id: String,
+    pub session_id: SoSessionId,
     /// State.
     pub state: SoRunState,
     /// Harness used.
@@ -203,7 +204,7 @@ pub enum SoMessageKind {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SoSendOutcome {
     /// SO's message id, when returned.
-    pub message_id: Option<String>,
+    pub message_id: Option<MessageId>,
     /// SO resumed the run's native session to deliver it (the run had finished).
     pub resumed: bool,
 }
@@ -263,9 +264,9 @@ pub struct RunEvent {
     /// SO event id (dedupe key).
     pub id: String,
     /// SO session.
-    pub session_id: String,
+    pub session_id: SoSessionId,
     /// Run the event is about.
-    pub run_id: Option<String>,
+    pub run_id: Option<SoRunId>,
     /// Event time, Unix ms.
     pub ts_ms: i64,
     /// Type.

@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
+use sorcar_core::{MessageId, RunId, TaskId};
 
 use crate::error::Result;
 use crate::model::{Gate, GateStatus, Message, MessageType, Priority};
@@ -58,7 +59,7 @@ impl<'c> OrchStore<'c> {
     /// Lists messages of `run_id` addressed to `to` in FIFO `seq` order, optionally only unread.
     pub fn list_messages_for_run(
         &self,
-        run_id: &str,
+        run_id: &RunId,
         to: &str,
         unread_only: bool,
     ) -> Result<Vec<Message>> {
@@ -73,7 +74,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Lists messages threaded under `thread_id` (replies to a question) in `seq` order.
-    pub fn list_thread_messages(&self, thread_id: &str) -> Result<Vec<Message>> {
+    pub fn list_thread_messages(&self, thread_id: &MessageId) -> Result<Vec<Message>> {
         let sql =
             format!("SELECT {MSG_COLS} FROM orch_messages WHERE thread_id = ?1 ORDER BY seq ASC");
         let mut stmt = self.conn.prepare(&sql)?;
@@ -83,20 +84,20 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Marks a message as read.
-    pub fn mark_message_read(&self, id: &str) -> Result<()> {
+    pub fn mark_message_read(&self, id: &MessageId) -> Result<()> {
         self.conn
             .execute("UPDATE orch_messages SET read = 1 WHERE id = ?1", [id])?;
         Ok(())
     }
 
     /// Fetches a message by id.
-    pub fn get_message(&self, id: &str) -> Result<Option<Message>> {
+    pub fn get_message(&self, id: &MessageId) -> Result<Option<Message>> {
         let sql = format!("SELECT {MSG_COLS} FROM orch_messages WHERE id = ?1");
         Ok(self.conn.query_row(&sql, [id], row_to_message).optional()?)
     }
 
     /// Marks a question message as answered.
-    pub fn mark_message_answered(&self, id: &str) -> Result<()> {
+    pub fn mark_message_answered(&self, id: &MessageId) -> Result<()> {
         self.conn
             .execute("UPDATE orch_messages SET answered = 1 WHERE id = ?1", [id])?;
         Ok(())
@@ -131,7 +132,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Lists all decision gates for a task in creation order.
-    pub fn list_gates_for_task(&self, task_id: &str) -> Result<Vec<Gate>> {
+    pub fn list_gates_for_task(&self, task_id: &TaskId) -> Result<Vec<Gate>> {
         let sql = format!(
             "SELECT {GATE_COLS} FROM orch_gates WHERE task_id = ?1 ORDER BY created_at ASC, rowid ASC"
         );

@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, params};
+use sorcar_core::RequestId;
 
 use crate::error::Result;
 
@@ -6,7 +7,7 @@ use super::{OrchStore, RequestRecord};
 
 impl<'c> OrchStore<'c> {
     /// Looks up a previously recorded idempotent request by `request_id`.
-    pub fn get_request(&self, request_id: &str) -> Result<Option<RequestRecord>> {
+    pub fn get_request(&self, request_id: &RequestId) -> Result<Option<RequestRecord>> {
         let sql = "SELECT request_id, method, params_hash, receipt_json, created_at
                    FROM orch_requests WHERE request_id = ?1";
         let record = self

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sorcar_core::{DispatchId, MessageId, RequestId, RunId, SoRunId, TaskId};
 
 use crate::model::{Dispatch, Message, Task};
 
@@ -22,7 +23,7 @@ pub struct RunCreateInput {
 #[serde(rename_all = "camelCase")]
 pub struct TaskCreateInput {
     /// Run id (newest run when omitted).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Task brief.
     pub spec: String,
     /// Title (first spec line when omitted).
@@ -32,7 +33,7 @@ pub struct TaskCreateInput {
     /// Raw `--deps` text (JSON array of task ids).
     pub deps: Option<String>,
     /// Parent task id.
-    pub parent: Option<String>,
+    pub parent: Option<TaskId>,
 }
 
 /// `task-list`.
@@ -40,7 +41,7 @@ pub struct TaskCreateInput {
 #[serde(rename_all = "camelCase")]
 pub struct TaskListInput {
     /// Run id (newest run when omitted).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Only tasks with this status.
     pub status: Option<String>,
     /// Only ready tasks (`--ready`).
@@ -52,9 +53,9 @@ pub struct TaskListInput {
 #[serde(rename_all = "camelCase")]
 pub struct TaskUpdateInput {
     /// Run id (checked against the task when given).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Task id.
-    pub id: String,
+    pub id: TaskId,
     /// New status.
     pub status: Option<String>,
     /// Result text.
@@ -70,9 +71,9 @@ pub struct TaskUpdateInput {
 #[serde(rename_all = "camelCase")]
 pub struct TaskCancelInput {
     /// Run id (checked against the task when given).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Task id.
-    pub task: String,
+    pub task: TaskId,
 }
 
 /// `gate-create`.
@@ -80,7 +81,7 @@ pub struct TaskCancelInput {
 #[serde(rename_all = "camelCase")]
 pub struct GateCreateInput {
     /// Task id.
-    pub task: String,
+    pub task: TaskId,
     /// The decision to make.
     pub question: String,
     /// Allowed answers.
@@ -102,9 +103,9 @@ pub struct GateResolveInput {
 #[serde(rename_all = "camelCase")]
 pub struct WorkerStartInput {
     /// Run id (the task's run, else the newest run).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Existing task to dispatch.
-    pub task: Option<String>,
+    pub task: Option<TaskId>,
     /// Spec of a task to create and dispatch in one step.
     pub spec: Option<String>,
     /// Title of the created task.
@@ -112,7 +113,7 @@ pub struct WorkerStartInput {
     /// Raw `--deps` of the created task.
     pub deps: Option<String>,
     /// Parent of the created task.
-    pub parent: Option<String>,
+    pub parent: Option<TaskId>,
     /// `new` (default, SO worktree) or `current` (the run's cwd, no isolation).
     pub worktree: Option<String>,
     /// Harness (`auto` or omitted lets SO route).
@@ -126,13 +127,13 @@ pub struct WorkerStartInput {
     /// UI label.
     pub name: Option<String>,
     /// Dispatch this start retries.
-    pub retry_of: Option<String>,
+    pub retry_of: Option<DispatchId>,
     /// Hold the run at SO's review gate.
     pub review: bool,
     /// Review checks.
     pub checks: Vec<String>,
     /// Idempotency key (ORCH-027).
-    pub request_id: Option<String>,
+    pub request_id: Option<RequestId>,
 }
 
 /// Result of `worker-start`.
@@ -140,11 +141,11 @@ pub struct WorkerStartInput {
 #[serde(rename_all = "camelCase")]
 pub struct DispatchReceipt {
     /// New dispatch.
-    pub dispatch_id: String,
+    pub dispatch_id: DispatchId,
     /// Dispatched task.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// SO run id.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// SO spawn warnings (dirty tree, ...).
     pub warnings: Vec<String>,
     /// SO branch, when already known.
@@ -157,7 +158,7 @@ pub struct DispatchReceipt {
 #[serde(rename_all = "camelCase")]
 pub struct WorkerListInput {
     /// Run id (newest run when omitted).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Max rows (1-100, default 20).
     pub limit: Option<usize>,
 }
@@ -167,7 +168,7 @@ pub struct WorkerListInput {
 #[serde(rename_all = "camelCase")]
 pub struct SendInput {
     /// Run id (from the sender's dispatch, else the newest run).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Sender handle (`dispatch:<id>` for workers; `coordinator` when omitted).
     pub from: Option<String>,
     /// Recipient: omitted / `coordinator` (inbox), `dispatch:<id>` or `@all` (workers).
@@ -179,9 +180,9 @@ pub struct SendInput {
     /// Body.
     pub body: Option<String>,
     /// Related task.
-    pub task_id: Option<String>,
+    pub task_id: Option<TaskId>,
     /// Related dispatch.
-    pub dispatch_id: Option<String>,
+    pub dispatch_id: Option<DispatchId>,
     /// Priority (`normal` default; escalations are `high`).
     pub priority: Option<String>,
     /// `succeeded` | `failed` (required for `worker_done`).
@@ -191,7 +192,7 @@ pub struct SendInput {
     /// Report file path.
     pub report_path: Option<String>,
     /// Idempotency key.
-    pub request_id: Option<String>,
+    pub request_id: Option<RequestId>,
 }
 
 /// Delivery of a message to one worker run.
@@ -199,9 +200,9 @@ pub struct SendInput {
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
     /// Target dispatch.
-    pub dispatch_id: String,
+    pub dispatch_id: DispatchId,
     /// Target SO run.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// SO resumed the finished run to deliver it.
     pub resumed: bool,
 }
@@ -211,7 +212,7 @@ pub struct Delivery {
 #[serde(rename_all = "camelCase")]
 pub struct SendReceipt {
     /// Stored message id (absent for a no-op replay).
-    pub message_id: Option<String>,
+    pub message_id: Option<MessageId>,
     /// Worker deliveries (`to: dispatch:<id>` / `@all`).
     pub deliveries: Vec<Delivery>,
     /// The message replayed an already applied `worker_done` and changed nothing.
@@ -223,7 +224,7 @@ pub struct SendReceipt {
 #[serde(rename_all = "camelCase")]
 pub struct AskInput {
     /// Run id (from the dispatch, else the newest run).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Asker (`dispatch:<id>`).
     pub from: Option<String>,
     /// Question text.
@@ -241,7 +242,7 @@ pub struct AskInput {
 #[serde(rename_all = "camelCase")]
 pub struct AskOutcome {
     /// Question message id.
-    pub message_id: String,
+    pub message_id: MessageId,
     /// The answer, when waited for.
     pub answer: Option<String>,
 }
@@ -251,7 +252,7 @@ pub struct AskOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct ReplyInput {
     /// Question message id.
-    pub id: String,
+    pub id: MessageId,
     /// Answer body.
     pub body: String,
 }
@@ -261,9 +262,9 @@ pub struct ReplyInput {
 #[serde(rename_all = "camelCase")]
 pub struct ReplyReceipt {
     /// Stored answer message id.
-    pub message_id: String,
+    pub message_id: MessageId,
     /// The question replied to.
-    pub question_id: String,
+    pub question_id: MessageId,
     /// `answer` (first reply) or `message` (later replies).
     pub delivered_as: String,
     /// SO resumed the finished run to deliver it.
@@ -275,7 +276,7 @@ pub struct ReplyReceipt {
 #[serde(rename_all = "camelCase")]
 pub struct CheckInput {
     /// Run id (newest run when omitted).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Do not mark returned messages read.
     pub peek: bool,
     /// Block until mail arrives or `timeout_ms` elapses.
@@ -301,7 +302,7 @@ pub struct CheckView {
 #[serde(rename_all = "camelCase")]
 pub struct InboxInput {
     /// Run id (newest run when omitted).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Keep the newest `limit` messages.
     pub limit: Option<usize>,
 }
@@ -311,11 +312,11 @@ pub struct InboxInput {
 #[serde(rename_all = "camelCase")]
 pub struct DispatchSelector {
     /// Run id (checked when given).
-    pub run: Option<String>,
+    pub run: Option<RunId>,
     /// Dispatch id.
-    pub dispatch: Option<String>,
+    pub dispatch: Option<DispatchId>,
     /// Task id (its latest dispatch).
-    pub task: Option<String>,
+    pub task: Option<TaskId>,
 }
 
 /// `accept`.
@@ -355,11 +356,11 @@ pub struct FileDiff {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewView {
     /// Dispatch.
-    pub dispatch_id: String,
+    pub dispatch_id: DispatchId,
     /// Task.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// SO run.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// SO run state.
     pub state: String,
     /// Merge base.
@@ -391,9 +392,9 @@ pub struct ReviewView {
 #[serde(rename_all = "camelCase")]
 pub struct AcceptView {
     /// Dispatch.
-    pub dispatch_id: String,
+    pub dispatch_id: DispatchId,
     /// Task.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// SO merged the branch.
     pub merged: bool,
     /// Unmerged branch.
@@ -416,7 +417,7 @@ pub struct TaskView {
     /// `<id> [<status>] <title>`.
     pub row: String,
     /// Live (or latest) dispatch id.
-    pub dispatch_id: Option<String>,
+    pub dispatch_id: Option<DispatchId>,
     /// Branch of that dispatch.
     pub branch: Option<String>,
     /// Check results of that dispatch.
@@ -440,11 +441,11 @@ pub struct ConvergenceView {
 #[serde(rename_all = "camelCase")]
 pub struct ReconcileReport {
     /// Dispatches settled from a finished SO run.
-    pub settled: Vec<String>,
+    pub settled: Vec<DispatchId>,
     /// Dispatches whose SO run is unknown.
-    pub lost: Vec<String>,
+    pub lost: Vec<DispatchId>,
     /// Dispatches still live.
-    pub live: Vec<String>,
+    pub live: Vec<DispatchId>,
 }
 
 /// Dispatches listed by `worker-list`, newest first.

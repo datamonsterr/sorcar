@@ -9,11 +9,11 @@ use crate::store::{OrchStore, RequestRecord};
 
 fn sample_run(id: &str, created_at: i64) -> Run {
     Run {
-        id: id.to_string(),
+        id: id.into(),
         objective: format!("ship {id}"),
         coordinator: "coord".to_string(),
         status: RunStatus::Active,
-        so_session_id: Some("sess_1".to_string()),
+        so_session_id: Some("sess_1".into()),
         cwd: Some("/tmp/repo".to_string()),
         created_at,
     }
@@ -21,8 +21,8 @@ fn sample_run(id: &str, created_at: i64) -> Run {
 
 fn sample_task(id: &str, run_id: &str, status: TaskStatus, created_at: i64) -> Task {
     Task {
-        id: id.to_string(),
-        run_id: run_id.to_string(),
+        id: id.into(),
+        run_id: run_id.into(),
         title: format!("Title {id}"),
         spec: format!("Spec {id}"),
         display_name: Some(format!("Display {id}")),
@@ -47,8 +47,8 @@ fn store_runs_round_trip_and_newest_first() {
     store.insert_run(&r1).unwrap();
     store.insert_run(&r2).unwrap();
 
-    assert_eq!(store.get_run("run_1").unwrap(), Some(r1.clone()));
-    assert_eq!(store.get_run("missing").unwrap(), None);
+    assert_eq!(store.get_run(&"run_1".into()).unwrap(), Some(r1.clone()));
+    assert_eq!(store.get_run(&"missing".into()).unwrap(), None);
 
     let runs = store.list_runs().unwrap();
     assert_eq!(runs.len(), 2);
@@ -58,7 +58,7 @@ fn store_runs_round_trip_and_newest_first() {
     let mut updated = r1;
     updated.status = RunStatus::Closed;
     store.update_run(&updated).unwrap();
-    assert_eq!(store.get_run("run_1").unwrap(), Some(updated));
+    assert_eq!(store.get_run(&"run_1".into()).unwrap(), Some(updated));
 }
 
 #[test]
@@ -69,29 +69,32 @@ fn store_tasks_deps_and_orch_026_ready_filter() {
 
     let t1 = sample_task("task_1", "run_1", TaskStatus::Pending, 10);
     let mut t2 = sample_task("task_2", "run_1", TaskStatus::Ready, 20);
-    t2.deps = vec!["task_1".to_string()];
+    t2.deps = vec!["task_1".into()];
     let t3 = sample_task("task_3", "run_1", TaskStatus::Completed, 30);
 
     store.insert_task(&t1).unwrap();
     store.insert_task(&t2).unwrap();
     store.insert_task(&t3).unwrap();
 
-    assert_eq!(store.get_task("task_2").unwrap(), Some(t2));
-    assert_eq!(store.get_deps("task_2").unwrap(), vec!["task_1"]);
+    assert_eq!(store.get_task(&"task_2".into()).unwrap(), Some(t2));
+    assert_eq!(store.get_deps(&"task_2".into()).unwrap(), vec!["task_1"]);
 
     // ORCH-026: task-list --ready lists only ready tasks.
     let ready = store
-        .list_tasks(Some("run_1"), Some(TaskStatus::Ready))
+        .list_tasks(Some(&"run_1".into()), Some(TaskStatus::Ready))
         .unwrap();
     assert_eq!(ready.len(), 1);
     assert_eq!(ready[0].id, "task_2");
 
     store
-        .replace_deps("task_2", &["task_1".to_string(), "task_3".to_string()])
+        .replace_deps(&"task_2".into(), &["task_1".into(), "task_3".into()])
         .unwrap();
-    assert_eq!(store.get_deps("task_2").unwrap(), vec!["task_1", "task_3"]);
     assert_eq!(
-        store.get_task("task_2").unwrap().unwrap().deps,
+        store.get_deps(&"task_2".into()).unwrap(),
+        vec!["task_1", "task_3"]
+    );
+    assert_eq!(
+        store.get_task(&"task_2".into()).unwrap().unwrap().deps,
         vec!["task_1", "task_3"]
     );
 }
@@ -106,11 +109,11 @@ fn store_dispatches_round_trip_and_queries() {
         .unwrap();
 
     let d1 = Dispatch {
-        id: "ctx_1".to_string(),
-        task_id: "task_1".to_string(),
-        run_id: "run_1".to_string(),
-        so_run_id: "so_run_1".to_string(),
-        so_session_id: Some("sess_1".to_string()),
+        id: "ctx_1".into(),
+        task_id: "task_1".into(),
+        run_id: "run_1".into(),
+        so_run_id: "so_run_1".into(),
+        so_session_id: Some("sess_1".into()),
         status: DispatchStatus::Dispatched,
         so_state: "running".to_string(),
         attempt: 1,
@@ -133,14 +136,31 @@ fn store_dispatches_round_trip_and_queries() {
     };
     store.insert_dispatch(&d1).unwrap();
 
-    assert_eq!(store.get_dispatch("ctx_1").unwrap(), Some(d1.clone()));
     assert_eq!(
-        store.find_dispatch_by_so_run_id("so_run_1").unwrap(),
+        store.get_dispatch(&"ctx_1".into()).unwrap(),
+        Some(d1.clone())
+    );
+    assert_eq!(
+        store
+            .find_dispatch_by_so_run_id(&"so_run_1".into())
+            .unwrap(),
         Some(d1.clone())
     );
     assert_eq!(store.list_live_dispatches().unwrap().len(), 1);
-    assert_eq!(store.list_dispatches_for_task("task_1").unwrap().len(), 1);
-    assert_eq!(store.list_dispatches_for_run("run_1").unwrap().len(), 1);
+    assert_eq!(
+        store
+            .list_dispatches_for_task(&"task_1".into())
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .list_dispatches_for_run(&"run_1".into())
+            .unwrap()
+            .len(),
+        1
+    );
 
     let mut d1_done = d1;
     d1_done.status = DispatchStatus::Completed;
@@ -149,7 +169,7 @@ fn store_dispatches_round_trip_and_queries() {
     d1_done.finished_at = Some(200);
     store.update_dispatch(&d1_done).unwrap();
 
-    assert_eq!(store.get_dispatch("ctx_1").unwrap(), Some(d1_done));
+    assert_eq!(store.get_dispatch(&"ctx_1".into()).unwrap(), Some(d1_done));
     assert!(store.list_live_dispatches().unwrap().is_empty());
 }
 
@@ -161,18 +181,18 @@ fn store_messages_fifo_read_and_answered() {
 
     for (idx, id) in ["msg_1", "msg_2"].iter().enumerate() {
         let msg = Message {
-            id: (*id).to_string(),
+            id: (*id).into(),
             seq: 0,
-            run_id: "run_1".to_string(),
+            run_id: "run_1".into(),
             from: "dispatch:ctx_1".to_string(),
             to: "coordinator".to_string(),
             msg_type: MessageType::Question,
             subject: format!("Q{idx}"),
             body: "which db?".to_string(),
             priority: Priority::High,
-            task_id: Some("task_1".to_string()),
-            dispatch_id: Some("ctx_1".to_string()),
-            so_run_id: Some("so_run_1".to_string()),
+            task_id: Some("task_1".into()),
+            dispatch_id: Some("ctx_1".into()),
+            so_run_id: Some("so_run_1".into()),
             options: vec!["sqlite".to_string(), "postgres".to_string()],
             thread_id: None,
             payload: json!({"k": idx}),
@@ -190,9 +210,9 @@ fn store_messages_fifo_read_and_answered() {
     assert_eq!(unread[1].id, "msg_2");
     assert!(unread[0].seq < unread[1].seq);
 
-    store.mark_message_read("msg_1").unwrap();
-    store.mark_message_answered("msg_1").unwrap();
-    let m1 = store.get_message("msg_1").unwrap().unwrap();
+    store.mark_message_read(&"msg_1".into()).unwrap();
+    store.mark_message_answered(&"msg_1".into()).unwrap();
+    let m1 = store.get_message(&"msg_1".into()).unwrap().unwrap();
     assert!(m1.read);
     assert!(m1.answered);
 
@@ -212,8 +232,8 @@ fn store_gates_requests_seen_events_and_app_kv() {
 
     let mut gate = Gate {
         id: "gate_1".to_string(),
-        run_id: "run_1".to_string(),
-        task_id: "task_1".to_string(),
+        run_id: "run_1".into(),
+        task_id: "task_1".into(),
         question: "Proceed?".to_string(),
         options: vec!["yes".to_string(), "no".to_string()],
         status: GateStatus::Pending,
@@ -222,7 +242,10 @@ fn store_gates_requests_seen_events_and_app_kv() {
     };
     store.insert_gate(&gate).unwrap();
     assert_eq!(store.get_gate("gate_1").unwrap(), Some(gate.clone()));
-    assert_eq!(store.list_gates_for_task("task_1").unwrap().len(), 1);
+    assert_eq!(
+        store.list_gates_for_task(&"task_1".into()).unwrap().len(),
+        1
+    );
 
     gate.status = GateStatus::Resolved;
     gate.resolution = Some("yes".to_string());
@@ -230,14 +253,14 @@ fn store_gates_requests_seen_events_and_app_kv() {
     assert_eq!(store.get_gate("gate_1").unwrap(), Some(gate));
 
     let req = RequestRecord {
-        request_id: "req_1".to_string(),
+        request_id: "req_1".into(),
         method: "orchestration.worker-start".to_string(),
         params_hash: "abc123".to_string(),
         receipt_json: r#"{"ok":true}"#.to_string(),
         created_at: 500,
     };
     store.put_request(&req).unwrap();
-    assert_eq!(store.get_request("req_1").unwrap(), Some(req));
+    assert_eq!(store.get_request(&"req_1".into()).unwrap(), Some(req));
 
     assert!(store.mark_event_seen("evt_1", 100).unwrap());
     assert!(!store.mark_event_seen("evt_1", 101).unwrap());

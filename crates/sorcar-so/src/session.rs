@@ -229,7 +229,7 @@ impl SupervisorSession {
             .await
             .map_err(SoError::from)?;
         Ok(SpawnReceipt {
-            run_id: res.run_id,
+            run_id: res.run_id.into(),
             state: map_run_state(res.state),
             warnings: res.warnings,
         })
@@ -274,7 +274,7 @@ impl SupervisorSession {
             .await
             .map_err(SoError::from)?;
         Ok(SoSendOutcome {
-            message_id: wire.message_id,
+            message_id: wire.message_id.map(Into::into),
             resumed: wire.resumed.unwrap_or(pre_resumable),
         })
     }
@@ -387,8 +387,8 @@ fn map_diff(diff: RunDiff) -> SoDiff {
 fn map_event(ev: Event) -> RunEvent {
     RunEvent {
         id: ev.id,
-        session_id: ev.session_id,
-        run_id: ev.run_id,
+        session_id: ev.session_id.into(),
+        run_id: ev.run_id.map(Into::into),
         ts_ms: ev.ts.timestamp_millis(),
         kind: SoEventKind::from_wire(ev.event_type.as_str()),
         data: ev.data,
@@ -398,8 +398,8 @@ fn map_event(ev: Event) -> RunEvent {
 fn map_run_view(view: RunView) -> SoRunInfo {
     let summary = summarize_run_view(&view);
     SoRunInfo {
-        run_id: view.run_id,
-        session_id: view.session_id,
+        run_id: view.run_id.into(),
+        session_id: view.session_id.into(),
         state: map_run_state(view.state),
         harness: view.harness.map(|h| h.as_str().to_string()),
         account: view.account,

@@ -28,6 +28,7 @@ use std::sync::{Arc, Weak};
 
 use rusqlite::Connection;
 use sorcar_core::store::Store;
+use sorcar_core::{DispatchId, RunId, SoSessionId};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Mutex, Notify};
 
@@ -51,7 +52,7 @@ pub const WAIT_DEFAULT_MS: u64 = 600_000;
 pub struct Orchestrator<B: SoBackend> {
     backend: B,
     store: Mutex<Store>,
-    sessions: Mutex<HashMap<String, Arc<B::Session>>>,
+    sessions: Mutex<HashMap<RunId, Arc<B::Session>>>,
     operator: Mutex<Option<Arc<B::Session>>>,
     inbox: Notify,
     answers: Notify,
@@ -139,13 +140,13 @@ impl<B: SoBackend> Orchestrator<B> {
     /// the Run's live session when it spawned it, else the operator connection.
     async fn session_for(
         &self,
-        run_id: &str,
-        so_session_id: Option<&str>,
+        run_id: &RunId,
+        so_session_id: Option<&SoSessionId>,
     ) -> Result<Arc<B::Session>> {
         {
             let sessions = self.sessions.lock().await;
             if let Some(s) = sessions.get(run_id)
-                && so_session_id == Some(s.session_id().as_str())
+                && so_session_id == Some(&s.session_id())
             {
                 return Ok(Arc::clone(s));
             }
@@ -174,12 +175,23 @@ pub(crate) fn so_error(e: SoError) -> OrchError {
     e.into()
 }
 
+/// Trims an optional ID supplied by a caller and treats blank values as omitted.
+fn non_blank_id<T>(id: Option<&T>) -> Option<T>
+where
+    T: AsRef<str> + for<'a> From<&'a str>,
+{
+    id.map(AsRef::as_ref)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(T::from)
+}
+
 /// Resolves `--run`, defaulting to the newest run (ORCH-001).
-pub(crate) fn resolve_run(conn: &Connection, run: Option<&str>) -> Result<Run> {
+pub(crate) fn resolve_run(conn: &Connection, run: Option<&RunId>) -> Result<Run> {
     let store = OrchStore::new(conn);
-    match run.map(str::trim).filter(|s| !s.is_empty()) {
+    match non_blank_id(run) {
         Some(id) => store
-            .get_run(id)?
+            .get_run(&id)?
             .ok_or_else(|| OrchError::not_found(format!("Run {id} not found"))),
         None => store
             .list_runs()?
@@ -201,9 +213,10 @@ pub(crate) fn wait_bound(timeout_ms: Option<u64>) -> Result<std::time::Duration>
 }
 
 /// Parses a `dispatch:<id>` handle.
-pub(crate) fn dispatch_handle(handle: &str) -> Option<&str> {
+pub(crate) fn dispatch_handle(handle: &str) -> Option<DispatchId> {
     handle
         .strip_prefix("dispatch:")
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .map(DispatchId::from)
 }
