@@ -1,5 +1,1 @@
-1 Orca uses TERM_PROGRAM=Orca and omits SORCAR_TERMINAL_HANDLE; Sorcar uses TERM_PROGRAM=sorcar and sets SORCAR_TERMINAL_HANDLE to the session id.
-2 Orca uses TERM_PROGRAM=Orca and omits SORCAR_TERMINAL_HANDLE; Sorcar uses TERM_PROGRAM=sorcar and sets SORCAR_TERMINAL_HANDLE to the session id.
-3 Orca uses TERM_PROGRAM=Orca and omits SORCAR_TERMINAL_HANDLE; Sorcar uses TERM_PROGRAM=sorcar and sets SORCAR_TERMINAL_HANDLE to the session id.
-4 Orca uses TERM_PROGRAM=Orca and omits SORCAR_TERMINAL_HANDLE; Sorcar uses TERM_PROGRAM=sorcar and sets SORCAR_TERMINAL_HANDLE to the session id. Sorcar also forces TERM=xterm-256color instead of honoring the explicit vt100 override.
-5 Orca uses TERM_PROGRAM=Orca and omits SORCAR_TERMINAL_HANDLE; Sorcar uses TERM_PROGRAM=sorcar and sets SORCAR_TERMINAL_HANDLE to the session id.
+4 Orca honors explicit TERM=vt100 while the Sorcar port enforces TERM=xterm-256color.

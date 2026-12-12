@@ -55,7 +55,7 @@ fn term_002_oracle_replay_resolves_unix_shell_paths() {
         }
         count += 1;
     }
-    assert_eq!(count, 7, "all recording cases must be replayed");
+    assert_eq!(count, 12, "all recording cases must be replayed");
     assert!(
         mismatches.is_empty(),
         "{} mismatches:\n{}",

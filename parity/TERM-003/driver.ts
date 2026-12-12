@@ -9,10 +9,17 @@ export function recordTerminalEnvironment(input: {
   else process.env.LANG = input.env.LANG
   try {
     const env = createDaemonPtyEnvironment({ sessionId: input.sessionId, cols: 80, rows: 24, env: input.env })
-    return Object.fromEntries(
-      ['TERM', 'COLORTERM', 'TERM_PROGRAM', 'SORCAR_TERMINAL_HANDLE', 'NO_COLOR', 'LANG']
-        .map((key) => [key, env[key] ?? null])
-    )
+    const keys = new Set([
+      ...Object.keys(input.env),
+      'TERM',
+      'COLORTERM',
+      'TERM_PROGRAM',
+      'NO_COLOR',
+      'LANG'
+    ])
+    // SORCAR_TERMINAL_HANDLE is Sorcar's product-specific identity, added by its acceptance.
+    keys.delete('SORCAR_TERMINAL_HANDLE')
+    return Object.fromEntries([...keys].filter((key) => env[key] !== undefined).map((key) => [key, env[key]]))
   } finally {
     if (previous === undefined) delete process.env.LANG
     else process.env.LANG = previous

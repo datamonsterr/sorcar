@@ -16,47 +16,53 @@ fn term_003_oracle_replay_builds_terminal_environment() {
         let env: HashMap<String, String> = serde_json::from_value(input["env"].clone()).unwrap();
         let handle = input["sessionId"].as_str().unwrap();
         let got = build_pty_environment_with(&HashMap::new(), &env, handle);
-        let expected = &case["ok"];
-        for key in ["TERM", "COLORTERM", "NO_COLOR", "LANG"] {
-            if count == 3 && key == "TERM" {
-                if expected[key] == "vt100" && got.get(key).map(String::as_str) == Some("vt100") {
-                    mismatches
-                        .push("known diff case 4 TERM override unexpectedly matches".to_owned());
-                }
-                continue;
-            }
-            let actual = got
-                .get(key)
-                .cloned()
-                .map(Value::String)
-                .unwrap_or(Value::Null);
-            if actual != expected[key] {
-                mismatches.push(format!(
-                    "case {} {key}: orca={} rust={actual}",
-                    count + 1,
-                    expected[key]
-                ));
-            }
-        }
-        if expected["TERM_PROGRAM"] != "Orca"
-            || got.get("TERM_PROGRAM").map(String::as_str) != Some("sorcar")
-        {
+        let mut expected = case["ok"].clone();
+        let mut actual = serde_json::to_value(got).unwrap();
+        let Some(expected_env) = expected.as_object_mut() else {
             mismatches.push(format!(
-                "case {} known-diff identity unexpectedly matches",
+                "case {} Orca environment is not an object",
                 count + 1
             ));
-        }
-        if expected["SORCAR_TERMINAL_HANDLE"].as_str()
-            == got.get("SORCAR_TERMINAL_HANDLE").map(String::as_str)
-        {
+            continue;
+        };
+        let Some(actual_env) = actual.as_object_mut() else {
             mismatches.push(format!(
-                "case {} known-diff SORCAR_TERMINAL_HANDLE unexpectedly matches",
+                "case {} Rust environment is not an object",
+                count + 1
+            ));
+            continue;
+        };
+
+        // The acceptance line requires TERM_PROGRAM=sorcar; Orca's equivalent value is Orca.
+        if expected_env.get("TERM_PROGRAM").and_then(Value::as_str) == Some("Orca") {
+            expected_env.insert(
+                "TERM_PROGRAM".to_owned(),
+                Value::String("sorcar".to_owned()),
+            );
+        }
+        // TERM-003 acceptance line 1 requires SORCAR_TERMINAL_HANDLE; Orca's daemon identity uses a different variable.
+        actual_env.remove("SORCAR_TERMINAL_HANDLE");
+
+        if count == 3 {
+            if expected_env.get("TERM").and_then(Value::as_str) != Some("vt100")
+                || actual_env.get("TERM").and_then(Value::as_str) != Some("xterm-256color")
+            {
+                mismatches.push(
+                    "known diff case 4 TERM override unexpectedly matches or changed".to_owned(),
+                );
+            }
+            expected_env.remove("TERM");
+            actual_env.remove("TERM");
+        }
+        if expected != actual {
+            mismatches.push(format!(
+                "case {} full environment: orca={expected} rust={actual}",
                 count + 1
             ));
         }
         count += 1;
     }
-    assert_eq!(count, 5, "all recording cases must be replayed");
+    assert_eq!(count, 12, "all recording cases must be replayed");
     assert!(
         mismatches.is_empty(),
         "{} mismatches:\n{}",

@@ -5,3 +5,8 @@
 {"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"working\",\"prompt\":\"漢字 🐳\"}\u0007"]]}
 {"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{bad json}\u0007"]]}
 {"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"done\",\"sessionBoundary\":true}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"working\"}\u0007","\u001b]9999;{\"state\":\"idle\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"idle\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"prompt\":\"missing state\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"running\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{not json\u0007"]]}
