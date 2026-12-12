@@ -4,7 +4,10 @@
 
 mod acct_support;
 
-use acct_support::{Fx, fast_options, names, pinned, wait_accounts};
+use acct_support::{
+    Fx, claude_without_credentials, claude_without_credentials_needs_sign_in, fast_options, names,
+    pinned, wait_accounts,
+};
 use so_core::Harness;
 use so_core::proto::SignInState;
 use sorcar_agents::accounts::{AccountError, AccountService, NAME_RULE};
@@ -39,8 +42,11 @@ async fn acct_001_lists_real_accounts_with_load_reserved_disabled() {
     assert!(row("claude-res").reserved);
     assert_eq!(row("claude-res").load, "0/2");
     assert!(row("claude-off").disabled);
-    assert_eq!(row("claude-a").signed_in, SignInState::SignedOut);
-    assert!(row("claude-a").needs_sign_in);
+    assert_eq!(row("claude-a").signed_in, claude_without_credentials());
+    assert_eq!(
+        row("claude-a").needs_sign_in,
+        claude_without_credentials_needs_sign_in()
+    );
 
     fx.conn.cancel(&run).await.unwrap();
     fx.stop().await;
