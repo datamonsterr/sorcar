@@ -1,0 +1,29 @@
+//! Consolidated integration test binary.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+#[cfg(unix)]
+mod acct_support;
+mod common;
+mod service_support;
+
+mod acct_accounts;
+#[cfg(unix)]
+mod acct_canary;
+#[cfg(unix)]
+mod acct_manage;
+mod acct_pure;
+#[cfg(unix)]
+mod acct_reserved_status;
+#[cfg(unix)]
+mod acct_service_list;
+#[cfg(unix)]
+mod acct_signin;
+mod chat_composer;
+mod chat_followups;
+mod chat_misc;
+#[cfg(unix)]
+mod chat_service_life;
+#[cfg(unix)]
+mod chat_service_run;
+mod chat_store;
+mod chat_transcript;

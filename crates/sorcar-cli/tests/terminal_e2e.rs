@@ -18,7 +18,7 @@ use sorcar_terminal_rpc::{TerminalModule, ptyd_endpoint};
 #[path = "../../sorcar-terminal/tests/support/ptyd.rs"]
 mod ptyd_fixture;
 
-use ptyd_fixture::IsolatedPtyd;
+use crate::ptyd_fixture::IsolatedPtyd;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

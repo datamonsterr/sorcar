@@ -3,10 +3,11 @@
 #![cfg(unix)]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
+#[path = "it/so_support/mod.rs"]
 mod so_support;
 
+use crate::so_support::{Fx, reply_script, stderr, stdout, write_resumable};
 use serde_json::json;
-use so_support::{Fx, reply_script, stderr, stdout, write_resumable};
 use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script};
 use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::ptyd_endpoint;

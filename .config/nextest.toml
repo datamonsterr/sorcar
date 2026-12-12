@@ -14,12 +14,12 @@ so-supervisor = { max-threads = 2 }
 [[profile.default.overrides]]
 # The integration-test binaries that start one (the other tests of these crates are pure).
 filter = """
-(package(sorcar-so) & (binary(rpc_013) | binary(term_014)))
-| (package(sorcar-agents) & (binary(/^acct_(canary|manage|reserved_status|service_list|signin)$/) | binary(/^chat_service_(life|run)$/)))
-| (package(sorcar-agents-rpc) & kind(test))
+(package(sorcar-so) & binary(it) & test(/^(rpc_013|term_014)::/))
+| (package(sorcar-agents) & binary(it) & test(/^(acct_(canary|manage|reserved_status|service_list|signin)|chat_service_(life|run))::/))
+| (package(sorcar-agents-rpc) & binary(it))
 | (package(sorcar-orchestration) & (binary(engine_e2e) | binary(so_backend_e2e)))
 | (package(sorcar-cli) & binary(so_e2e))
-| (package(sorcar-app) & binary(smoke))
+| (package(sorcar-app) & binary(it) & test(/^smoke::/))
 """
 test-group = "so-supervisor"
 
@@ -32,12 +32,12 @@ fail-fast = false
 # ran almost serially (PR #1 run 49009899084: macOS tests 505 s instead of 95 s). These tests use
 # the profile default timeout.
 filter = """
-(package(sorcar-so) & (binary(rpc_013) | binary(term_014)))
-| (package(sorcar-agents) & (binary(/^acct_(canary|manage|reserved_status|service_list|signin)$/) | binary(/^chat_service_(life|run)$/)))
-| (package(sorcar-agents-rpc) & kind(test))
+(package(sorcar-so) & binary(it) & test(/^(rpc_013|term_014)::/))
+| (package(sorcar-agents) & binary(it) & test(/^(acct_(canary|manage|reserved_status|service_list|signin)|chat_service_(life|run))::/))
+| (package(sorcar-agents-rpc) & binary(it))
 | (package(sorcar-orchestration) & (binary(engine_e2e) | binary(so_backend_e2e)))
 | (package(sorcar-cli) & binary(so_e2e))
-| (package(sorcar-app) & binary(smoke))
+| (package(sorcar-app) & binary(it) & test(/^smoke::/))
 """
 test-group = "@global"
 
