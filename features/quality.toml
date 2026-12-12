@@ -314,6 +314,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-041"
@@ -350,6 +351,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-044"
@@ -416,6 +418,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-051"
@@ -429,6 +432,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-052"
@@ -441,6 +445,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-053"
@@ -466,6 +471,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-055"
@@ -480,6 +486,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 # ---------------------------------------------------------------------------------------------
 # 6. Release management (ADR-0004 M0 item 6, ADR-0005)
