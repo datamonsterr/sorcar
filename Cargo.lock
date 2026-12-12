@@ -6309,6 +6309,7 @@ dependencies = [
  "so-supervisor",
  "so-testkit",
  "sorcar-core",
+ "sorcar-so",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

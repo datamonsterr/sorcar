@@ -2,74 +2,156 @@
 //!
 //! Output goes to `<our workspace target dir>/so-test-support`, never `/tmp`.
 
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use serde_json::Value;
-
-struct Layout {
-    /// Root of SO's workspace (contains `Cargo.toml` and `crates/`).
-    so_root: PathBuf,
-    /// Where cargo builds SO's binaries.
-    target_dir: PathBuf,
-}
 
 fn cargo() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 
-fn layout() -> &'static Layout {
-    static LAYOUT: OnceLock<Layout> = OnceLock::new();
-    LAYOUT.get_or_init(|| {
-        let out = Command::new(cargo())
-            .args(["metadata", "--format-version", "1"])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .output()
-            .expect("run cargo metadata");
-        assert!(
-            out.status.success(),
-            "cargo metadata failed:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let meta: Value = serde_json::from_slice(&out.stdout).expect("parse cargo metadata");
-        let target = meta["target_directory"]
-            .as_str()
-            .expect("metadata has target_directory");
-        let manifest = meta["packages"]
-            .as_array()
-            .and_then(|pkgs| pkgs.iter().find(|p| p["name"] == "so-supervisor"))
-            .and_then(|p| p["manifest_path"].as_str())
-            .expect("so-supervisor is in the dependency graph");
-        // <root>/crates/so-supervisor/Cargo.toml
-        let so_root = Path::new(manifest)
-            .ancestors()
-            .nth(3)
-            .expect("so-supervisor manifest has a workspace root")
-            .to_path_buf();
-        assert!(
-            so_root.join("Cargo.toml").exists(),
-            "{} is not SO's workspace root",
-            so_root.display()
-        );
-        Layout {
-            so_root,
-            target_dir: Path::new(target).join("so-test-support"),
+/// Locate our workspace target directory without invoking cargo on the cache-hit path.
+fn target_dir() -> PathBuf {
+    if let Some(target) = std::env::var_os("CARGO_TARGET_DIR") {
+        let target = PathBuf::from(target);
+        return if target.is_absolute() {
+            target
+        } else {
+            std::env::current_dir()
+                .expect("current directory")
+                .join(target)
+        };
+    }
+
+    let exe = std::env::current_exe().expect("current test executable");
+    let ancestors: Vec<_> = exe.ancestors().collect();
+    if let Some(deps) = ancestors
+        .iter()
+        .position(|path| path.file_name().is_some_and(|n| n == "deps"))
+        && let Some(profile) = ancestors.get(deps + 1)
+        && let Some(target) = profile.parent()
+    {
+        // `target/<triple>/debug/deps` has one extra level compared with
+        // `target/debug/deps`.
+        if target
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().contains('-'))
+            && target
+                .parent()
+                .is_some_and(|p| p.file_name().is_some_and(|n| n == "target"))
+        {
+            return target
+                .parent()
+                .expect("checked target parent")
+                .to_path_buf();
         }
-    })
+        return target.to_path_buf();
+    }
+
+    metadata_layout().1
 }
 
-/// Builds `bin` of the SO workspace member `package` (a directory name under `crates/`) and
-/// returns the executable path cargo reports.
-pub fn build_so_bin(package: &str, bin: &str, features: &[&str]) -> PathBuf {
-    let l = layout();
-    let manifest = l.so_root.join("crates").join(package).join("Cargo.toml");
+/// Resolve the pinned SO checkout and cargo's configured target directory.
+/// Called only when a SO binary's cross-process stamp is missing or stale.
+fn metadata_layout() -> (PathBuf, PathBuf) {
+    let out = Command::new(cargo())
+        .args(["metadata", "--format-version", "1"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .stdin(Stdio::null())
+        .output()
+        .expect("run cargo metadata");
+    assert!(
+        out.status.success(),
+        "cargo metadata failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let meta: Value = serde_json::from_slice(&out.stdout).expect("parse cargo metadata");
+    let target = PathBuf::from(
+        meta["target_directory"]
+            .as_str()
+            .expect("metadata has target_directory"),
+    );
+    let manifest = meta["packages"]
+        .as_array()
+        .and_then(|pkgs| pkgs.iter().find(|p| p["name"] == "so-supervisor"))
+        .and_then(|p| p["manifest_path"].as_str())
+        .expect("so-supervisor is in the dependency graph");
+    // <root>/crates/so-supervisor/Cargo.toml
+    let so_root = Path::new(manifest)
+        .ancestors()
+        .nth(3)
+        .expect("so-supervisor manifest has a workspace root")
+        .to_path_buf();
+    assert!(
+        so_root.join("Cargo.toml").exists(),
+        "{} is not SO's workspace root",
+        so_root.display()
+    );
+    (so_root, target)
+}
+
+fn stamp_name(bin: &str, features: &[&str]) -> String {
+    let suffix = if features.is_empty() {
+        String::new()
+    } else {
+        format!("-{}", features.join("-"))
+    };
+    format!("{bin}{suffix}.stamp")
+}
+
+fn cached_build(
+    target_dir: &Path,
+    bin: &str,
+    features: &[&str],
+    test_executable: &Path,
+    build: impl FnOnce() -> PathBuf,
+) -> PathBuf {
+    let support_dir = target_dir.join("so-test-support");
+    fs::create_dir_all(&support_dir).expect("create SO test support directory");
+    let lock = File::create(support_dir.join("build.lock")).expect("open SO test build lock");
+    lock.lock().expect("lock SO test build cache");
+
+    let stamp = support_dir.join(stamp_name(bin, features));
+    let test_mtime = fs::metadata(test_executable)
+        .and_then(|metadata| metadata.modified())
+        .expect("read test executable modification time");
+    if let Ok(contents) = fs::read_to_string(&stamp) {
+        let cached_exe = PathBuf::from(contents.trim_end());
+        let valid = cached_exe.is_file()
+            && fs::metadata(&stamp)
+                .and_then(|metadata| metadata.modified())
+                .is_ok_and(|stamp_mtime| stamp_mtime > test_mtime);
+        if valid {
+            return cached_exe;
+        }
+    }
+
+    let executable = build();
+    assert!(
+        executable.is_file(),
+        "SO build returned missing executable {}",
+        executable.display()
+    );
+    let mut stamp_file = File::create(&stamp).expect("create SO test binary stamp");
+    writeln!(stamp_file, "{}", executable.display()).expect("write SO test binary stamp");
+    executable
+}
+
+fn build_so_bin_uncached(package: &str, bin: &str, features: &[&str]) -> PathBuf {
+    let (so_root, _) = metadata_layout();
+    let manifest = so_root.join("crates").join(package).join("Cargo.toml");
+    let output_dir = target_dir().join("so-test-support");
     let mut cmd = Command::new(cargo());
     cmd.args(["build", "--manifest-path"])
         .arg(&manifest)
         .args(["--bin", bin, "--message-format=json", "--target-dir"])
-        .arg(&l.target_dir)
-        .current_dir(env!("CARGO_MANIFEST_DIR"));
+        .arg(&output_dir)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .stdin(Stdio::null());
     if !features.is_empty() {
         cmd.args(["--features", &features.join(",")]);
     }
@@ -89,23 +171,73 @@ pub fn build_so_bin(package: &str, bin: &str, features: &[&str]) -> PathBuf {
             && msg["target"]["name"].as_str() == Some(bin)
             && let Some(exe) = msg["executable"].as_str()
         {
-            let path = PathBuf::from(exe);
-            assert!(path.exists(), "cargo reported {exe} but it is missing");
-            return path;
+            return PathBuf::from(exe);
         }
     }
     panic!("cargo build --bin {bin} reported no executable:\n{stdout}");
 }
 
-/// SO's scripted `fake-harness` (built once per test binary).
+/// Builds `bin` of the SO workspace member `package` and returns its executable path.
+pub fn build_so_bin(package: &str, bin: &str, features: &[&str]) -> PathBuf {
+    let target = target_dir();
+    let test_executable = std::env::current_exe().expect("current test executable");
+    cached_build(&target, bin, features, &test_executable, || {
+        build_so_bin_uncached(package, bin, features)
+    })
+}
+
+/// SO's scripted `fake-harness`.
 pub fn fake_harness() -> PathBuf {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| build_so_bin("so-harness", "fake-harness", &["test-support"]))
         .clone()
 }
 
-/// SO's real `so` CLI (built once per test binary).
+/// SO's real `so` CLI.
 pub fn so_binary() -> PathBuf {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| build_so_bin("so", "so", &[])).clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn qual_042_so_test_binaries_are_built_once() {
+        let test_executable = std::env::current_exe().expect("current test executable");
+        let target = target_dir().join("qual-042-cache-test");
+        let _ = fs::remove_dir_all(&target);
+        let built_executable = target.join("fake-harness");
+        fs::create_dir_all(&target).expect("create test cache directory");
+        fs::write(&built_executable, "fake binary").expect("write fake executable");
+        let builds = AtomicUsize::new(0);
+
+        let first = cached_build(
+            &target,
+            "fake-harness",
+            &["test-support"],
+            &test_executable,
+            || {
+                builds.fetch_add(1, Ordering::SeqCst);
+                built_executable.clone()
+            },
+        );
+        let second = cached_build(
+            &target,
+            "fake-harness",
+            &["test-support"],
+            &test_executable,
+            || {
+                builds.fetch_add(1, Ordering::SeqCst);
+                panic!("valid cache stamp must skip the build closure");
+            },
+        );
+
+        assert_eq!(first, built_executable);
+        assert_eq!(second, built_executable);
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+        fs::remove_dir_all(target).expect("remove test cache directory");
+    }
 }

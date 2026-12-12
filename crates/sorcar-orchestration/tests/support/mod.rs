@@ -10,8 +10,6 @@
 //! Shared setup for `SupervisorBackend` end-to-end tests against an in-process SO supervisor.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -27,88 +25,11 @@ use sorcar_orchestration::backend::{
     SoError, SoEvent, SoEventKind, SoIsolation, SoRunInfo, SoRunState, SoSession, SpawnSpec,
 };
 use sorcar_orchestration::so_backend::{SupervisorBackend, SupervisorSession};
+pub use sorcar_so::testing::build::fake_harness;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 /// Default prompt used by fake-harness scripts in this suite.
 pub const PROMPT: &str = "do the task";
-
-/// Builds `fake-harness` from the `so-harness` manifest via `cargo metadata` into `<target>/so-fakes`.
-pub fn fake_harness() -> PathBuf {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(build_fake_harness).clone()
-}
-
-fn build_fake_harness() -> PathBuf {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let meta_out = Command::new(&cargo)
-        .args(["metadata", "--format-version", "1"])
-        .stdin(Stdio::null())
-        .output()
-        .expect("run cargo metadata");
-    assert!(
-        meta_out.status.success(),
-        "cargo metadata failed:\n{}",
-        String::from_utf8_lossy(&meta_out.stderr)
-    );
-    let meta: Value = serde_json::from_slice(&meta_out.stdout).expect("parse cargo metadata");
-    let target_dir = PathBuf::from(
-        meta["target_directory"]
-            .as_str()
-            .expect("cargo metadata target_directory"),
-    );
-    let fakes_target = target_dir.join("so-fakes");
-    let manifest_path = meta["packages"]
-        .as_array()
-        .expect("cargo metadata packages")
-        .iter()
-        .find(|p| p["name"].as_str() == Some("so-harness"))
-        .and_then(|p| p["manifest_path"].as_str())
-        .expect("so-harness manifest_path in cargo metadata");
-
-    let build_out = Command::new(&cargo)
-        .args([
-            "build",
-            "--manifest-path",
-            manifest_path,
-            "--features",
-            "test-support",
-            "--bin",
-            "fake-harness",
-            "--target-dir",
-        ])
-        .arg(&fakes_target)
-        .arg("--message-format=json")
-        .stdin(Stdio::null())
-        .output()
-        .expect("build fake-harness binary");
-    assert!(
-        build_out.status.success(),
-        "cargo build fake-harness failed:\n{}",
-        String::from_utf8_lossy(&build_out.stderr)
-    );
-
-    let stdout = String::from_utf8_lossy(&build_out.stdout);
-    for line in stdout.lines() {
-        let Ok(msg) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if msg["reason"].as_str() != Some("compiler-artifact")
-            || msg["target"]["name"].as_str() != Some("fake-harness")
-        {
-            continue;
-        }
-        if let Some(exe) = msg["executable"].as_str() {
-            let path = PathBuf::from(exe);
-            assert!(
-                path.exists(),
-                "cargo reported fake-harness at {} but it is missing",
-                path.display()
-            );
-            return path;
-        }
-    }
-    panic!("cargo build fake-harness reported no executable:\n{stdout}");
-}
 
 /// Runs `git` inside `dir`, asserting success and returning trimmed stdout.
 pub fn git(dir: &Path, args: &[&str]) -> String {
