@@ -1,0 +1,9 @@
+3 Orca recognizes Windows absolute paths on every host; Rust path parsing uses the host platform
+4 Orca suggests a typed id recovery path while Rust selector suggestions omit id recovery
+9 Orca suggests selector forms for a missing current selector; Rust considers current a terminal selector
+10 Orca suggests selector forms for a missing active selector; Rust considers active a terminal selector
+11 Orca suppresses suggestions for the new-child creation mode; Rust's generic selector helper treats it as a bare name
+12 Orca suppresses suggestions for the new-top-level creation mode; Rust's generic selector helper treats it as a bare name
+13 Orca recognizes folder: selectors; Rust's generic selector helper treats this prefix as a bare name
+14 Orca recognizes issue: selectors; Rust's generic selector helper treats this prefix as a bare name
+15 Orca recognizes identity: selectors; Rust's generic selector helper treats this prefix as a bare name

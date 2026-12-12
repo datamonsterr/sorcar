@@ -1,0 +1,15 @@
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[{"status":"done","title":"build"},{"status":"in_progress","title":"Write tests"},{"status":"pending","title":"capture"}]},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":"[{\"status\": \"done\", \"title\": \"build\"}, {\"status\": \"in_progress\", \"title\": \"Write tests\"}, {\"status\": \"pending\", \"title\": \"capture\"}]"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[{"status":"done","title":"a"},{"status":"pending"},{"status":"pending","title":"c"}]},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[{"status":"done","title":"a"}]},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[]},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[{"status":"done","title":"build"},{"status":"in_progress","title":"Write tests"},{"status":"pending","title":"capture"}]},"state":"running"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"exit_plan_mode","input":{"plan":"\n# Plan: rename helper\n\n1. Update callers"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"exit_plan_mode","input":{"variant":"ExitPlanMode"},"state":"running"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"enter_plan_mode","input":{"reason":"blocked — LAN issue\n\n1. Retry"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"enter_plan_mode","input":{},"state":"running"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"manage_task","input":{"Action":"status","TaskId":"a1/task-2824"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"manage_task","input":{"Action":"list"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"schedule","input":{"DurationSeconds":3,"Prompt":"capture the settled shot"},"state":"completed"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"schedule","input":{"DurationSeconds":3,"Prompt":"capture the settled shot"},"state":"running"}]}
+{"fn":"nativeChatToolLineLabel","args":[{"type":"tool-call","name":"update_steps","input":{"steps":[{"status":"in_progress","title":"😀 emoji step"}]},"state":"completed"}]}

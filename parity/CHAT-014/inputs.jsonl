@@ -1,0 +1,14 @@
+{"fn":"reserveSequence","args":[[1700000000000,1700000000000,1700000004999,1700000005000]]}
+{"fn":"reserveSequence","args":[[1700000000000,1699999999999,1699999995001,1699999995000]]}
+{"fn":"reserveSequence","args":[[1700000000200,1700000000000,1700000005100,1700000005200]]}
+{"fn":"reserveSequence","args":[[0,4999,5000]]}
+{"fn":"reserveSequence","args":[[0,-4999,-5000]]}
+{"fn":"reserveSequence","args":[[12,12,13,5012]]}
+{"fn":"reserveSequence","args":[[100,5099,5100]]}
+{"fn":"reserveSequence","args":[[100,101,5100,10100]]}
+{"fn":"reserveSequence","args":[[100,99,5100,10100]]}
+{"fn":"reserveSequence","args":[[100,5100,5101,10100]]}
+{"fn":"reserveSequence","args":[[1,2,3,4,5001,5002]]}
+{"fn":"reserveSequence","args":[[1000000,995000,994999]]}
+{"fn":"reserveSequence","args":[[7,5007,10007]]}
+{"fn":"reserveSequence","args":[[0,0,5000,5000,10000]]}

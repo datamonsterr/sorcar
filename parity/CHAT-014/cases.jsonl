@@ -1,0 +1,14 @@
+{"fn":"reserveSequence","args":[[1700000000000,1700000000000,1700000004999,1700000005000]],"ok":[true,false,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[1700000000000,1699999999999,1699999995001,1699999995000]],"ok":[true,false,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[1700000000200,1700000000000,1700000005100,1700000005200]],"ok":[true,false,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[0,4999,5000]],"ok":[true,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[0,-4999,-5000]],"ok":[true,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[12,12,13,5012]],"ok":[true,false,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[100,5099,5100]],"ok":[true,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[100,101,5100,10100]],"ok":[true,false,true,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[100,99,5100,10100]],"ok":[true,false,true,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[100,5100,5101,10100]],"ok":[true,true,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[1,2,3,4,5001,5002]],"ok":[true,false,false,false,true,false],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[1000000,995000,994999]],"ok":[true,true,false],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[7,5007,10007]],"ok":[true,true,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}
+{"fn":"reserveSequence","args":[[0,0,5000,5000,10000]],"ok":[true,false,true,false,true],"post":true,"from":{"source":"inputs","file":"parity/CHAT-014/inputs.jsonl"},"unit":".sorcar-parity/CHAT-014/driver.ts"}

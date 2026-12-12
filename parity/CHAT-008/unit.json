@@ -1,0 +1,11 @@
+{
+  "feature": "CHAT-008",
+  "units": [
+    {
+      "unit": "src/shared/agent-session/view/structured-agent-session-agent-status.ts",
+      "exports": [
+        "structuredAgentSessionAgentStatus"
+      ]
+    }
+  ]
+}

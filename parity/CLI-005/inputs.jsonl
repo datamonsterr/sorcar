@@ -1,0 +1,12 @@
+{"fn":"inspectArgs","args":[["terminal","send","--text",""]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text="]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text="]]}
+{"fn":"inspectArgs","args":[["terminal","send","--enter"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","ok"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","ok","--enter"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text="]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text="]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text=😀"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text="]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text"," "]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","x","--enter=true"]]}

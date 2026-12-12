@@ -1,0 +1,11 @@
+{
+  "feature": "ACCT-007",
+  "units": [
+    {
+      "unit": "src/shared/agent-usage/rate-limits/rate-limit-window-label.ts",
+      "exports": [
+        "formatRateLimitWindowChipLabel"
+      ]
+    }
+  ]
+}
