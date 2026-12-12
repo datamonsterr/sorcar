@@ -182,6 +182,30 @@ pub struct Workspace {
     pub missing: bool,
     /// Unread marker (an agent finished while the workspace was not active).
     pub unread: bool,
+    /// Link to the SO orchestration task that owns this derived workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub so_owner: Option<SoOwner>,
+}
+
+impl Workspace {
+    /// Whether this workspace is managed by an SO worker.
+    pub fn is_so_owned(&self) -> bool {
+        self.so_owner.is_some()
+    }
+}
+
+/// Orchestration link for a transient SO worktree workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoOwner {
+    /// Sorcar orchestration run id.
+    pub run_id: String,
+    /// Task id within the orchestration run.
+    pub task_id: String,
+    /// SO worker run id.
+    pub so_run_id: String,
+    /// Reported SO branch, when known.
+    pub branch: Option<String>,
 }
 
 /// Parsed CLI/RPC selector identifying a workspace (WS-010).

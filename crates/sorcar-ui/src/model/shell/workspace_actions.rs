@@ -76,6 +76,7 @@ impl<'a> WorkspaceActions<'a> {
             is_main: false,
             missing: false,
             unread: false,
+            so_owner: None,
         };
         self.store.upsert_workspace(&ws).map_err(convert)?;
         Ok(ws)

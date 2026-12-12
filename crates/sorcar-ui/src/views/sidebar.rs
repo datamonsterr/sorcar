@@ -110,8 +110,13 @@ pub(crate) fn render_left_sidebar(
             let unread_dot = if row.unread { " ●" } else { "" };
             let missing_tag = if row.missing { " [missing]" } else { "" };
             let label = format!(
-                "{active_marker}{glyph}{}{unread_dot}{missing_tag}",
-                row.workspace.name
+                "{active_marker}{glyph}{}{unread_dot}{missing_tag}{}",
+                row.workspace.name,
+                if row.workspace.is_so_owned() {
+                    " [SO]"
+                } else {
+                    ""
+                }
             );
 
             let mut row_view = div()
@@ -136,7 +141,7 @@ pub(crate) fn render_left_sidebar(
                 }))
                 .child(label);
 
-            if !row.workspace.is_main {
+            if !row.workspace.is_main && !row.workspace.is_so_owned() {
                 row_view = row_view.child(
                     div()
                         .id(SharedString::from(format!(
