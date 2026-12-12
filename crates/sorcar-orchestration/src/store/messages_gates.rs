@@ -1,5 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
-use sorcar_core::{MessageId, RunId, TaskId};
+use sorcar_core::{GateId, MessageId, RunId, TaskId};
 
 use crate::error::Result;
 use crate::model::{Gate, GateStatus, Message, MessageType, Priority};
@@ -126,7 +126,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Fetches a decision gate by id.
-    pub fn get_gate(&self, id: &str) -> Result<Option<Gate>> {
+    pub fn get_gate(&self, id: &GateId) -> Result<Option<Gate>> {
         let sql = format!("SELECT {GATE_COLS} FROM orch_gates WHERE id = ?1");
         Ok(self.conn.query_row(&sql, [id], row_to_gate).optional()?)
     }

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sorcar_core::{DispatchId, MessageId, RequestId, RunId, SoRunId, TaskId};
+use sorcar_core::{DispatchId, GateId, MessageId, RequestId, RunId, SoRunId, TaskId};
 
 use crate::model::{Dispatch, Message, Task};
 
@@ -93,7 +93,7 @@ pub struct GateCreateInput {
 #[serde(rename_all = "camelCase")]
 pub struct GateResolveInput {
     /// Gate id.
-    pub id: String,
+    pub id: GateId,
     /// Answer.
     pub resolution: String,
 }

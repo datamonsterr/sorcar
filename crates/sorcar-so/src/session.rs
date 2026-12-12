@@ -386,7 +386,7 @@ fn map_diff(diff: RunDiff) -> SoDiff {
 
 fn map_event(ev: Event) -> RunEvent {
     RunEvent {
-        id: ev.id,
+        id: ev.id.into(),
         session_id: ev.session_id.into(),
         run_id: ev.run_id.map(Into::into),
         ts_ms: ev.ts.timestamp_millis(),

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sorcar_core::{MessageId, SoRunId, SoSessionId};
+use sorcar_core::{MessageId, SoEventId, SoRunId, SoSessionId};
 
 /// SO's JSON-RPC application error code for the nesting depth limit.
 pub const SO_DEPTH_LIMIT: i64 = so_core::proto::DEPTH_LIMIT;
@@ -262,7 +262,7 @@ impl SoEventKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunEvent {
     /// SO event id (dedupe key).
-    pub id: String,
+    pub id: SoEventId,
     /// SO session.
     pub session_id: SoSessionId,
     /// Run the event is about.

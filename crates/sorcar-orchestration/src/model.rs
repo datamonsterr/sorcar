@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sorcar_core::{DispatchId, MessageId, RunId, SoRunId, SoSessionId, TaskId};
+use sorcar_core::{DispatchId, GateId, MessageId, RunId, SoRunId, SoSessionId, TaskId};
 
 /// Generates a prefixed id such as `task_3f2a...`.
 pub fn new_id(prefix: &str) -> String {
@@ -328,7 +328,7 @@ pub struct Message {
 #[serde(rename_all = "camelCase")]
 pub struct Gate {
     /// `gate_...`.
-    pub id: String,
+    pub id: GateId,
     /// Owning run.
     pub run_id: RunId,
     /// Gated task.
