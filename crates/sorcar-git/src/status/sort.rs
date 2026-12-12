@@ -82,6 +82,7 @@ mod tests {
             status: FileStatus::Modified,
             area: StatusArea::Unstaged,
             old_path: None,
+            index_oid: None,
             conflict_kind: resolution.map(|_| ConflictKind::BothModified),
             conflict_resolution: resolution,
         }

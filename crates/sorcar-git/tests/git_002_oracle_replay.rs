@@ -11,7 +11,7 @@ fn git_002_oracle_replay_status_limit_helpers() {
         let args = &c["args"];
         let got = match c["fn"].as_str().unwrap() {
             "resolveGitStatusLimit" => {
-                let value = args[0].as_f64();
+                let value = args[0].as_u64().map(|v| v as usize);
                 serde_json::json!(resolve_status_limit(value))
             }
             "capGitStatusEntries" => {
@@ -23,6 +23,7 @@ fn git_002_oracle_replay_status_limit_helpers() {
                     limit,
                     prev["didHitLimit"] == true,
                     prev["statusLength"].as_u64().unwrap_or(0) as usize,
+                    vals.len(),
                 );
                 match status_length {
                     Some(length) => {

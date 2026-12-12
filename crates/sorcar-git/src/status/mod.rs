@@ -84,6 +84,9 @@ pub struct GitStatusEntry {
     /// Previous path for rename and copy records.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_path: Option<String>,
+    /// Index object id from porcelain v2 hI, when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_oid: Option<String>,
     /// Conflict kind, if the path is unmerged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflict_kind: Option<ConflictKind>,
@@ -136,15 +139,14 @@ pub fn read_status(git: &Git, limit: usize) -> Result<GitStatus, crate::runner::
     let mut parser = StatusParser::new(0);
     let _ = parser.push(&bytes);
     parser.finish();
-    let did_hit_limit = limit != 0 && parser.status_length > limit;
+    let limit = resolve_status_limit(Some(limit));
+    let (mut visible, status_length) =
+        cap_status_entries(&parser.entries, limit, false, 0, parser.status_length);
+    let did_hit_limit = status_length.is_some();
     if did_hit_limit {
-        let mut visible = Vec::new();
-        for entry in parser.entries {
-            if visible.len() < limit
-                || entry.area == StatusArea::Staged
-                || entry.conflict_kind.is_some()
-            {
-                visible.push(entry);
+        for entry in parser.entries.iter().skip(limit) {
+            if entry.area == StatusArea::Staged || entry.conflict_kind.is_some() {
+                visible.push(entry.clone());
             }
         }
         parser.entries = visible;
@@ -158,47 +160,34 @@ pub fn read_status(git: &Git, limit: usize) -> Result<GitStatus, crate::runner::
     })
 }
 
-/// Parse one Git porcelain status character. Unknown or empty values map to modified, matching Orca.
-pub fn parse_status_char(value: &str) -> FileStatus {
-    match value {
-        "A" => FileStatus::Added,
-        "D" => FileStatus::Deleted,
-        "R" => FileStatus::Renamed,
-        "C" => FileStatus::Copied,
-        _ => FileStatus::Modified,
-    }
+/// Default entry cap for a Git status snapshot.
+pub const DEFAULT_GIT_STATUS_LIMIT: usize = 1_000;
+
+/// Normalize the optional limit supplied to status reads.
+pub fn resolve_status_limit(value: Option<usize>) -> usize {
+    value.unwrap_or(DEFAULT_GIT_STATUS_LIMIT)
 }
 
-/// Normalize a user-provided status limit, using Orca's default for invalid values.
-pub fn resolve_status_limit(value: Option<f64>) -> usize {
-    match value {
-        Some(value)
-            if value.is_finite()
-                && value.fract() == 0.0
-                && value >= 0.0
-                && value <= usize::MAX as f64 =>
-        {
-            value as usize
-        }
-        _ => 1_000,
-    }
-}
-
-/// Apply the display cap while retaining a previous overflow indication.
+/// Apply the display cap using the observed parser length and retain previous overflow state.
 pub fn cap_status_entries<T: Clone>(
     entries: &[T],
     limit: usize,
     previous_did_hit_limit: bool,
     previous_status_length: usize,
+    observed_length: usize,
 ) -> (Vec<T>, Option<usize>) {
-    let exceeded = limit > 0 && entries.len() > limit;
+    let exceeded = limit > 0 && observed_length > limit;
     if !exceeded && !previous_did_hit_limit {
         return (entries.to_vec(), None);
     }
-    let visible = if exceeded { &entries[..limit] } else { entries };
+    let visible = if exceeded && entries.len() > limit {
+        &entries[..limit]
+    } else {
+        entries
+    };
     (
         visible.to_vec(),
-        Some(previous_status_length.max(entries.len())),
+        Some(previous_status_length.max(observed_length)),
     )
 }
 

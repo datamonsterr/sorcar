@@ -1,15 +1,20 @@
-{"fn": "parseStatusChar", "args": ["M"]}
-{"fn": "parseStatusChar", "args": ["A"]}
-{"fn": "parseStatusChar", "args": ["D"]}
-{"fn": "parseStatusChar", "args": ["R"]}
-{"fn": "parseStatusChar", "args": ["C"]}
-{"fn": "parseStatusChar", "args": ["U"]}
-{"fn": "parseStatusChar", "args": ["."]}
-{"fn": "parseStatusChar", "args": ["?"]}
-{"fn": "parseStatusChar", "args": [""]}
-{"fn": "parseStatusChar", "args": ["m"]}
-{"fn": "parseStatusChar", "args": ["é"]}
-{"fn": "parseStatusChar", "args": ["😀"]}
-{"fn": "parseStatusChar", "args": ["\n"]}
-{"fn": "parseStatusChar", "args": ["0"]}
-{"fn": "parseStatusChar", "args": ["X"]}
+{"fn": "parseChunks", "args": [["2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n"], 0]}
+{"fn": "parseChunks", "args": [["1 MM N... 100644 100644 100644 aaaa bbbb dir/file name.ts\n"], 0]}
+{"fn": "parseChunks", "args": [["? partial", "-name.txt\n"], 0]}
+{"fn": "parseChunks", "args": [["? before.ts\nu UU N... 100644 100644 100644 100644 aa bb cc conflict.ts\n? after.ts\n"], 0]}
+{"fn": "parseChunks", "args": [["? before.ts\nu UU N... 100644 100644 100644 100644 aa bb cc conflict.ts\n? after.ts\n"], 2]}
+{"fn": "parseChunks", "args": [[""], 0]}
+{"fn": "parseChunks", "args": [["? final-without-newline"], 0]}
+{"fn": "parseChunks", "args": [["? crlf.txt\r\n? lf.txt\n"], 0]}
+{"fn": "parseChunks", "args": [["# branch.oid aaaa\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -1\n"], 0]}
+{"fn": "parseChunks", "args": [["# branch.head (detached)\n# branch.ab +0 -0\n"], 0]}
+{"fn": "parseChunks", "args": [["# branch.head feature/topic\n# branch.ab malformed\n"], 0]}
+{"fn": "parseChunks", "args": [["? caf\u00e9/\u65e5\u672c\u8a9e.txt\n? \ud83d\ude00.txt\n"], 0]}
+{"fn": "parseChunks", "args": [["? first\u0000second\n"], 0]}
+{"fn": "parseChunks", "args": [["? first\n? second\n"], 0]}
+{"fn": "parseChunks", "args": [["! ignored.txt\n? visible.txt\n"], 0]}
+{"fn": "parseChunks", "args": [[{"$utf16": [63, 32, 55357]}, {"$utf16": [56832, 46, 116, 120, 116, 10]}], 0]}
+{"fn": "parseChunks", "args": [["1 .M N... 100644 100644 100644 aa bb space in name.txt\r\n"], 0]}
+{"fn": "parseChunks", "args": [["2 .R N... 100644 100644 100644 aa bb R100 new name.txt\told name.txt\n"], 0]}
+{"fn": "parseChunks", "args": [["u UU N... 100644 100644 100644 100644 aa bb cc conflict with spaces.txt\n"], 0]}
+{"fn": "parseChunks", "args": [["# branch.head main\n? one\n? two\n? three\n"], 2]}

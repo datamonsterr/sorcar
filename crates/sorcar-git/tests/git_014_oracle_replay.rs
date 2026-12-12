@@ -1,6 +1,6 @@
 //! Replays Orca's diff line stats. It includes the status-specific added/deleted fast paths from Orca.
 use serde_json::Value;
-use sorcar_git::diff::compute_line_stats_with_status;
+use sorcar_git::diff::compute_line_stats;
 const CASES: &str = include_str!("../../../parity/GIT-014/cases.jsonl");
 #[test]
 fn git_014_oracle_replay_compute_line_stats() {
@@ -10,7 +10,7 @@ fn git_014_oracle_replay_compute_line_stats() {
         let c: Value = serde_json::from_str(line).unwrap();
         assert_eq!(c["fn"], "computeLineStats");
         let a = &c["args"];
-        let got = serde_json::to_value(compute_line_stats_with_status(
+        let got = serde_json::to_value(compute_line_stats(
             a[0].as_str().unwrap(),
             a[1].as_str().unwrap(),
             a[2].as_str().unwrap(),

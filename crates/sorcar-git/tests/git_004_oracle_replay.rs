@@ -28,6 +28,7 @@ fn entry(v: &Value, tag: &str) -> GitStatusEntry {
         },
         // Not read by the sort: marks which input ended up first.
         old_path: Some(tag.to_string()),
+        index_oid: None,
         conflict_kind: None,
         conflict_resolution: match s("conflictStatus") {
             Some("unresolved") => Some(ConflictResolution::Unresolved),
@@ -45,7 +46,10 @@ fn rust_sign(a: &Value, b: &Value) -> i64 {
         sort_status_entries(&mut v);
         v[0].old_path.clone().unwrap_or_default()
     };
-    match (first(a, "a", b, "b").as_str(), first(b, "b", a, "a").as_str()) {
+    match (
+        first(a, "a", b, "b").as_str(),
+        first(b, "b", a, "a").as_str(),
+    ) {
         ("a", "a") => -1,
         ("b", "b") => 1,
         _ => 0,
@@ -61,7 +65,13 @@ fn git_004_oracle_replay_compare_status_entries() {
         assert_eq!(case["fn"], "compareGitStatusEntries");
         let args = case["args"].as_array().expect("args");
         let ok = case["ok"].as_f64().expect("recorded a number");
-        let want = if ok < 0.0 { -1 } else if ok > 0.0 { 1 } else { 0 };
+        let want = if ok < 0.0 {
+            -1
+        } else if ok > 0.0 {
+            1
+        } else {
+            0
+        };
         let got = rust_sign(&args[0], &args[1]);
         n += 1;
         if want != got {
