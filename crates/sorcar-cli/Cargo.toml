@@ -6,9 +6,14 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+repository.workspace = true
 
 [lints]
 workspace = true
+
+# Released as a binary by dist (dist-workspace.toml) although it is not published to crates.io.
+[package.metadata.dist]
+dist = true
 
 [[bin]]
 name = "sorcar"
@@ -22,6 +27,7 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+sorcar-git.workspace = true
 assert_cmd.workspace = true
 predicates.workspace = true
 sorcar-terminal = { path = "../sorcar-terminal" }

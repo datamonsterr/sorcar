@@ -4,7 +4,6 @@ use super::*;
 mod test_cases {
     use super::*;
     use crate::model::files::TreeWatcher;
-    use std::process::Command;
     use std::time::{Duration, Instant};
     use tempfile::tempdir;
 
@@ -82,7 +81,7 @@ mod test_cases {
     }
 
     fn git(path: &Path, args: &[&str]) -> String {
-        let output = Command::new("git")
+        let output = sorcar_git::runner::git_command()
             .current_dir(path)
             .args(args)
             .output()

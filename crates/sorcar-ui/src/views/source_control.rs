@@ -401,16 +401,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp repo");
         let git = Git::new(dir.path());
         git.run(["init", "-q"]).expect("git init");
-        git.run([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "config",
-            "core.autocrlf",
-            "false",
-        ])
-        .expect("git config");
+        // The panel's own commit needs an identity; CI runners have no global one.
+        for (key, value) in [
+            ("user.name", "t"),
+            ("user.email", "t@t"),
+            ("core.autocrlf", "false"),
+        ] {
+            git.run(["config", key, value]).expect("git config");
+        }
         fs::write(dir.path().join("README.md"), "base\n").expect("file");
         git.run(["add", "README.md"]).expect("stage initial");
         git.run([

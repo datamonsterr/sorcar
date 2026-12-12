@@ -1,0 +1,36 @@
+[workspace]
+members = ["cargo:."]
+
+# dist (cargo-dist) builds the release archives. Flow: release-plz (release-plz.toml) tags vX.Y.Z
+# and creates a draft GitHub Release; .github/workflows/release.yml runs on that tag, uploads the
+# archives, installers and desktop bundles to the draft and publishes it. See docs/release.md.
+[dist]
+cargo-dist-version = "0.34.0"
+ci = "github"
+# release.yml is hand-edited (SHA-pinned actions, sha256-verified dist install, timeouts,
+# workflow_dispatch), so dist must not regenerate or check it.
+allow-dirty = ["ci"]
+installers = ["shell", "powershell"]
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+]
+checksum = "sha256"
+unix-archive = ".tar.xz"
+windows-archive = ".zip"
+install-path = "CARGO_HOME"
+hosting = "github"
+# release-plz creates the draft release with the changelog section as its body; dist only
+# uploads to it and undrafts it.
+create-release = false
+# Only sorcar-cli and sorcar-ptyd are distributed (package.metadata.dist); build just those.
+precise-builds = true
+# PRs get `dist plan` from release-dry-run.yml instead of a full build.
+pr-run-mode = "skip"
+# Unsigned desktop bundles for sorcar-app (cargo-packager), uploaded with the archives.
+local-artifacts-jobs = ["./release-bundles"]
+# The tag must be v + the workspace version and CHANGELOG.md must have its section.
+global-artifacts-jobs = ["./release-check"]

@@ -61,19 +61,16 @@ pub fn probe_so_binary(path_env: &OsStr) -> Option<PathBuf> {
         .map(|p| p.join(name))
         .find(|p| is_executable(p))
 }
+#[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path)
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && std::fs::metadata(path)
             .map(|m| m.permissions().mode() & 0o111 != 0)
             .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+}
+/// Windows has no executable bit: `so.exe` is runnable when it is a file.
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }

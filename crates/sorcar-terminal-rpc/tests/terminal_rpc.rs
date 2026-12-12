@@ -106,7 +106,10 @@ fn kill_pid(pid: u32) {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = Command::new("git").args(args).current_dir(dir).output()?;
+    let out = sorcar_git::runner::git_command()
+        .args(args)
+        .current_dir(dir)
+        .output()?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(format!("git {:?} failed: {stderr}", args).into());

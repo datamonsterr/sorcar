@@ -4,7 +4,6 @@
 //! working when the worktree it was built in is removed. Re-run after changing the cleanup code.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::clean::{ENV_CAP_GB, ENV_IDLE_HOURS, ENV_SHARED_DIRS};
 
@@ -46,7 +45,7 @@ fn escape(value: &str) -> String {
 
 /// The main checkout of the repository that contains `root` (the parent of the common git dir).
 pub fn main_repo(root: &Path) -> Result<PathBuf, String> {
-    let out = Command::new("git")
+    let out = crate::util::command("git")
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
         .current_dir(root)
         .output()
@@ -100,7 +99,7 @@ pub fn install(root: &Path) -> Result<(), String> {
 }
 
 fn systemctl(args: &[&str]) -> Result<(), String> {
-    let status = Command::new("systemctl")
+    let status = crate::util::command("systemctl")
         .arg("--user")
         .args(args)
         .status()

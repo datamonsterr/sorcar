@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use so_accounts::HostEnv;
-use so_core::proto::SpawnParams;
+use so_core::proto::{SignInState, SpawnParams};
 use so_core::{Config, Isolation, Platform};
 use so_supervisor::{Supervisor, SupervisorHandle, SupervisorOptions, default_handlers};
 use sorcar_agents::accounts::{AccountService, AccountServiceOptions, AccountsView};
@@ -20,6 +20,22 @@ pub struct Fx {
     pub conn: SoConnection,
     pub svc: AccountService,
     handle: Option<SupervisorHandle>,
+}
+
+/// What SO reports for a Claude account without `.credentials.json`. On macOS Claude may keep
+/// its credentials in the Keychain, so SO cannot tell and reports `Unknown` there.
+pub fn claude_without_credentials() -> SignInState {
+    if Platform::current() == Platform::MacOs {
+        SignInState::Unknown
+    } else {
+        SignInState::SignedOut
+    }
+}
+
+/// Whether a Claude account without `.credentials.json` is flagged as needing sign-in
+/// (only a definite `SignedOut` is).
+pub fn claude_without_credentials_needs_sign_in() -> bool {
+    claude_without_credentials() == SignInState::SignedOut
 }
 
 pub fn fast_options() -> AccountServiceOptions {

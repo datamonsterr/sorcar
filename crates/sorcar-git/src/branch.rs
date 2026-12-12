@@ -153,6 +153,9 @@ mod tests {
             ])
             .expect("clone");
         let git = Git::new(&path);
+        git.run(["config", "user.name", "Test"]).expect("config");
+        git.run(["config", "user.email", "test@example.invalid"])
+            .expect("config");
         git.run(["checkout", "-qb", "feature"]).expect("branch");
         std::fs::write(path.join("feature"), "feature\n").expect("write");
         git.run(["add", "feature"]).expect("add");

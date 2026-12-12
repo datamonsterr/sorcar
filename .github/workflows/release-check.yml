@@ -1,0 +1,31 @@
+name: Release check
+
+# Gate called by release.yml (dist `global-artifacts-jobs`, so a failure blocks publishing): the
+# tag must be v + the workspace version in Cargo.toml, CHANGELOG.md must have a section for that
+# version, and the release config must be consistent (`cargo xtask release-check`).
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: dist plan manifest (unused)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTC_WRAPPER: ""
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo xtask release-check --config --tag "$GITHUB_REF_NAME"

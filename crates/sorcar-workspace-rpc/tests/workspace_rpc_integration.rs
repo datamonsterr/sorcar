@@ -3,7 +3,6 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +20,10 @@ fn opt<T>(val: Option<T>, msg: &str) -> Result<T, Box<dyn Error>> {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = Command::new("git").args(args).current_dir(dir).output()?;
+    let out = sorcar_git::runner::git_command()
+        .args(args)
+        .current_dir(dir)
+        .output()?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(format!("git {:?} failed: {stderr}", args).into());

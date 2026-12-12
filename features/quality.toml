@@ -1,0 +1,589 @@
+# M0 codebase quality (ADR-0004 M0): findings of the 2026-12-12 audit turned into checks.
+# Schema: xtask/src/features/schema.rs. IDs are stable; never renumber.
+# Every acceptance line is enforced by `cargo xtask ci`, a CI job, or a test named `qual_NNN_*`.
+# Where a new xtask check lands with an allowlist of today's violations, the allowlist is a file
+# under xtask/allow/ that can only shrink: a test fails when an entry no longer matches anything.
+
+# ---------------------------------------------------------------------------------------------
+# 1. Architecture and Rust practice
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-001"
+title = "One SO adapter: only sorcar-so talks to so-supervisor"
+source = "audit: crates/sorcar-orchestration/Cargo.toml:20 and crates/sorcar-orchestration/src/so_backend.rs:1-582 duplicate crates/sorcar-so/src/connection.rs (second SupervisorClient wrapper, second SoError backend.rs:20 vs sorcar-so/src/error.rs:8, second SoEvent backend.rs:294 vs connection.rs:41)"
+acceptance = [
+  "given cargo metadata, when `cargo xtask layering` runs, then it fails if any workspace crate other than sorcar-so has a normal (non-dev) dependency on so-supervisor",
+  "given the workspace sources, when the duplicate-type check runs, then SoError and SoEvent are each defined in exactly one crate",
+  "given sorcar-orchestration's engine tests, when they run against the fake backend and against sorcar-so's test-support supervisor, then the same ORCH engine_e2e and so_backend_e2e tests pass",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-002"
+title = "No duplicated public types across crates"
+source = "audit: ErrorCode in crates/sorcar-core/src/error.rs:6, crates/sorcar-rpc/src/proto.rs:14, crates/sorcar-terminal/src/protocol/messages.rs:299; Request/Response/Listener/Endpoint in sorcar-rpc and sorcar-terminal/src/protocol; SpawnSpec in sorcar-orchestration/src/backend.rs:125 and sorcar-terminal/src/session.rs:21"
+acceptance = [
+  "given the workspace sources, when `cargo xtask ci` runs the dup-types step, then it fails when two workspace crates define a `pub struct`/`pub enum` with the same name that is not listed in xtask/allow/dup-types.txt",
+  "given xtask/allow/dup-types.txt, when an entry no longer matches a duplicate, then the dup-types step fails so the allowlist only shrinks",
+  "given the dup-types unit tests, when two fake crates both export `ErrorCode`, then the check reports both file:line locations",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-003"
+title = "One local IPC transport for the runtime and sorcar-ptyd"
+source = "audit: crates/sorcar-terminal/src/protocol/transport.rs:20 (Endpoint) and :133 (Listener) reimplement crates/sorcar-rpc/src/discovery.rs:25 and crates/sorcar-rpc/src/transport.rs:21 (Unix socket / named pipe, framing)"
+acceptance = [
+  "given the workspace, when the dup-types step runs, then Endpoint and Listener are defined only in sorcar-rpc",
+  "given sorcar-ptyd tests, when a client attaches, writes and reads a terminal over the shared sorcar-rpc transport on Linux, macOS and Windows CI, then the existing TERM ptyd tests pass unchanged",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-004"
+title = "Typed IDs instead of strings"
+source = "audit: 74 `pub *_id: String` fields; crates/sorcar-orchestration/src/engine/types.rs (22), crates/sorcar-orchestration/src/model.rs:182-236 (18), backend.rs (7); only ProjectId and WorkspaceId are newtypes (crates/sorcar-core/src/types.rs:16,72)"
+acceptance = [
+  "given the workspace sources, when the typed-ids step of `cargo xtask ci` runs, then it fails on a `pub <name>_id: String` or `Option<String>` field outside the files listed in xtask/allow/typed-ids.txt",
+  "given TaskId, RunId, DispatchId, ChatId, SoRunId and TerminalHandle newtypes in sorcar-core::ids, when each is serialised with serde_json, then the JSON is the bare string (wire format unchanged), checked by a round-trip test",
+  "given a function taking a TaskId, when a RunId is passed, then it does not compile (trybuild or compile_fail doctest)",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-005"
+title = "Only sorcar-git runs git"
+source = "audit: crates/sorcar-ui/src/model/files/listing.rs:271 spawns `git` with Command::new, bypassing crates/sorcar-git/src/runner.rs:65; crates/sorcar-core/src/lib.rs:5 states 'this crate never runs git' in prose only"
+acceptance = [
+  "given the workspace sources, when the process-spawn step of `cargo xtask ci` runs, then `Command::new(\"git\")` outside crates/sorcar-git/src/runner.rs and test-support code fails the gate",
+  "given the workspace sources, when the same step runs, then any `Command::new` in sorcar-core fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-006"
+title = "No blocking work on the UI thread"
+source = "audit: crates/sorcar-ui/src/views/shell/content.rs:433 (file diff), :466 (read_status) and crates/sorcar-ui/src/views/shell/sidebar_wiring.rs:138 (worktree create) call git synchronously inside a gpui Context"
+acceptance = [
+  "given crates/sorcar-ui/src/views, when the ui-blocking step of `cargo xtask ci` runs, then a call to sorcar_git::*, std::fs::*, std::process::Command or Store::open outside a `cx.background_spawn` closure fails the gate",
+  "given a gpui test with a fake git backend that blocks for 2 s, when the source-control panel refreshes, then the shell keeps rendering frames and shows a loading state",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-007"
+title = "One tokio runtime per process"
+source = "audit: runtimes built in crates/sorcar-app/src/runtime.rs:19 and crates/sorcar-ui/src/model/terminal/host.rs:74 (two multi-thread runtimes in the app process); also sorcar-cli/src/runtime_exec.rs:23, sorcar-terminal/src/daemon.rs:126"
+acceptance = [
+  "given the workspace sources, when the runtime-builder step of `cargo xtask ci` runs, then `tokio::runtime::Builder` outside the binaries' entry files (sorcar-app/src/runtime.rs, sorcar-cli/src/runtime_exec.rs, sorcar-terminal/src/daemon.rs) fails the gate",
+  "given the TerminalHost API, when it is constructed in a test, then it takes a tokio Handle instead of building its own runtime",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-008"
+title = "One SQLite layer with versioned migrations"
+source = "audit: crates/sorcar-agents/src/store.rs:35-61,105-113 opens its own chats.db (crates/sorcar-runtime/src/lib.rs:57) with CREATE TABLE IF NOT EXISTS and no schema version, beside sorcar-core's migrated store (crates/sorcar-core/src/store/migrations.rs:41); crates/sorcar-core/src/store/mod.rs:58 'callers must not change the schema' is prose only"
+acceptance = [
+  "given the workspace sources, when the sql step of `cargo xtask ci` runs, then `CREATE TABLE` or `ALTER TABLE` outside a migrations module, or `Connection::open` outside sorcar-core/src/store, fails the gate",
+  "given a chats.db written by the current schema, when the store opens it after the migration, then PRAGMA user_version equals the number of chat migrations and every row is readable",
+  "given ChatStore calls from async code, when a test runs them on a current-thread runtime next to a 10 ms ticking task, then the ticker never stalls longer than 50 ms (store work runs off the async thread)",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-009"
+title = "Errors are typed and never silently dropped"
+source = "audit: 105 `let _ =` and 19 `Err(_) =>` in non-test code (e.g. crates/sorcar-ui/src/views/shell/content.rs:436-442 shows an empty diff on any git error; crates/sorcar-ui/src/views/shell/content.rs:467 hides source control on error); 14 `Result<_, String>` signatures (6 in sorcar-ui)"
+acceptance = [
+  "given the workspace sources, when the errors step of `cargo xtask ci` runs, then a `let _ =` or `.ok();` on a Result without a trailing `// ignore: <reason>` comment fails the gate, except entries in xtask/allow/ignored-results.txt",
+  "given the workspace sources, when the same step runs, then a `pub fn` returning `Result<_, String>` in a library crate fails the gate",
+  "given a gpui test where git diff fails, when a diff tab opens, then the tab shows the error text instead of an empty diff",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-010"
+title = "Stricter workspace lints"
+source = "audit: Cargo.toml:58-71 lint table; 28 `pub mod` in sorcar-ui and 277 pub fns with no unreachable_pub; 26 files over 500 lines just under the 600 cap (crates/sorcar-ui/src/model/keymap.rs: 595); redundant #[allow(clippy::unwrap_used, ...)] on test modules (e.g. crates/sorcar-app/src/main.rs:139) despite clippy.toml:1"
+acceptance = [
+  "given Cargo.toml, when the manifest step of `cargo xtask ci` runs, then it fails unless [workspace.lints] sets rust.unreachable_pub, clippy.too_many_lines, clippy.allow_attributes_without_reason and clippy.allow_attributes to deny",
+  "given clippy.toml, when the manifest step runs, then too-many-lines-threshold is set (100)",
+  "given the workspace, when `cargo clippy --workspace --all-targets -- -D warnings` runs, then it passes, with existing offenders marked `#[expect(..., reason = \"...\")]`",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-011"
+title = "Crate manifests are uniform"
+source = "audit: mixed `{ path = \"../x\" }` and `x.workspace = true` deps (crates/sorcar-agents-rpc/Cargo.toml, crates/sorcar-ui/Cargo.toml); test features named both `test-fake` (crates/sorcar-orchestration/Cargo.toml:15) and `test-support` (crates/sorcar-so); #[allow(dead_code)] at crates/sorcar-git/src/lib.rs:20 and crates/sorcar-orchestration/src/so_backend.rs:171"
+acceptance = [
+  "given every crates/*/Cargo.toml, when the manifest step of `cargo xtask ci` runs, then a dependency on a workspace crate or on a crate listed in [workspace.dependencies] that does not use `workspace = true` fails the gate",
+  "given every crate manifest, when the manifest step runs, then a feature whose name starts with `test` other than `test-support` fails the gate",
+  "given every crate manifest, when the manifest step runs, then a crate without `edition.workspace = true` and `[lints] workspace = true` fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-012"
+title = "sorcar-ui view models are gpui-free"
+source = "audit: crates/sorcar-ui/src/model/mod.rs:3 'Nothing under model may use gpui' is prose only; model/ is 6.3k lines inside the gpui crate, so its 143 unit tests compile gpui"
+acceptance = [
+  "given cargo metadata, when `cargo xtask layering` runs, then the crate holding the view models (sorcar-ui-model) has no gpui dependency and the check fails if one is added",
+  "given the view-model tests, when `cargo nextest run -p sorcar-ui-model` runs, then gpui is not in the crate's build graph (`cargo tree -p sorcar-ui-model -i gpui` finds nothing, asserted by the layering step)",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-013"
+title = "References in comments and docs resolve"
+source = "audit: crates/sorcar-orchestration/src/engine/mod.rs:6 cites DESIGN.md without a path; features/*.toml headers say 'Schema: see task brief / CONTEXT.md' (features/workspaces.toml:2) though the schema is xtask/src/features/schema.rs; deny.toml:11 says chrono reaches us only through so-core but crates/sorcar-agents/Cargo.toml depends on chrono directly"
+acceptance = [
+  "given every .rs, .md and .toml file, when the doc-refs step of `cargo xtask ci` runs, then a cited repo path (`docs/...`, `crates/...`, `*.md`) that does not exist fails the gate",
+  "given every comment citing a feature ID such as `(CHAT-006)`, when the doc-refs step runs, then an ID not in features/*.toml fails the gate",
+  "given deny.toml advisories.ignore, when the deny-ignore test runs, then each ignored crate named in its comment as 'only through X' has no direct dependency from a workspace crate",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-014"
+title = "Lock order in the orchestration engine is checked"
+source = "audit: crates/sorcar-orchestration/src/engine/mod.rs:9-10 'Lock order: store, then sessions, then operator' is prose only"
+acceptance = [
+  "given the engine's locks wrapped in a debug-only ordered mutex with levels store < sessions < operator, when a test takes sessions then store, then it panics in debug builds",
+  "given the engine_e2e suite, when it runs in debug, then no lock-order panic occurs",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+# ---------------------------------------------------------------------------------------------
+# 2. UI/UX
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-020"
+title = "Views use theme tokens, never colour literals"
+source = "audit: 25 rgb()/rgba() literals in crates/sorcar-ui/src/views (status_bar.rs:14-15, pane.rs:54-57, terminal_slot.rs:177-201, sidebar.rs:521,534, palette.rs:352 ...) bypass crates/sorcar-ui/src/model/shell/theme.rs:22 Palette, so light mode renders dark chrome"
+acceptance = [
+  "given crates/sorcar-ui/src/views and the components crate, when the theme step of `cargo xtask ci` runs, then any `rgb(0x`, `rgba(0x` or `hsla(` literal outside the theme module fails the gate",
+  "given ThemeMode::Light, when the shell renders in a gpui test, then the status bar, sidebar, palette and pane backgrounds equal the light Palette values",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-021"
+title = "Reusable component library"
+source = "audit: duplicated `fn button` in crates/sorcar-ui/src/views/editor/render.rs:173 and crates/sorcar-ui/src/views/source_control.rs:263; four EntityInputHandler text inputs (palette.rs:155, editor/mod.rs:286, source_control.rs:301, shell/prompt_input.rs:78); compare Orca src/renderer/src/components/ui (button, input, textarea, dialog, context-menu, tabs, tooltip, badge, toast, scroll-area, virtualized-list)"
+acceptance = [
+  "given the workspace sources, when the components step of `cargo xtask ci` runs, then `impl EntityInputHandler` outside the components crate's text_input module and the editor view fails the gate",
+  "given the workspace sources, when the components step runs, then a private `fn button(`, `fn badge(` or `fn list_row(` in crates/sorcar-ui/src/views fails the gate",
+  "given the TextInput component in a gpui test, when text is typed, selected with select-all, deleted with backspace and committed with Enter, then its value and emitted events match",
+  "given the Button component in a gpui test, when it is clicked or activated with Enter while focused, then its handler runs once and it exposes a debug selector",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-022"
+title = "Component gallery with a fixture per component"
+source = "audit: sorcar has no component catalogue; Orca has src/renderer/src/component-fixtures (component-fixture-registry.ts) and *.fixture.tsx per ui component"
+acceptance = [
+  "given the components crate, when test qual_022_every_component_has_a_fixture runs, then every pub component type has an entry in the fixture registry",
+  "given the fixture registry, when each fixture renders in light and dark theme in a gpui test, then it renders without panic and its root debug selector is present",
+]
+headless = false
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-023"
+title = "Shell layout regions match Orca's workspace shell"
+source = "audit: crates/sorcar-ui/src/views/shell/mod.rs:109 Shell holds 41 fields; status bar is one fixed widget (crates/sorcar-ui/src/views/status_bar.rs:5) vs Orca app-shell/AppWorkspaceShell.tsx (titlebar, app rail, left sidebar, tab groups, right sidebar activity bar, status-bar segments)"
+acceptance = [
+  "given the shell in a gpui test, when it renders with one workspace, then debug selectors exist for titlebar, left-sidebar, tab-bar, pane, right-sidebar and status-bar",
+  "given the status bar, when segments are registered (workspace, branch, accounts headroom, agent attention), then each renders in registration order and a segment can be hidden in settings",
+  "given crates/sorcar-ui/src/views/shell/mod.rs, when the struct-size step of `cargo xtask ci` runs, then a struct with more than 20 fields fails the gate unless listed in xtask/allow/struct-size.txt",
+]
+headless = false
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-024"
+title = "Golden journeys for the core user flows"
+source = "audit: Orca tests/e2e/golden-journeys (golden-worktree-create-switch, golden-file-open-edit-save, golden-source-control-commit, golden-shell-command, golden-tab-bar-agent-launch); sorcar-ui has 26 gpui tests and no end-to-end flow tests"
+acceptance = [
+  "given a temp repo in a gpui test, when the user adds the project, creates workspace task-a from the sidebar and the new-workspace prompt, then a worktree on branch task-a exists, it is selected and a terminal tab opens in it (qual_024_create_workspace)",
+  "given a selected workspace, when the user opens a terminal and types `echo hi` Enter, then the terminal grid contains `hi` within 5 s (qual_024_open_terminal)",
+  "given a selected workspace, when the user opens a file, edits it, saves, stages it in source control, types a message and commits, then `git log -1` has that message and the panel is clean (qual_024_edit_commit)",
+  "given the fake SO supervisor, when the user starts a chat and sends a message, then the transcript shows the reply (qual_024_chat; planned for M1)",
+  "given the fake SO supervisor, when the user creates a task and dispatches it, then the board shows the worker workspace (qual_024_orchestrate; planned for M1)",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+
+# ---------------------------------------------------------------------------------------------
+# 3. Rules only in prose
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-030"
+title = "Every prose rule names its check"
+source = "audit: ADR-0001:11 'No rule exists only in prose', but rules in CONTEXT.md:10, ADR-0001:7-12, ADR-0002:7-15, ADR-0003:15-48, crates/sorcar-orchestration/DESIGN.md:31 and 56 rule-like code comments have no check"
+acceptance = [
+  "given docs/rules.toml listing each rule (id, source file:line, check = gate step or test name), when the rules step of `cargo xtask ci` runs, then a rule whose check is neither a gate step nor an existing test name fails the gate",
+  "given README.md, CONTEXT.md, docs/adr/*.md and crates/*/DESIGN.md, when the rules step runs, then a line containing must/never/only/always/no ... may that has neither a rules.toml entry nor a `<!-- not a rule -->` marker fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-031"
+title = "Checks for the prose rules found by the audit"
+source = "audit: CONTEXT.md:10 (SupervisorClient only, no embedded supervisor); ADR-0001:7 (pinned toolchain, edition 2024); ADR-0001:8 (SO pinned rev); ADR-0001:10 (three-OS CI); ADR-0003:15-22 (sccache config, deps without debug info); crates/sorcar-orchestration/src/backend.rs:4 (engine never imports so_core)"
+acceptance = [
+  "given cargo metadata, when the layering step runs, then so-harness or so-testkit as a normal (non-dev, non-optional-test-support) dependency fails the gate",
+  "given rust-toolchain.toml and every crate manifest, when the manifest step runs, then a non-exact toolchain channel or an edition other than the workspace's 2024 fails the gate",
+  "given [workspace.dependencies], when the manifest step runs, then so-* git dependencies without `rev` or with differing revs fail the gate",
+  "given .github/workflows/ci.yml, when the ci-policy step runs, then a gate matrix missing ubuntu, macos or windows fails the gate",
+  "given .cargo/config.toml and Cargo.toml, when the manifest step runs, then a missing `rustc-wrapper = \"sccache\"`, SCCACHE_BASEDIRS or `[profile.dev.package.\"*\"] debug = false` fails the gate",
+  "given crates/sorcar-orchestration/src/engine and dag, when the layering step runs, then a `so_core` or `so_supervisor` path in those modules fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-032"
+title = "Prose that restates a check is generated or removed"
+source = "audit: README.md:15-17 and ADR-0001:11 restate the gate step list of xtask/src/ci.rs:21-30; 10 #[allow(clippy::unwrap_used, clippy::expect_used)] on test modules restate clippy.toml:1-2"
+acceptance = [
+  "given `cargo xtask ci --list`, when test qual_032_readme_lists_gate_steps runs, then the step list in README.md between `<!-- gate-steps -->` markers equals the STEPS order",
+  "given the workspace sources, when the allow step runs, then `allow(clippy::unwrap_used)` or `allow(clippy::expect_used)` on a `#[cfg(test)]` module fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+# ---------------------------------------------------------------------------------------------
+# 4. Tests
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-040"
+title = "nextest configuration with timeouts, groups and JUnit"
+source = "audit: no .config/nextest.toml; PR #1 run 48951093489: acct_004/005/006 ran 98 s on macOS and 33 s on Linux with no timeout; default fail-fast stopped Linux after 234/757 tests"
+acceptance = [
+  "given .config/nextest.toml, when the ci-policy step runs, then it fails unless profile.default sets slow-timeout { period = \"10s\", terminate-after = 3 } and profile.ci sets fail-fast = false and junit.path",
+  "given tests that start a real SO supervisor, when they run, then they belong to a test group with max-threads = 2, enforced by a nextest filter `test-group` entry the ci-policy step checks",
+  "given a CI test job, when it finishes, then the JUnit file is uploaded as an artifact (checked by the ci-policy step on the workflow)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-041"
+title = "Hermetic tests: no ambient git identity or home config"
+source = "audit: pre-push incident 2026-12-12 (a hook-run test inherited GIT_DIR and committed into the real repo; fixed hook d6635eb on datamonsterr/initialize-project); PR #1 Linux job failed at crates/sorcar-git/src/branch.rs:159 'Author identity unknown' (git_008_uses_origin_branch_without_configured_upstream); macOS failed crates/sorcar-agents/tests/acct_service_list.rs:42 (sign-in state Unknown vs SignedOut)"
+acceptance = [
+  "given a CI test step with HOME set to an empty temp dir and GIT_CONFIG_NOSYSTEM=1, when the workspace tests run, then all pass on Linux, macOS and Windows",
+  "given the workspace test sources, when the process-spawn step runs, then `Command::new(\"git\")` in a test outside the shared test-repo helper (which sets author, committer and GIT_CONFIG_GLOBAL) fails the gate",
+  "given GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE set to a decoy repository (as a git hook sets them), when the workspace tests run in a CI step, then they pass and the decoy repository has no new commits or config changes",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-042"
+title = "SO-backed account tests finish in seconds"
+source = "audit: crates/sorcar-agents/tests/acct_canary.rs:21, acct_manage.rs:26, :100, :160 take 33-34 s on Linux and 98 s on macOS (PR #1 run 48951093489)"
+acceptance = [
+  "given the ci nextest profile with a 10 s slow-timeout and terminate-after, when acct_004, acct_005, acct_006 and acct_011 run, then each finishes before termination on Linux and macOS",
+  "given `cargo nextest run --workspace` on Linux CI, when it completes, then the Summary wall time is under 120 s (checked by a CI step that parses the JUnit total)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-043"
+title = "Doctests run in the gate"
+source = "audit: xtask/src/ci.rs:76 runs only `cargo nextest run`, which does not run doctests"
+acceptance = [
+  "given `cargo xtask ci`, when the steps run, then a `doctest` step runs `cargo test --doc --workspace --locked` after `test` (asserted by the steps_run_in_the_documented_order test)",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-044"
+title = "Test layers are reported and integration tests link once per crate"
+source = "audit: 59 test binaries (sorcar-agents alone has 14 tests/*.rs files and 0 unit tests); per crate counts in features/M0_QUESTIONS.md section 'Test inventory'"
+acceptance = [
+  "given `cargo xtask test-report`, when it runs, then it prints per crate the number of unit, integration, e2e and gpui tests and their nextest run time from the last JUnit file",
+  "given every crate's tests/ directory, when the test-layout step of `cargo xtask ci` runs, then more than one integration test binary per crate (tests/*.rs other than tests/it/main.rs and files named *_e2e.rs) fails the gate",
+  "given every library crate, when the test-layout step runs, then a crate with no #[test] in src/ and no tests/ fails the gate",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-045"
+title = "Oracle parity is enforced, not a label"
+source = "audit: 45 features have parity = \"oracle\" (41 done) and no rust-anything recording exists in the repo; xtask/src/features/schema.rs:33 only parses the value"
+acceptance = [
+  "given a feature with parity = \"oracle\" and status = \"done\", when `cargo xtask features` runs, then it fails unless parity/<ID>/cases.jsonl exists and a test named `<id>_oracle_replay*` exists",
+  "given parity/<ID>/cases.jsonl, when the replay test runs with plain `cargo nextest`, then every recorded case matches the Rust result without node installed",
+  "given the features unit tests, when a done oracle feature has no recording, then the verdict names the missing file",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-046"
+title = "rust-anything recording job for Orca's pure TS units"
+source = "audit: ~/dev/sorcar/refs/rust-anything action.yml and docs/how-it-works.md (record, diff, gate); Orca needs node 24 and pnpm 12 (refs/orca/package.json); oracle units live under refs/orca/src/shared/*"
+acceptance = [
+  "given .github/workflows/parity.yml, when a PR touches parity/** or a crate owning an oracle feature, then a Linux job installs node 24 and pnpm, checks out Orca at the SHA in parity/orca.lock, runs `rust-anything record` for each unit and fails if the regenerated cases.jsonl differs from the committed one",
+  "given the parity job, when it runs on a PR that touches nothing under its paths filter, then it is skipped",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "QUAL-047"
+title = "No bare sleeps in tests"
+source = "audit: 39 sleep( calls in test code (e.g. crates/sorcar-ui/src/views/terminal_ptyd.rs:120,133) and 59 timeouts of 3 s or more"
+acceptance = [
+  "given the workspace test sources, when the flaky step of `cargo xtask ci` runs, then `thread::sleep` or `tokio::time::sleep` outside a shared wait_until/eventually helper fails the gate, except entries in xtask/allow/test-sleeps.txt",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+# ---------------------------------------------------------------------------------------------
+# 5. CI
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-050"
+title = "Workflow policy check"
+source = "audit: .github/workflows/ci.yml has no paths filter and one job; SO enforces this with refs/so/scripts/ci/check-policy.py:46 (timeouts, concurrency, PR path filters)"
+acceptance = [
+  "given every .github/workflows/*.yml, when the ci-policy step of `cargo xtask ci` runs, then a job without timeout-minutes, a `uses:` not pinned to a 40-hex SHA, or a pull_request workflow without concurrency cancel-in-progress fails the gate",
+  "given a pull_request trigger, when the ci-policy step runs, then it fails unless paths-ignore covers docs/adr/**, features/*.md and *.md at the root",
+  "given the ci-policy unit tests, when a fixture workflow breaks each rule, then each is reported with file:line",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-051"
+title = "Fast lint job before the OS test matrix"
+source = "audit: .github/workflows/ci.yml:20-44 runs the whole gate per OS; PR #1: Linux clippy 1m40s and macOS 4m49s before any test, Windows died in clippy at crates/sorcar-ui/src/model/shell/onboarding.rs:65 after 5 min; cargo-deny printed 43 duplicate warnings (~7k log lines, deny.toml:46)"
+acceptance = [
+  "given ci.yml, when the ci-policy step runs, then it fails unless a `lint` job on ubuntu runs fmt, clippy, deny and the static xtask steps, and the test matrix jobs for macOS and Windows have `needs: lint`",
+  "given `cargo xtask ci --only <steps>` and `--skip <steps>`, when the CI jobs call them, then the union of steps over all jobs equals STEPS (unit test on the job definitions)",
+  "given the deny step, when it runs, then it passes --hide-inclusion-graph (asserted by a unit test on the command line)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-052"
+title = "Build caches survive failing runs and are measured"
+source = "audit: PR #1 run 48951093489: rust-cache 'No cache found' on all 3 OSes and CACHE_ON_FAILURE=false, so failed runs never save; sccache is installed but has no GHA backend and no stats are printed"
+acceptance = [
+  "given ci.yml, when the ci-policy step runs, then it fails unless rust-cache sets cache-on-failure: true and save-if limits saving to main and merge_group, and sccache runs with SCCACHE_GHA_ENABLED=true",
+  "given a CI gate job, when it ends, then a step prints `sccache --show-stats` (checked by the ci-policy step)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-053"
+title = "Draft, ready and merge gates"
+source = "audit: ci.yml:3-7 runs the full three-OS gate on every pull_request push, drafts included; main has no branch protection or ruleset (gh api .../branches/main/protection: 404)"
+acceptance = [
+  "given ci.yml, when the ci-policy step runs, then it fails unless pull_request types include ready_for_review and the macOS/Windows jobs are skipped while github.event.pull_request.draft is true",
+  "given ci.yml, when the ci-policy step runs, then it fails unless the workflow triggers on merge_group (or, without a merge queue, on push to main) and runs the full matrix and the parity job there",
+  "given ci.yml, when the ci-policy step runs, then it fails unless a final `ci-ok` job needs every other job and fails when any needed job failed or was cancelled",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-054"
+title = "Windows clippy runs before push"
+source = "audit: PR #1 Windows job failed clippy (needless_bool-style guard) at crates/sorcar-ui/src/model/shell/onboarding.rs:65, code behind cfg(unix) that Linux clippy never sees"
+acceptance = [
+  "given the lint job, when it runs on ubuntu, then it also runs `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` for the headless crates (all but sorcar-ui and sorcar-app) and fails on warnings",
+  "given main, when the Windows gate job runs, then clippy passes",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+# ---------------------------------------------------------------------------------------------
+# 6. Release management (ADR-0004 M0 item 6, ADR-0005)
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-060"
+title = "Commit messages are Conventional Commits"
+source = "ADR-0004 M0 item 6: conventional commits enforced by a commit-message check; release-plz builds the version bump and CHANGELOG.md from commit messages; history had non-conventional messages (`Move selector resolution...`, `merge: ...`)"
+acceptance = [
+  "given a message, when `cargo xtask commit-lint <file>` or `--message <text>` runs, then it fails unless the header is `<type>(<scope>)!: <subject>` with type in commit_lint::TYPES, a lowercase scope, a non-empty subject without a trailing period, at most 100 characters, and a blank line before any body",
+  "given git-generated messages (Merge, Revert \", fixup!, squash!, amend!) or comment and scissors lines, when commit-lint runs, then they are accepted or ignored",
+  "given `cargo xtask install-hooks`, when it runs, then .githooks/commit-msg (which runs `cargo xtask commit-lint \"$1\"`) is required and installed with the other hooks",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-061"
+title = "PR titles are Conventional Commits"
+source = "ADR-0004 M0 item 6: PR-title check; squash merges use the PR title as the commit message"
+acceptance = [
+  "given .github/workflows/pr-title.yml, when `cargo xtask release-check --config` runs, then it fails unless its `types` equal commit_lint::TYPES and the action is pinned to a commit SHA",
+  "given a pull request whose title is not a Conventional Commit, when it is opened, edited or synchronized, then the `Conventional Commit title` job fails",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-062"
+title = "release-plz opens the release PR"
+source = "ADR-0004 M0 item 6: release-plz opens a release PR with the version bump and CHANGELOG; every crate has publish = false and inherits one workspace version"
+acceptance = [
+  "given release-plz.toml, when `cargo xtask release-check --config` runs, then it fails unless [workspace] sets git_only = true, publish = false and release_always = false, and every workspace member has a [[package]] in version_group \"sorcar\" with git_tag_name \"v{{ version }}\"",
+  "given commits since the last vX.Y.Z tag with a feat or fix, when `release-plz update` runs, then only [workspace.package] version and Cargo.lock change, feat bumps the minor and fix the patch version (0.x), and CHANGELOG.md gets a `## [X.Y.Z]` section grouping them (release-dry-run.yml prints this diff)",
+  "given a push to main, when release-plz.yml runs, then its release-pr job opens or updates the release PR and never publishes to crates.io",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-063"
+title = "Release tag gate: tag, version and changelog agree"
+source = "ADR-0004 M0 item 6; SO refs/so/.github/workflows/release-check.yml and scripts/check-release-tag.sh"
+acceptance = [
+  "given a tag, when `cargo xtask release-check --tag <tag>` runs, then it fails unless the tag is v + [workspace.package] version and CHANGELOG.md has a `## [<version>]` heading",
+  "given release.yml on a tag, when release-check.yml (dist global-artifacts-jobs) fails, then the host job does not publish the release",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-064"
+title = "Merging the release PR tags vX.Y.Z and drafts the GitHub Release"
+source = "ADR-0004 M0 item 6: merging the release PR tags vX.Y.Z; GITHUB_TOKEN-created tags do not trigger workflows"
+acceptance = [
+  "given release-plz.yml and release-plz.toml, when the unit tests run, then only sorcar-cli carries the tag (git_tag_name v{{ version }}), the release is a draft (git_release_draft), and the release job dispatches release.yml on the tag unless RELEASE_PLZ_TOKEN is set",
+  "given the merged release PR on main, when release-plz.yml runs, then tag vX.Y.Z and a draft GitHub Release with the changelog section exist, and a release.yml run starts on that tag",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-065"
+title = "dist builds sorcar and sorcar-ptyd for Linux, macOS and Windows"
+source = "ADR-0004 M0 item 6: cargo-dist builds Linux, macOS and Windows artifacts and publishes the GitHub Release"
+acceptance = [
+  "given dist-workspace.toml, when `cargo xtask release-check --config` runs, then it fails unless targets include x86_64/aarch64 Linux gnu, x86_64/aarch64 macOS and x86_64 Windows msvc, installers include shell and powershell, checksum is sha256, create-release is false, and sorcar-cli and sorcar-ptyd set [package.metadata.dist] dist = true",
+  "given `dist plan --tag vX.Y.Z`, when release-dry-run.yml runs it, then the plan has 10 executable archives, 4 installers and a 5-entry build matrix",
+  "given a vX.Y.Z tag, when release.yml runs, then each archive and its .sha256, sha256.sum and both installers are attached to the GitHub Release and the release is undrafted",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-066"
+title = "Unsigned desktop bundles for sorcar-app"
+source = "ADR-0004 M0 item 6: unsigned desktop bundles (AppImage/.deb, .dmg, .msi or zip); ADR-0005 picks cargo-packager"
+acceptance = [
+  "given packaging/packager.toml and release-bundles.yml, when the unit tests run, then the matrix builds deb+appimage (Linux), dmg (macOS arm64 and x86_64) and wix (Windows), names, the sorcar-app main binary and existing icons are set, and `cargo xtask bundle-config` adds the workspace version and absolute paths",
+  "given a stub sorcar-app binary, when release-dry-run.yml packages it, then a .deb containing usr/bin/sorcar-app is produced",
+  "given a vX.Y.Z tag, when release.yml runs, then the .AppImage, .deb, .dmg (two) and .msi bundles, each with a .sha256, are attached to the GitHub Release",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-067"
+title = "Release dry run in pull requests"
+source = "M0 item 6 brief: broken release config must fail before merge"
+acceptance = [
+  "given release-dry-run.yml, when the unit tests run, then its pull_request paths cover Cargo.toml, dist-workspace.toml, release-plz.toml, packaging/**, the dist packages' and sorcar-app's manifests, install-dist.sh and .github/workflows/release*.yml, and it runs dist plan, release-plz update, release-check and the bundle packaging",
+  "given a PR that breaks the release config, when release-dry-run.yml runs, then a job fails",
+  "given release.yml dispatched on a branch, when it runs, then every archive and bundle is built and nothing is published",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-068"
+title = "Release workflows are pinned and time-limited"
+source = "SO refs/so/.github/workflows/release.yml header (GHSA-jxj2-pfqh-ww3v: SHA-pinned actions, sha256-verified dist install, least privilege); QUAL-050 policy"
+acceptance = [
+  "given the release workflows (release, release-bundles, release-check, release-plz, release-dry-run, pr-title), when `cargo xtask release-check --config` runs, then every non-local `uses:` is pinned to a 40-hex SHA and every job with runs-on has timeout-minutes, reported with file:line",
+  "given .github/scripts/install-dist.sh, when release-check runs, then its DIST_VERSION equals cargo-dist-version in dist-workspace.toml, and the script verifies each archive's sha256 before installing",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

@@ -1,7 +1,6 @@
+//! End-to-end tests for `SupervisorBackend` against an in-process SO supervisor.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-//! End-to-end tests for `SupervisorBackend` against an in-process SO supervisor.
 
 mod support;
 

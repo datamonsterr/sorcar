@@ -1,15 +1,15 @@
 //! `cargo xtask install-hooks`: points git at the tracked `.githooks/` directory.
 //!
-//! `pre-push` runs the gate; `post-merge` and `post-checkout` start `clean-builds`.
+//! `pre-push` runs the gate; `commit-msg` runs `commit-lint`; `post-merge` and `post-checkout`
+//! start `clean-builds`.
 
 use std::path::Path;
-use std::process::Command;
 
 /// Directory holding the tracked hooks, relative to the workspace root.
 pub const HOOKS_DIR: &str = ".githooks";
 
 /// The hooks `install` requires.
-pub const HOOKS: [&str; 3] = ["pre-push", "post-merge", "post-checkout"];
+pub const HOOKS: [&str; 4] = ["pre-push", "commit-msg", "post-merge", "post-checkout"];
 
 /// Sets `core.hooksPath` so every hook in [`HOOKS`] runs, in this and every other worktree.
 pub fn install(root: &Path) -> Result<(), String> {
@@ -19,7 +19,7 @@ pub fn install(root: &Path) -> Result<(), String> {
             return Err(format!("missing {}", hook.display()));
         }
     }
-    let status = Command::new("git")
+    let status = crate::util::command("git")
         .args(["config", "core.hooksPath", HOOKS_DIR])
         .current_dir(root)
         .status()
@@ -49,6 +49,14 @@ mod tests {
     }
 
     #[test]
+    fn qual_060_commit_msg_hook_runs_commit_lint() {
+        let hook = std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("commit-msg")).unwrap();
+        assert!(hook.starts_with("#!/bin/sh"));
+        assert!(hook.contains("cargo xtask commit-lint \"$1\""));
+        assert!(HOOKS.contains(&"commit-msg"));
+    }
+
+    #[test]
     fn merge_and_checkout_hooks_start_the_cleanup_without_failing_git() {
         let merge =
             std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("post-merge")).unwrap();
@@ -64,7 +72,7 @@ mod tests {
     #[test]
     fn install_sets_hooks_path_in_a_fresh_repo() {
         let dir = tempfile::tempdir().unwrap();
-        let ok = Command::new("git")
+        let ok = crate::util::command("git")
             .args(["init", "-q"])
             .current_dir(dir.path())
             .status();
@@ -74,7 +82,7 @@ mod tests {
             std::fs::write(dir.path().join(HOOKS_DIR).join(name), "#!/bin/sh\n").unwrap();
         }
         install(dir.path()).unwrap();
-        let out = Command::new("git")
+        let out = crate::util::command("git")
             .args(["config", "core.hooksPath"])
             .current_dir(dir.path())
             .output()
@@ -90,7 +98,7 @@ mod tests {
         std::fs::write(dir.path().join(HOOKS_DIR).join("pre-push"), "#!/bin/sh\n").unwrap();
         assert!(
             install(dir.path()).is_err(),
-            "post-merge and post-checkout are required"
+            "commit-msg, post-merge and post-checkout are required"
         );
     }
 }

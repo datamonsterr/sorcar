@@ -23,7 +23,7 @@ Out of v1: mobile, cloud relay, embedded Chromium browser pane, plugins, bots, a
 
 ## Next milestones
 
-M1 SSH/remote hosts, M2 mobile (Android, then iOS) with our own relay cloud, M3 browser pane + artifacts + design canvas, M4 bots + automations. See `docs/adr/0004-roadmap.md`.
+M1 chat and orchestration experience (Orca chat fidelity + SO accounts, router, agent tree, timeline), M2 SSH/remote hosts, M3 mobile (Android, then iOS) with our own relay cloud, M4 browser pane + artifacts + design canvas, M5 bots + automations. See `docs/adr/0004-roadmap.md`.
 
 ## Decisions
 

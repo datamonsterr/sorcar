@@ -53,7 +53,7 @@ fn json_line(out: &Output) -> Result<Value, Box<dyn Error>> {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = StdCommand::new("git")
+    let out = sorcar_git::runner::git_command()
         .args(args)
         .current_dir(dir)
         .output()?;

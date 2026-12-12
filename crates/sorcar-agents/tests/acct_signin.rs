@@ -6,7 +6,7 @@ mod acct_support;
 
 use std::time::Duration;
 
-use acct_support::Fx;
+use acct_support::{Fx, claude_without_credentials, claude_without_credentials_needs_sign_in};
 use so_core::proto::{AccountLoginMode, AccountLoginState, SignInState};
 use sorcar_agents::accounts::SignInOutcome;
 use sorcar_so::testing::{SoTestEnv, WAIT_TIMEOUT, finishing_script, write_executable};
@@ -40,8 +40,11 @@ async fn acct_003_manual_sign_in_polls_until_signed_in() {
     assert!(!waiter.is_finished());
     let p = signin.poll().await.unwrap();
     assert_eq!(p.state, AccountLoginState::Running);
-    assert_eq!(p.signed_in, Some(SignInState::SignedOut));
-    assert!(fx.svc.accounts().await.unwrap().rows[0].needs_sign_in);
+    assert_eq!(p.signed_in, Some(claude_without_credentials()));
+    assert_eq!(
+        fx.svc.accounts().await.unwrap().rows[0].needs_sign_in,
+        claude_without_credentials_needs_sign_in()
+    );
 
     // The user signs in inside the terminal: the auth file appears.
     std::fs::write(home.join(".credentials.json"), "{}").unwrap();
@@ -71,7 +74,10 @@ async fn acct_003_closing_the_terminal_cancels_the_sign_in() {
         within(waiter).await.unwrap().unwrap(),
         SignInOutcome::Cancelled
     );
-    assert!(fx.svc.accounts().await.unwrap().rows[0].needs_sign_in);
+    assert_eq!(
+        fx.svc.accounts().await.unwrap().rows[0].needs_sign_in,
+        claude_without_credentials_needs_sign_in()
+    );
     // A new sign-in can start again.
     fx.svc
         .sign_in("claude-a")
