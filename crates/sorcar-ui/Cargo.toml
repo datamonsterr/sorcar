@@ -22,6 +22,9 @@ trash.workspace = true
 thiserror.workspace = true
 sorcar-terminal.workspace = true
 tokio.workspace = true
+sorcar-agents.workspace = true
+sorcar-orchestration.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
