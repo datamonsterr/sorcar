@@ -310,6 +310,16 @@ impl Shell {
                 self.zoom_scale = 1.0;
                 cx.notify();
             }
+            Action::NewChat => {
+                let cwd = self
+                    .active_workspace_root()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| ".".to_owned());
+                self.open_chat(None, cwd, cx);
+            }
+            Action::OpenBoard => {
+                self.open_board(None, cx);
+            }
             Action::Find | Action::Replace | Action::Undo | Action::Redo => {
                 // Editor actions are dispatched directly when an EditorView is focused.
                 cx.notify();

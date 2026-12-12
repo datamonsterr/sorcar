@@ -13,6 +13,8 @@ mod terminals_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_agents;
+#[cfg(test)]
 mod tests_content;
 
 use std::collections::BTreeMap;

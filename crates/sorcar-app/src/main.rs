@@ -129,7 +129,7 @@ fn main() {
                     let mut shell = Shell::new_in(cx);
                     shell.set_terminal_surface_factory(factory);
                     if let Some(bridge) = ui_bridge {
-                        shell.set_bridge(bridge);
+                        shell.set_bridge(bridge, cx);
                     }
                     if let Some(message) = notice {
                         shell.set_notice(message);

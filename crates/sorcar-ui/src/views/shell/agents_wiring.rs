@@ -36,7 +36,14 @@ impl Shell {
                         .unwrap_or_default();
                     let workspaces =
                         crate::model::shell::so_worktrees::so_workspaces(&run_id, &dispatches);
-                    let _ = this.update(cx, |shell, cx| shell.set_so_workspaces(workspaces, cx));
+                    if this
+                        .update(cx, |shell, cx| shell.set_so_workspaces(workspaces, cx))
+                        .is_err()
+                    {
+                        break;
+                    }
+                } else if this.update(cx, |_, _| ()).is_err() {
+                    break;
                 }
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(3))
