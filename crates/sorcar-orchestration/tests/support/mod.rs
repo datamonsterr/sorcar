@@ -33,7 +33,8 @@ pub const PROMPT: &str = "do the task";
 
 /// Runs `git` inside `dir`, asserting success and returning trimmed stdout.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let out = so_supervisor::runs::worktree::git_command(dir)
+    let out = sorcar_git::test_repo::hermetic_git()
+        .current_dir(dir)
         .args(args)
         .output()
         .unwrap();

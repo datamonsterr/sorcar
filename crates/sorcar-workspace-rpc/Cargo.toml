@@ -19,6 +19,7 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+sorcar-git = { workspace = true, features = ["test-support"] }
 sorcar-runtime = { path = "../sorcar-runtime" }
 tempfile.workspace = true
 tokio.workspace = true

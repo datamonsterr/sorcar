@@ -280,7 +280,10 @@ fn real_backend_reports_clear_error_when_so_unreachable() -> TestResult {
     }
 
     let dir = tempfile::tempdir()?;
+    #[cfg(unix)]
     let missing_sock = dir.path().join("missing.sock");
+    #[cfg(windows)]
+    let missing_sock = format!(r"\\.\pipe\sorcar-orchestration-test-{}", std::process::id());
     let exe = std::env::current_exe()?;
     let out = std::process::Command::new(exe)
         .arg("--exact")

@@ -4,6 +4,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 mod smoke_support;
+#[path = "../../sorcar-terminal/tests/support/home.rs"]
+mod terminal_home;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use smoke_support::{git, ptyd_executable, string, wait_for};
+use sorcar_git::test_repo::hermetic_git_shell;
 use sorcar_rpc::Profile;
 use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
 use sorcar_so::testing::{SoTestEnv, expect_stdin, first_turn, script, stdout_steps};
@@ -43,7 +46,7 @@ fn orchestration_script() -> String {
     let mut steps = vec![
         json!({"stdout": turn.remove(0)}),
         json!({
-            "shell": "printf 'orchestration-smoke\\n' > smoke-worker.txt && git add smoke-worker.txt && git -c user.name=t -c user.email=t@example.com commit -q -m worker"
+            "shell": hermetic_git_shell("printf 'orchestration-smoke\\n' > smoke-worker.txt && git add smoke-worker.txt && git commit -q -m worker")
         }),
     ];
     steps.extend(stdout_steps(&turn));
@@ -85,6 +88,10 @@ async fn smoke_v1_end_to_end() {
         .env("SORCAR_SMOKE_PROFILE", &profile_dir)
         .env("SO_SOCKET", env.socket())
         .env("SO_CONFIG_DIR", &env.paths().config_dir)
+        .envs(terminal_home::home_env(env.home()))
+        .env("SHELL", "/bin/sh")
+        .env_remove("ENV")
+        .env_remove("BASH_ENV")
         .output()
         .expect("step launch isolated runtime process");
     assert!(

@@ -20,7 +20,7 @@ fn opt<T>(val: Option<T>, msg: &str) -> Result<T, Box<dyn Error>> {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .args(args)
         .current_dir(dir)
         .output()?;

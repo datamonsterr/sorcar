@@ -75,6 +75,7 @@ async fn term_014_exec_sets_codex_home_and_counts_active() {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", env.home())
         .env("SO_CONFIG_DIR", &env.paths().config_dir)
+        .env("SO_SOCKET", env.socket())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

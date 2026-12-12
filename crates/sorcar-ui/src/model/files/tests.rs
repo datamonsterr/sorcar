@@ -27,7 +27,7 @@ fn edit_008_directories_first_natural_order() {
 #[test]
 fn edit_008_gitignore_and_git_directory_handling() {
     let d = tempfile::tempdir().unwrap();
-    sorcar_git::runner::git_command()
+    sorcar_git::test_repo::hermetic_git()
         .args(["init", "-q"])
         .current_dir(d.path())
         .status()

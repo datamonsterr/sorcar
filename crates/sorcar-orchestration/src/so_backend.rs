@@ -39,7 +39,13 @@ impl SupervisorBackend {
 
     /// Resolves the supervisor endpoint and SO paths from the process environment.
     pub fn from_env() -> SoResult<Self> {
-        let endpoint = Endpoint::for_client().map_err(|e| SoError::new(None, e.to_string()))?;
+        #[cfg(unix)]
+        let endpoint = Endpoint::for_client();
+        #[cfg(windows)]
+        let endpoint = so_core::env::get("SOCKET")
+            .map(Endpoint::new)
+            .map_or_else(Endpoint::for_client, Ok);
+        let endpoint = endpoint.map_err(|e| SoError::new(None, e.to_string()))?;
         let so_paths = Paths::resolve().map_err(|e| SoError::new(None, e.to_string()))?;
         Ok(Self { endpoint, so_paths })
     }

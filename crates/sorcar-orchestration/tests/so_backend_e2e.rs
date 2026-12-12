@@ -6,6 +6,7 @@ mod support;
 
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, METHOD_ASK_PARENT};
+use sorcar_git::test_repo::hermetic_git_shell;
 use sorcar_orchestration::backend::{
     SO_DEPTH_LIMIT, SoBackend, SoEventKind, SoIsolation, SoMessageKind, SoRunState, SoSession,
 };
@@ -59,8 +60,7 @@ async fn so_backend_spawn_isolation_none_finishes_with_summary() {
 #[tokio::test]
 async fn so_backend_spawn_worktree_creates_so_branch() {
     let env = Env::new();
-    let commit =
-        json!({"shell": "git -c user.name=t -c user.email=t@e commit -q --allow-empty -m work"});
+    let commit = json!({"shell": hermetic_git_shell("git commit -q --allow-empty -m work")});
     env.account("claude-a", 2, &ok_script(&[commit]));
     let h = env.start().await;
     let backend = env.backend(&h);
@@ -164,10 +164,10 @@ async fn so_backend_ask_parent_and_answer() {
 async fn so_backend_review_diff_reject_and_accept() {
     let env = Env::new();
     let first_commit = json!({
-        "shell": "printf 'foo' > foo.txt && git add foo.txt && git -c user.name=t -c user.email=t@e commit -q -m foo"
+        "shell": hermetic_git_shell("printf 'foo' > foo.txt && git add foo.txt && git commit -q -m foo")
     });
     let resume_commit = json!({
-        "shell": "printf 'bar' > bar.txt && git add bar.txt && git -c user.name=t -c user.email=t@e commit -q -m bar"
+        "shell": hermetic_git_shell("printf 'bar' > bar.txt && git add bar.txt && git commit -q -m bar")
     });
     let resume_steps: Vec<_> = [expect_stdin("please add bar"), resume_commit]
         .into_iter()

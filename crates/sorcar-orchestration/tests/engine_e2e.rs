@@ -12,6 +12,7 @@ use std::time::Duration;
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, METHOD_ASK_PARENT};
 use sorcar_core::store::Store;
+use sorcar_git::test_repo::hermetic_git_shell;
 use sorcar_orchestration::backend::{SoBackend, SoRunState};
 use sorcar_orchestration::engine::Orchestrator;
 use sorcar_orchestration::engine::types::{
@@ -144,8 +145,7 @@ async fn orch_005_e2e_worker_start_spawns_real_so_run() {
 #[tokio::test]
 async fn orch_007_e2e_worktree_new_records_so_branch() {
     let env = Env::new();
-    let commit =
-        json!({"shell": "git -c user.name=t -c user.email=t@e commit -q --allow-empty -m work"});
+    let commit = json!({"shell": hermetic_git_shell("git commit -q --allow-empty -m work")});
     env.account("claude-a", 2, &ok_script(&[commit]));
     let h = env.start().await;
     let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
@@ -274,7 +274,7 @@ async fn orch_013_e2e_ask_parent_reaches_inbox_and_reply_answers() {
 async fn orch_018_e2e_review_gate_pending_review_then_accept() {
     let env = Env::new();
     let commit = json!({
-        "shell": "printf 'hello' > feature.txt && git add feature.txt && git -c user.name=t -c user.email=t@e commit -q -m feature"
+        "shell": hermetic_git_shell("printf 'hello' > feature.txt && git add feature.txt && git commit -q -m feature")
     });
     env.account("claude-a", 2, &ok_script(&[commit]));
     let h = env.start().await;

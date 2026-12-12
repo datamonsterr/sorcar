@@ -81,7 +81,7 @@ mod test_cases {
     }
 
     fn git(path: &Path, args: &[&str]) -> String {
-        let output = sorcar_git::runner::git_command()
+        let output = sorcar_git::test_repo::hermetic_git()
             .current_dir(path)
             .args(args)
             .output()

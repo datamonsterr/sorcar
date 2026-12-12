@@ -12,6 +12,9 @@ use sorcar_terminal::emulator::Emulator;
 use sorcar_terminal::launch::{LaunchContext, LaunchRequest, build_spawn_spec};
 use sorcar_terminal::session::{PtySession, SHELL_READY_MARKER_PREFIX, SpawnSpec};
 
+#[path = "support/home.rs"]
+mod home;
+
 struct LiveSession {
     session: PtySession,
     raw: Arc<Mutex<Vec<u8>>>,
@@ -129,11 +132,9 @@ fn isolated_unix_context(
     shell: Option<&str>,
 ) -> LaunchContext {
     let mut ctx = LaunchContext::for_current_host(integration_dir.to_path_buf());
-    ctx.parent_env
-        .insert("HOME".to_owned(), home.to_string_lossy().into_owned());
-    ctx.parent_env.insert(
-        "XDG_CONFIG_HOME".to_owned(),
-        home.join(".config").to_string_lossy().into_owned(),
+    ctx.parent_env.extend(
+        home::home_env(home)
+            .map(|(key, path)| (key.to_owned(), path.to_string_lossy().into_owned())),
     );
     ctx.parent_env.remove("ZDOTDIR");
     ctx.parent_env.remove("ENV");
@@ -142,6 +143,8 @@ fn isolated_unix_context(
     ctx.parent_env.remove("SORCAR_USER_ZDOTDIR");
     ctx.parent_env.remove("SORCAR_ZSH_WRAPPER_DIR");
     ctx.parent_env.remove("SORCAR_CLI_BIN_DIR");
+    ctx.parent_env
+        .insert("SHELL".to_owned(), "/bin/sh".to_owned());
     ctx.settings_shell_path = shell.map(str::to_owned);
     ctx.ready_timeout = Duration::from_secs(5);
     ctx

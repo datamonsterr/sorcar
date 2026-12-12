@@ -233,7 +233,7 @@ impl SoTestEnv {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .current_dir(dir)
         .args(args)
         .output()

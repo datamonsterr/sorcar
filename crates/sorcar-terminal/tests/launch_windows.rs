@@ -12,6 +12,9 @@ use sorcar_terminal::emulator::Emulator;
 use sorcar_terminal::launch::{LaunchContext, LaunchRequest, build_spawn_spec};
 use sorcar_terminal::session::{PtySession, SHELL_READY_MARKER_PREFIX, SpawnSpec};
 
+#[path = "support/home.rs"]
+mod home;
+
 struct LiveSession {
     session: Arc<PtySession>,
     raw: Arc<Mutex<Vec<u8>>>,
@@ -136,6 +139,12 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 
 fn powershell_context(integration_dir: &Path) -> LaunchContext {
     let mut ctx = LaunchContext::for_current_host(integration_dir.to_path_buf());
+    let home = integration_dir.with_file_name("home");
+    std::fs::create_dir_all(&home).expect("create test home");
+    ctx.parent_env.extend(
+        home::home_env(&home)
+            .map(|(key, path)| (key.to_owned(), path.to_string_lossy().into_owned())),
+    );
     ctx.settings_shell_path = Some("powershell.exe".to_owned());
     ctx.settings_shell_args = Some(vec!["-NoProfile".to_owned()]);
     ctx.ready_timeout = Duration::from_secs(8);

@@ -61,7 +61,7 @@ pub fn string<'a>(value: &'a Value, key: &str, step: &str) -> &'a str {
 }
 
 pub fn git(repo: &Path, args: &[&str], step: &str) -> String {
-    let output = Command::new("git")
+    let output = sorcar_git::test_repo::hermetic_git()
         .current_dir(repo)
         .args(args)
         .output()

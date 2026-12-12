@@ -77,7 +77,7 @@ pub(super) fn init_git_repo() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let repo = dir.path().join("repo");
     fs::create_dir_all(&repo).expect("repo dir");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args(["init", "-b", "main", "-q"])
         .current_dir(&repo)
         .status()
@@ -85,14 +85,14 @@ pub(super) fn init_git_repo() -> (tempfile::TempDir, PathBuf) {
         .success();
     assert!(ok, "git init failed");
     fs::write(repo.join("README.md"), "hello\n").expect("write readme");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args(["add", "README.md"])
         .current_dir(&repo)
         .status()
         .expect("git add")
         .success();
     assert!(ok, "git add failed");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args([
             "-c",
             "user.name=test",

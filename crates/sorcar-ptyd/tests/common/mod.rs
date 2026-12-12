@@ -12,6 +12,11 @@ use sorcar_terminal::client::{PtydClient, TerminalEvent};
 use sorcar_terminal::protocol::{Endpoint, Event, SpawnRequest};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+#[path = "../../../sorcar-terminal/tests/support/ptyd.rs"]
+mod ptyd_fixture;
+
+use ptyd_fixture::IsolatedPtyd;
+
 /// Upper bound for any wait in these tests.
 pub const DEADLINE: Duration = Duration::from_secs(10);
 
@@ -20,6 +25,7 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// A daemon started for one test. Dropping it kills the daemon if the test did not shut it down.
 pub struct Fixture {
+    _daemon: IsolatedPtyd,
     pub dir: tempfile::TempDir,
     pub endpoint: Endpoint,
     pub daemon_pid: u32,
@@ -29,10 +35,12 @@ impl Fixture {
     pub async fn start() -> (Self, PtydClient) {
         let dir = tempfile::tempdir().expect("tempdir");
         let endpoint = endpoint(dir.path());
-        let client = PtydClient::connect_or_spawn(&endpoint, &daemon_exe(), DEADLINE)
-            .await
-            .expect("daemon starts");
+        let (daemon, client) =
+            IsolatedPtyd::start(&daemon_exe(), endpoint.clone(), &dir.path().join("home"))
+                .await
+                .expect("daemon starts");
         let fixture = Self {
+            _daemon: daemon,
             dir,
             endpoint,
             daemon_pid: client.daemon_pid(),
@@ -49,32 +57,6 @@ impl Fixture {
         let path = self.dir.path().join("ws");
         std::fs::create_dir_all(&path).expect("workspace dir");
         dunce(path.canonicalize().expect("canonical"))
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let endpoint = self.endpoint.clone();
-        let _ = std::thread::spawn(move || {
-            if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
-                runtime.block_on(async move {
-                    if let Ok(client) = PtydClient::connect(&endpoint).await {
-                        let _ = client.shutdown(true).await;
-                    }
-                });
-            }
-        })
-        .join();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while alive(self.daemon_pid) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        if alive(self.daemon_pid) {
-            kill(self.daemon_pid);
-        }
     }
 }
 
@@ -196,18 +178,4 @@ pub fn alive(pid: u32) -> bool {
         .output()
         .map(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
         .unwrap_or(false)
-}
-
-#[cfg(unix)]
-fn kill(pid: u32) {
-    let _ = std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status();
-}
-
-#[cfg(windows)]
-fn kill(pid: u32) {
-    let _ = std::process::Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .status();
 }

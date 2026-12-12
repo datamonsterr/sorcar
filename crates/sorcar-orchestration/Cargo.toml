@@ -30,6 +30,7 @@ tempfile.workspace = true
 sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+sorcar-git = { workspace = true, features = ["test-support"] }
 so-testkit.workspace = true
 so-accounts.workspace = true
 so-harness = { workspace = true, features = ["test-support"] }

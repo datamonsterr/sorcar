@@ -12,12 +12,24 @@ use sorcar_terminal::session::{
     ExitInfo, PtySession, SessionError, SessionState, ShellReadyBarrier, SpawnSpec,
 };
 
+#[path = "support/home.rs"]
+mod home;
+
 fn spec(program: &str, args: &[&str], cwd: PathBuf) -> SpawnSpec {
+    let home = cwd.join("home");
+    std::fs::create_dir_all(&home).expect("create test home");
+    let mut env = std::env::vars().collect::<BTreeMap<_, _>>();
+    env.extend(
+        home::home_env(&home)
+            .map(|(key, path)| (key.to_owned(), path.to_string_lossy().into_owned())),
+    );
+    env.remove("ENV");
+    env.remove("BASH_ENV");
     SpawnSpec {
         program: program.to_owned(),
         args: args.iter().map(|value| (*value).to_owned()).collect(),
         cwd,
-        env: std::env::vars().collect::<BTreeMap<_, _>>(),
+        env,
         cols: 88,
         rows: 26,
         startup_command: None,

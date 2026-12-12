@@ -13,6 +13,9 @@ use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
 use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::ptyd_endpoint;
 
+#[path = "../../sorcar-terminal/tests/support/home.rs"]
+mod terminal_home;
+
 /// Stands in for modules other crates will register (workspaces, chats).
 struct FakeModule;
 
@@ -192,11 +195,7 @@ fn kill_process(pid: u32) {
 fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
     let home = tempfile::tempdir().expect("tempdir");
     let profile = Profile::at(home.path());
-    let child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("sorcar"))
-        .arg("serve")
-        .env("SORCAR_HOME", home.path())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+    let child = isolated_serve(home.path())
         .spawn()
         .expect("spawn sorcar serve");
     let _guard = KillOnDrop {
@@ -221,9 +220,12 @@ fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
         .output()
         .expect("status");
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(
-        json_line(&out)?["result"]["runtimeId"],
-        info.runtime_id.as_str()
+    let status = json_line(&out)?;
+    assert_eq!(status["result"]["runtimeId"], info.runtime_id.as_str());
+    assert_eq!(status["result"]["so"]["state"], "unavailable");
+    assert!(
+        !home.path().join("so/state.db").exists(),
+        "status started SO"
     );
 
     // A second runtime on the same profile is refused (single runtime per profile).
@@ -242,15 +244,7 @@ fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
 fn chat_018_cli_chat_list_reaches_the_agents_module_of_sorcar_serve() -> TestResult {
     let home = tempfile::tempdir().expect("tempdir");
     let profile = Profile::at(home.path());
-    // Point SO at an empty temp config so nothing can reach the user's real daemon.
-    let so_dir = home.path().join("so");
-    let child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("sorcar"))
-        .arg("serve")
-        .env("SORCAR_HOME", home.path())
-        .env("SO_CONFIG_DIR", &so_dir)
-        .env("SO_SOCKET", so_dir.join("s.sock"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+    let child = isolated_serve(home.path())
         .spawn()
         .expect("spawn sorcar serve");
     let _guard = KillOnDrop {
@@ -275,4 +269,27 @@ fn chat_018_cli_chat_list_reaches_the_agents_module_of_sorcar_serve() -> TestRes
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(json_line(&out)?["result"]["chats"], json!([]));
     Ok(())
+}
+
+fn isolated_serve(home: &std::path::Path) -> StdCommand {
+    let so_dir = home.join("so");
+    #[cfg(unix)]
+    let missing_socket = so_dir.join("s.sock");
+    #[cfg(windows)]
+    let missing_socket = PathBuf::from(format!(
+        r"\\.\pipe\sorcar-runtime-test-{}",
+        home.file_name().expect("tempdir name").to_string_lossy()
+    ));
+    let mut cmd = StdCommand::new(assert_cmd::cargo::cargo_bin!("sorcar"));
+    cmd.arg("serve")
+        .current_dir(home)
+        .envs(terminal_home::home_env(home))
+        .env("SORCAR_HOME", home)
+        .env("SO_CONFIG_DIR", so_dir)
+        .env("SO_SOCKET", missing_socket)
+        // Status probes SO, including autostart. The empty PATH directory has no SO executable.
+        .env("PATH", home)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    cmd
 }

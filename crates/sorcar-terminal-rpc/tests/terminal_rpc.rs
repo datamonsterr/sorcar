@@ -12,8 +12,12 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sorcar_rpc::{Profile, RpcError};
 use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
-use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::{TerminalModule, ptyd_endpoint};
+
+#[path = "../../sorcar-terminal/tests/support/ptyd.rs"]
+mod ptyd_fixture;
+
+use ptyd_fixture::IsolatedPtyd;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -57,98 +61,8 @@ fn ensure_ptyd_exe() -> PathBuf {
     .clone()
 }
 
-struct PtydShutdownGuard {
-    data_dir: PathBuf,
-    daemon_pid: Option<u32>,
-}
-
-impl PtydShutdownGuard {
-    fn new(data_dir: &Path) -> Self {
-        Self {
-            data_dir: data_dir.to_path_buf(),
-            daemon_pid: None,
-        }
-    }
-
-    async fn record_pid(&mut self) {
-        if let Ok(client) = PtydClient::connect(&ptyd_endpoint(&self.data_dir)).await {
-            self.daemon_pid = Some(client.daemon_pid());
-        }
-    }
-
-    async fn shutdown(mut self) {
-        if let Ok(client) = PtydClient::connect(&ptyd_endpoint(&self.data_dir)).await {
-            self.daemon_pid = Some(client.daemon_pid());
-            let _ = client.shutdown(true).await;
-        }
-        self.daemon_pid = None;
-    }
-}
-
-impl Drop for PtydShutdownGuard {
-    fn drop(&mut self) {
-        if let Some(pid) = self.daemon_pid {
-            let endpoint = ptyd_endpoint(&self.data_dir);
-            let _ = std::thread::spawn(move || {
-                if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                {
-                    runtime.block_on(async move {
-                        if let Ok(client) = PtydClient::connect(&endpoint).await {
-                            let _ = client.shutdown(true).await;
-                        }
-                    });
-                }
-            })
-            .join();
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while pid_alive(pid) && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            if pid_alive(pid) {
-                kill_pid(pid);
-            }
-        }
-    }
-}
-
-fn pid_alive(pid: u32) -> bool {
-    #[cfg(unix)]
-    {
-        Command::new("ps")
-            .args(["-o", "stat=", "-p", &pid.to_string()])
-            .output()
-            .map(|out| {
-                let stat = String::from_utf8_lossy(&out.stdout);
-                !stat.trim().is_empty() && !stat.trim().starts_with('Z')
-            })
-            .unwrap_or(false)
-    }
-    #[cfg(windows)]
-    {
-        Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
-            .output()
-            .map(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
-            .unwrap_or(false)
-    }
-}
-
-#[cfg(unix)]
-fn kill_pid(pid: u32) {
-    let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
-}
-
-#[cfg(windows)]
-fn kill_pid(pid: u32) {
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .status();
-}
-
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .args(args)
         .current_dir(dir)
         .output()?;
@@ -211,7 +125,12 @@ async fn terminal_create_list_send_read_resize_close_and_not_found() -> TestResu
     let home = temp.path().join("home");
     fs::create_dir_all(&home)?;
     let repo = init_test_repo(temp.path())?;
-    let mut ptyd_guard = PtydShutdownGuard::new(&home);
+    let (_daemon, _) = IsolatedPtyd::start(
+        &ensure_ptyd_exe(),
+        ptyd_endpoint(&home),
+        &temp.path().join("shell-home"),
+    )
+    .await?;
 
     let runtime = start_runtime(&home).await?;
     let status = runtime.call_local("status.get", json!({})).await?;
@@ -238,7 +157,6 @@ async fn terminal_create_list_send_read_resize_close_and_not_found() -> TestResu
             json!({ "workspace": "active", "title": "main-shell" }),
         )
         .await?;
-    ptyd_guard.record_pid().await;
 
     let handle = created["handle"].as_str().expect("handle").to_string();
     assert!(handle.starts_with("term_"), "unexpected handle: {handle}");
@@ -287,7 +205,6 @@ async fn terminal_create_list_send_read_resize_close_and_not_found() -> TestResu
     assert_eq!(err.domain_code(), Some("not_found"));
 
     runtime.shutdown().await?;
-    ptyd_guard.shutdown().await;
     Ok(())
 }
 
@@ -297,7 +214,12 @@ async fn ws_012_switching_workspaces_preserves_terminals() -> TestResult {
     let home = temp.path().join("home");
     fs::create_dir_all(&home)?;
     let repo = init_test_repo(temp.path())?;
-    let mut ptyd_guard = PtydShutdownGuard::new(&home);
+    let (_daemon, _) = IsolatedPtyd::start(
+        &ensure_ptyd_exe(),
+        ptyd_endpoint(&home),
+        &temp.path().join("shell-home"),
+    )
+    .await?;
 
     let runtime = start_runtime(&home).await?;
     let added = runtime
@@ -325,7 +247,6 @@ async fn ws_012_switching_workspaces_preserves_terminals() -> TestResult {
             json!({ "workspace": "active", "command": "echo WS012_A_MARKER" }),
         )
         .await?;
-    ptyd_guard.record_pid().await;
     let handle_a = term_a["handle"].as_str().expect("handle_a").to_string();
     let pid_a = term_a["pid"].as_u64().expect("pid_a");
     wait_read_contains(&runtime, &handle_a, "WS012_A_MARKER").await?;
@@ -389,6 +310,5 @@ async fn ws_012_switching_workspaces_preserves_terminals() -> TestResult {
     );
 
     runtime.shutdown().await?;
-    ptyd_guard.shutdown().await;
     Ok(())
 }

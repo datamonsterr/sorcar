@@ -158,13 +158,13 @@ fn ui_010_sidebar_create_switch_remove_workspace() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
     std::fs::create_dir(&repo).unwrap();
-    let init = sorcar_git::runner::git_command()
+    let init = sorcar_git::test_repo::hermetic_git()
         .args(["init", "-b", "main"])
         .current_dir(&repo)
         .output()
         .unwrap();
     assert!(init.status.success());
-    let config = sorcar_git::runner::git_command()
+    let config = sorcar_git::test_repo::hermetic_git()
         .args([
             "-c",
             "user.name=t",
