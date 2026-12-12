@@ -38,6 +38,13 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Adds the modules every real runtime serves: the agents module (`chat.*`, `account.*`,
+    /// `so.status`) with its chat database at `<profile dir>/chats.db`. It contacts SO lazily.
+    pub fn with_default_modules(self) -> Self {
+        let chat_db = self.profile.dir().join("chats.db");
+        self.module(Arc::new(sorcar_agents_rpc::AgentsModule::from_env(chat_db)))
+    }
+
     /// Sets the `$/keepalive` interval used by the JSON-RPC server.
     pub fn keepalive_interval(mut self, interval: Duration) -> Self {
         self.keepalive_interval = interval;
@@ -236,10 +243,8 @@ impl Drop for RuntimeHandle {
 
 /// Starts a headless runtime with the agents module, serves until Ctrl-C, and shuts down cleanly.
 pub async fn serve_headless(profile: Profile) -> Result<(), RpcError> {
-    let handle = RuntimeBuilder::new(profile.clone())
-        .module(Arc::new(sorcar_agents_rpc::AgentsModule::from_env(
-            profile.dir().join("chats.db"),
-        )))
+    let handle = RuntimeBuilder::new(profile)
+        .with_default_modules()
         .start()
         .await?;
     if let Err(err) = tokio::signal::ctrl_c().await {
