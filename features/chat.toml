@@ -11,6 +11,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-002"
@@ -23,6 +24,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-003"
@@ -35,6 +37,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-004"
@@ -48,6 +51,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-005"
@@ -60,6 +64,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-006"
@@ -72,6 +77,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-007"
@@ -84,6 +90,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-008"
@@ -95,6 +102,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-009"
@@ -108,6 +116,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-010"
@@ -120,6 +129,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CHAT-011"
@@ -132,6 +142,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-012"
@@ -143,6 +154,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-013"
@@ -168,6 +180,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-015"
@@ -180,6 +193,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-016"
@@ -204,6 +218,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-018"
@@ -216,6 +231,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "CHAT-019"
@@ -228,3 +244,4 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
