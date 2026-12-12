@@ -1,8 +1,7 @@
-#![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 //! Engine-level end-to-end tests for [`Orchestrator<SupervisorBackend>`] against an in-process
 //! SO supervisor (`so_supervisor::Supervisor`).
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
 
