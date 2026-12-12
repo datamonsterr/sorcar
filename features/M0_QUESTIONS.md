@@ -79,7 +79,7 @@ Findings (each one becomes a QUAL feature):
 | SO deps pinned by rev | ADR-0001:8 | manifest step (QUAL-031) |
 | three-OS CI | ADR-0001:10 | ci-policy step (QUAL-031) |
 | sccache wired, deps without debug info | ADR-0003:15-22 | manifest step (QUAL-031) |
-| engine never imports so_core | sorcar-orchestration/src/backend.rs:4, DESIGN.md:31 | layering path check (QUAL-031) |
+| engine never imports so_core | sorcar-orchestration/src/backend.rs:4, crates/sorcar-orchestration/DESIGN.md:31 | layering path check (QUAL-031) |
 | lock order store → sessions → operator | sorcar-orchestration/src/engine/mod.rs:9 | ordered mutex in debug (QUAL-014) |
 | core never runs git; only sorcar-git runs git | sorcar-core/src/lib.rs:5 | process-spawn step (QUAL-005) |
 | callers must not change the schema | sorcar-core/src/store/mod.rs:58 | sql step (QUAL-008) |
@@ -166,7 +166,7 @@ Six workers. Each owns its files exclusively; changes outside them go through th
 
 | # | worker | owns | features | depends on |
 |---|---|---|---|---|
-| W1 | CI pipeline | `.github/workflows/ci.yml`, `.config/nextest.toml`, `xtask/src/ci.rs` (step list, `--only/--skip/--list/--fast`), `.githooks/pre-push`, `deny.toml` | QUAL-040, 043, 050 (policy step in a new `xtask/src/policy.rs`), 051, 052, 053, 054 | none (first) |
+| W1 | CI pipeline | `.github/workflows/ci.yml`, `.config/nextest.toml`, `xtask/src/ci.rs` (step list, `--only/--skip/--list/--fast`), `.githooks/pre-push`, `deny.toml` | QUAL-040, 043, 050 (policy step in a new `xtask/src/policy/`), 051, 052, 053, 054 | none (first) |
 | W2 | Test hermeticity and speed | `crates/*/tests/**`, `crates/sorcar-so/src/testing/**`, `crates/sorcar-git/src/test_repo.rs`, test modules in `src/**/tests*.rs` | QUAL-041, 042, 044 (merge tests/*.rs into tests/it per crate), 047 | W1 (nextest profile and groups) |
 | W3 | Static rule checks | new `xtask/src/{manifest,dup_types,typed_ids,spawn,sql,errors,doc_refs,rules,components_check,theme_check,flaky}.rs`, `xtask/allow/**`, `xtask/src/layering.rs`, `xtask/src/features/**`, `docs/rules.toml`, README/ADR/CONTEXT prose edits | QUAL-002, 005 (check), 010, 011, 013, 030, 031, 032, 045 (features check); each lands with an allowlist of today's violations so main stays green | W1 (registering steps in `ci.rs`) |
 | W4 | SO adapter, IDs, stores | `crates/sorcar-so/**`, `crates/sorcar-orchestration/src/{backend,so_backend,engine/**,model,dag}.rs`, `crates/sorcar-core/src/{ids,store/**}`, `crates/sorcar-agents/src/store.rs`, the `*-rpc` crates' DTO conversions | QUAL-001, 004, 008, 014; shrinks W3's dup-types/typed-ids/sql allowlists | W3 (checks exist) |
