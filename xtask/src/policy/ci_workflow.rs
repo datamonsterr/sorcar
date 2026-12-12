@@ -9,7 +9,7 @@ use super::{Report, Violation};
 use crate::ci::{Options, STEPS, Step};
 
 /// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
-pub(super) const LINT_STEPS: [Step; 11] = [
+pub(super) const LINT_STEPS: [Step; 12] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -18,6 +18,7 @@ pub(super) const LINT_STEPS: [Step; 11] = [
     Step::DupTypes,
     Step::Spawn,
     Step::AllowAttrs,
+    Step::Manifest,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -221,7 +222,7 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
             }
         }
     }
-    for os in ["macos", "windows"] {
+    for os in ["ubuntu", "macos", "windows"] {
         if !tested_oses.iter().any(|o| o.contains(os)) {
             r.at(
                 "jobs:",
@@ -308,7 +309,7 @@ jobs:
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny,dup-types,spawn,allow-attrs
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny,dup-types,spawn,allow-attrs,manifest
       - if: always()
         run: sccache --show-stats
   test-linux:
@@ -484,5 +485,27 @@ jobs:
             .unwrap()
             .1;
         assert!(gate_steps(os_job).unwrap().contains(&Step::Clippy));
+    }
+
+    #[test]
+    fn qual_031_gate_matrix_needs_all_three_oses() {
+        let no_ubuntu = good().replace(
+            "  test-linux:\n    runs-on: ubuntu-latest",
+            "  test-linux:\n    runs-on: freebsd-latest",
+        );
+        assert_eq!(
+            one(&no_ubuntu),
+            "ci.yml:8: os-matrix: no job runs the tests on ubuntu"
+        );
+        let no_macos = good().replace("macos-latest, ", "");
+        assert_eq!(
+            one(&no_macos),
+            "ci.yml:8: os-matrix: no job runs the tests on macos"
+        );
+        let no_windows = good().replace(", windows-latest", "");
+        assert_eq!(
+            one(&no_windows),
+            "ci.yml:8: os-matrix: no job runs the tests on windows"
+        );
     }
 }

@@ -14,7 +14,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::{
-    allow_attrs, build_env, changed, dup_types, features, layering, lint_size, policy, spawn, util,
+    allow_attrs, build_env, changed, dup_types, features, layering, lint_size, manifest, policy,
+    spawn, util,
 };
 
 /// One gate step.
@@ -28,6 +29,7 @@ pub(crate) enum Step {
     DupTypes,
     Spawn,
     AllowAttrs,
+    Manifest,
     Clippy,
     ClippyWindows,
     Deny,
@@ -38,7 +40,7 @@ pub(crate) enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 14] = [
+pub(crate) const STEPS: [Step; 15] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -47,6 +49,7 @@ pub(crate) const STEPS: [Step; 14] = [
     Step::DupTypes,
     Step::Spawn,
     Step::AllowAttrs,
+    Step::Manifest,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -56,7 +59,7 @@ pub(crate) const STEPS: [Step; 14] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 10] = [
+pub(crate) const FAST_STEPS: [Step; 11] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -65,6 +68,7 @@ pub(crate) const FAST_STEPS: [Step; 10] = [
     Step::DupTypes,
     Step::Spawn,
     Step::AllowAttrs,
+    Step::Manifest,
     Step::Clippy,
     Step::Test,
 ];
@@ -91,6 +95,7 @@ impl Step {
             Step::DupTypes => "dup-types",
             Step::Spawn => "spawn",
             Step::AllowAttrs => "allow-attrs",
+            Step::Manifest => "manifest",
             Step::Clippy => "clippy",
             Step::ClippyWindows => "clippy-windows",
             Step::Deny => "deny",
@@ -352,6 +357,7 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::DupTypes => dup_types::run(root),
         Step::Spawn => spawn::run(root),
         Step::AllowAttrs => allow_attrs::run(root),
+        Step::Manifest => manifest::run(root),
         Step::Clippy => util::cargo(root, &clippy_args(None)),
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
@@ -482,6 +488,7 @@ mod tests {
                 "dup-types",
                 "spawn",
                 "allow-attrs",
+                "manifest",
                 "clippy",
                 "clippy-windows",
                 "deny",
@@ -524,6 +531,7 @@ mod tests {
                 "dup-types",
                 "spawn",
                 "allow-attrs",
+                "manifest",
                 "clippy",
                 "test"
             ]

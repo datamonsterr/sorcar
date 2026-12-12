@@ -13,6 +13,7 @@ mod features;
 mod hooks;
 mod layering;
 mod lint_size;
+mod manifest;
 mod policy;
 mod release;
 mod scan;
@@ -24,7 +25,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
-                     ci-policy|features|lint-size|layering|dup-types|spawn|allow-attrs|\
+                     ci-policy|features|lint-size|layering|dup-types|spawn|allow-attrs|manifest|\
                      build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
@@ -43,6 +44,7 @@ fn main() -> ExitCode {
         Some("dup-types") => dup_types::run(&root),
         Some("spawn") => spawn::run(&root),
         Some("allow-attrs") => allow_attrs::run(&root),
+        Some("manifest") => manifest::run(&root),
         Some("build-env") => build_env::run(&root),
         Some("install-hooks") => hooks::install(&root),
         Some("clean-builds") => clean::run(&root, &args[1..]),
