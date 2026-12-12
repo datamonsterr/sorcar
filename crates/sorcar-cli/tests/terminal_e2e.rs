@@ -1,6 +1,11 @@
 //! End-to-end `sorcar` CLI tests for terminal commands against a real runtime and `sorcar-ptyd`.
 
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::error::Error;
 use std::fs;

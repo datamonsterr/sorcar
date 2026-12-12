@@ -1,5 +1,4 @@
 //! UI-011 board view tests: gpui `TestAppContext` + `FakeBridge`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::{Value, json};

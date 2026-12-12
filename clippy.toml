@@ -1,2 +1,6 @@
+# Tests may unwrap, expect and panic; no attribute needs to say so (QUAL-032).
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+allow-panic-in-tests = true
+# Functions longer than this fail clippy::too_many_lines (QUAL-010).
+too-many-lines-threshold = 100

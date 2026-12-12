@@ -7,7 +7,7 @@ use serde::Deserialize;
 /// One `[[feature]]` entry. Unknown keys are rejected.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Feature {
+pub(crate) struct Feature {
     /// `AREA-NNN`, unique across all files.
     pub id: String,
     pub title: String,
@@ -27,7 +27,7 @@ pub struct Feature {
 /// How parity with the reference is established.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum Parity {
+pub(crate) enum Parity {
     /// Tests written from the reference's specification and tests.
     Spec,
     /// rust-anything oracle recordings.
@@ -37,7 +37,7 @@ pub enum Parity {
 /// Delivery priority.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
-pub enum Priority {
+pub(crate) enum Priority {
     P0,
     P1,
     P2,
@@ -45,10 +45,10 @@ pub enum Priority {
 
 impl Priority {
     /// All priorities, in report order.
-    pub const ALL: [Priority; 3] = [Priority::P0, Priority::P1, Priority::P2];
+    pub(crate) const ALL: [Priority; 3] = [Priority::P0, Priority::P1, Priority::P2];
 
     /// The value as written in the files.
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Priority::P0 => "p0",
             Priority::P1 => "p1",
@@ -60,7 +60,7 @@ impl Priority {
 /// Implementation status: the test ratchet applies only to `done`.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum Status {
+pub(crate) enum Status {
     #[default]
     Planned,
     Done,
@@ -68,14 +68,14 @@ pub enum Status {
 
 impl Feature {
     /// The area: the ID before the dash (`WS-001` -> `WS`).
-    pub fn area(&self) -> &str {
+    pub(crate) fn area(&self) -> &str {
         self.id
             .split_once('-')
             .map_or(self.id.as_str(), |(area, _)| area)
     }
 
     /// The prefix its tests must start with: `WS-001` -> `ws_001_`.
-    pub fn test_prefix(&self) -> String {
+    pub(crate) fn test_prefix(&self) -> String {
         test_prefix(&self.id)
     }
 }
@@ -88,7 +88,7 @@ struct FeatureFile {
 }
 
 /// Parses `(file name, contents)` pairs and validates IDs, fields and uniqueness.
-pub fn parse_all(sources: &[(String, String)]) -> Result<Vec<Feature>, String> {
+pub(super) fn parse_all(sources: &[(String, String)]) -> Result<Vec<Feature>, String> {
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
     let mut features = Vec::new();
     for (name, text) in sources {
@@ -129,7 +129,7 @@ fn validate(feature: &Feature) -> Result<(), String> {
 }
 
 /// `AREA-NNN`: one or more ASCII capitals, a dash, exactly three digits.
-pub fn is_valid_id(id: &str) -> bool {
+pub(super) fn is_valid_id(id: &str) -> bool {
     match id.split_once('-') {
         Some((area, num)) => {
             !area.is_empty()
@@ -142,7 +142,7 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 /// `WS-001` -> `ws_001_`.
-pub fn test_prefix(id: &str) -> String {
+pub(super) fn test_prefix(id: &str) -> String {
     format!("{}_", id.to_ascii_lowercase().replace('-', "_"))
 }
 
@@ -150,7 +150,7 @@ pub fn test_prefix(id: &str) -> String {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SAMPLE: &str = r#"
+    pub(crate) const SAMPLE: &str = r#"
 [[feature]]
 id = "WS-001"
 title = "Create a git worktree workspace"
@@ -161,7 +161,7 @@ parity = "spec"
 priority = "p0"
 "#;
 
-    pub fn src(text: &str) -> Vec<(String, String)> {
+    pub(crate) fn src(text: &str) -> Vec<(String, String)> {
         vec![("a.toml".to_string(), text.to_string())]
     }
 

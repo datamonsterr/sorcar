@@ -1,6 +1,9 @@
 //! End-to-end tests against a real detached `sorcar-ptyd`.
 
-#![allow(clippy::panic)]
+#![allow(
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::time::Duration;
 

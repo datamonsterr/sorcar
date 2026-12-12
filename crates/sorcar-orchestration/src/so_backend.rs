@@ -174,7 +174,10 @@ impl std::fmt::Debug for SupervisorSession {
 #[derive(Deserialize)]
 struct SendMessageWire {
     #[serde(default)]
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "part of the wire shape; serde reads it, nothing else does"
+    )]
     ok: bool,
     #[serde(default)]
     message_id: Option<String>,

@@ -63,6 +63,10 @@ async fn call_err(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 async fn additional_methods_and_so_error_data_preserved() -> TestResult {
     let (reg, fake) = setup_fake()?;
     call(
@@ -184,6 +188,10 @@ async fn additional_methods_and_so_error_data_preserved() -> TestResult {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn real_backend_reports_clear_error_when_so_unreachable() -> TestResult {
     if std::env::var_os("SORCAR_TEST_SO_UNREACHABLE_CHILD").is_some() {
         let rt = tokio::runtime::Builder::new_current_thread()

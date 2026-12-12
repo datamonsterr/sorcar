@@ -320,7 +320,6 @@ fn path_starts_with(path_value: &str, entry: &str, sep: char) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

@@ -1,6 +1,11 @@
 //! Accounts view model, labels, status bar, names and CLI detection:
 //! ACCT-001/002/006/007/008/012/013.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

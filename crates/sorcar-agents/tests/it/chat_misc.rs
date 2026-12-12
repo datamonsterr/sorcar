@@ -1,6 +1,11 @@
 //! Spawn params, status mapping, tools, naming, notifications and history:
 //! CHAT-001/008/009/011/014/017/018 and ACCT-009.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use crate::common::*;
 use chrono::Duration;

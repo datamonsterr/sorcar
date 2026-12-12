@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use crate::clean::{ENV_CAP_GB, ENV_IDLE_HOURS, ENV_SHARED_DIRS};
 
 /// Unit name shared by the service and the timer (the git hooks start the service by it).
-pub const UNIT: &str = "sorcar-clean-builds";
+pub(crate) const UNIT: &str = "sorcar-clean-builds";
 
 /// The `.service` unit text.
-pub fn service_unit(bin: &Path, repo: &Path, env: &[(&str, String)]) -> String {
+pub(crate) fn service_unit(bin: &Path, repo: &Path, env: &[(&str, String)]) -> String {
     let mut text = String::from(
         "[Unit]\nDescription=Prune idle sorcar build output (cargo xtask clean-builds)\n\n\
          [Service]\nType=oneshot\nNice=19\nIOSchedulingClass=idle\nWorkingDirectory=%h\n",
@@ -28,7 +28,7 @@ pub fn service_unit(bin: &Path, repo: &Path, env: &[(&str, String)]) -> String {
 }
 
 /// The `.timer` unit text: hourly, catching up after sleep or boot.
-pub fn timer_unit() -> String {
+pub(crate) fn timer_unit() -> String {
     "[Unit]\nDescription=Prune idle sorcar build output hourly\n\n\
      [Timer]\nOnBootSec=10min\nOnUnitActiveSec=1h\nPersistent=true\nRandomizedDelaySec=5min\n\n\
      [Install]\nWantedBy=timers.target\n"
@@ -44,7 +44,7 @@ fn escape(value: &str) -> String {
 }
 
 /// The main checkout of the repository that contains `root` (the parent of the common git dir).
-pub fn main_repo(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn main_repo(root: &Path) -> Result<PathBuf, String> {
     let out = crate::util::command("git")
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
         .current_dir(root)
@@ -61,7 +61,7 @@ pub fn main_repo(root: &Path) -> Result<PathBuf, String> {
 }
 
 /// Installs and starts the timer.
-pub fn install(root: &Path) -> Result<(), String> {
+pub(crate) fn install(root: &Path) -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Err("install-cleanup-timer needs Linux with systemd".to_string());
     }

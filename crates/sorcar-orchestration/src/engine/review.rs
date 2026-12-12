@@ -13,9 +13,9 @@ use crate::model::{Dispatch, TaskStatus, now_ms};
 use crate::store::OrchStore;
 
 /// Notice shown when SO cut the patch (ORCH-019).
-pub const TRUNCATED_NOTICE: &str = "diff truncated at 64 KiB";
+pub(super) const TRUNCATED_NOTICE: &str = "diff truncated at 64 KiB";
 /// Action offered when the patch was cut.
-pub const OPEN_WORKTREE_ACTION: &str = "open worktree";
+pub(super) const OPEN_WORKTREE_ACTION: &str = "open worktree";
 
 fn select_dispatch(conn: &Connection, sel: &DispatchSelector) -> Result<Dispatch> {
     let pick = |s: &Option<String>| {
@@ -53,7 +53,7 @@ fn require_live(d: &Dispatch) -> Result<()> {
 }
 
 /// Splits a unified patch into per-file patches on `diff --git` headers.
-pub fn split_patch(patch: &str) -> Vec<FileDiff> {
+pub(super) fn split_patch(patch: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
     for line in patch.split_inclusive('\n') {
         if let Some(rest) = line.strip_prefix("diff --git ") {

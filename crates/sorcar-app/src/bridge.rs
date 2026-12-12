@@ -8,14 +8,14 @@ use sorcar_rpc::profile::Profile;
 use sorcar_ui::model::bridge::{BridgeError, RuntimeBridge};
 
 /// A JSON-RPC client to the runtime of `profile`, driven by its own small tokio runtime.
-pub struct RpcBridge {
+pub(crate) struct RpcBridge {
     tokio: tokio::runtime::Runtime,
     client: Client,
 }
 
 impl RpcBridge {
     /// Connects to the live runtime recorded in the profile's `runtime.json`.
-    pub fn connect(profile: &Profile) -> Result<Self, String> {
+    pub(crate) fn connect(profile: &Profile) -> Result<Self, String> {
         let tokio = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("sorcar-ui-rpc")

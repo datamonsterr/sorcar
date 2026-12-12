@@ -1,5 +1,10 @@
 //! Composer behaviour: queue, flush and slash commands: CHAT-004/007/012/016.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use crate::common::*;
 use so_core::{MessageKind, RunState};

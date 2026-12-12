@@ -1,6 +1,4 @@
 use super::*;
-
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod test_cases {
     use super::*;
     use crate::model::files::TreeWatcher;

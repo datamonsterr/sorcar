@@ -1,6 +1,11 @@
 //! Integration tests for `sorcar-terminal-rpc` against a real `sorcar-ptyd` and `RuntimeHandle`.
 
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::error::Error;
 use std::fs;

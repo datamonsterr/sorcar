@@ -140,6 +140,10 @@ impl NavigationCursor {
 }
 
 /// Builds hunks and renderer rows from two text contents.
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub fn build_diff_model(
     path: &str,
     original: &str,

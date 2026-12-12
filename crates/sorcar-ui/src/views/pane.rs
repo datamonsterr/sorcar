@@ -83,6 +83,10 @@ pub(crate) fn render_pane_tree(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn render_leaf_pane(
     shell: &mut Shell,
     pane_id: &str,

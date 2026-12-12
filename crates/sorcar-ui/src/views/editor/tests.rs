@@ -1,6 +1,5 @@
 //! GPUI acceptance tests for the editor view.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
 use gpui::{TestAppContext, VisualTestContext};
 use std::fs;

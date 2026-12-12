@@ -1,5 +1,10 @@
 //! Transcript, session and view behaviour: CHAT-001/002/005/006/007/015/019.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use crate::common::*;
 use chrono::Duration;

@@ -84,6 +84,10 @@ impl<B: SoBackend> Orchestrator<B> {
     ///
     /// `worker_done` settles the sender's dispatch and task (ORCH-009); see
     /// `engine::state` for the failure policy. An identical replay is a no-op.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     pub async fn send(&self, input: SendInput) -> Result<SendReceipt> {
         let msg_type = match non_blank(input.msg_type.as_deref()) {
             Some(t) => MessageType::parse(&t)

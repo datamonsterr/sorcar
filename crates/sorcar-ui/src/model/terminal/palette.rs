@@ -32,7 +32,7 @@ fn dim(rgb: u32) -> u32 {
 }
 
 /// Resolves a terminal colour; `None` means the default foreground/background.
-pub fn resolve(color: Color) -> Option<u32> {
+pub(super) fn resolve(color: Color) -> Option<u32> {
     match color {
         Color::Rgb { r, g, b } => Some((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
         Color::Indexed(index) => Some(indexed(index)),

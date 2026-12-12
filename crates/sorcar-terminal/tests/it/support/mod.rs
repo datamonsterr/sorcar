@@ -1,2 +1,2 @@
 #[path = "../../support/home.rs"]
-pub mod home;
+pub(crate) mod home;

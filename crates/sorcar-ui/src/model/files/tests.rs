@@ -15,7 +15,6 @@ fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
     }
 }
 
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_008_directories_first_natural_order() {
     let mut entries = ["100", "9", "z", "99"].map(|name| TreeEntry {
@@ -31,7 +30,6 @@ fn edit_008_directories_first_natural_order() {
         ["z", "9", "99", "100"]
     );
 }
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_008_gitignore_and_git_directory_handling() {
     let d = tempfile::tempdir().unwrap();
@@ -54,7 +52,6 @@ fn edit_008_gitignore_and_git_directory_handling() {
             .any(|p| p.starts_with(".git/"))
     );
 }
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_008_created_file_appears_within_two_seconds() {
     let d = tempfile::tempdir().unwrap();
@@ -64,7 +61,6 @@ fn edit_008_created_file_appears_within_two_seconds() {
         watcher.poll().unwrap().added.contains(&"new.txt".into())
     });
 }
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_009_rename_create_and_trash_backend() {
     struct Fake(std::sync::Mutex<Vec<PathBuf>>);
@@ -110,7 +106,6 @@ fn edit_010_nested_registered_worktree_excluded_by_boundary() {
     assert!(is_excluded_by_prefix("src/wt/file.rs", &["src/wt".into()]));
     assert!(!is_excluded_by_prefix("src/wt-keep.ts", &["src/wt".into()]));
 }
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_011_search_caps_results_and_sorts_files() {
     let d = tempfile::tempdir().unwrap();

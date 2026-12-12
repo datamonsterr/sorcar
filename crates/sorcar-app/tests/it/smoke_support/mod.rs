@@ -1,4 +1,9 @@
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -6,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-pub const DEADLINE: Duration = Duration::from_secs(60);
+pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 
-pub fn ptyd_executable() -> PathBuf {
+pub(crate) fn ptyd_executable() -> PathBuf {
     let current = std::env::current_exe().expect("current_exe");
     let profile = current
         .ancestors()
@@ -36,7 +41,7 @@ pub fn ptyd_executable() -> PathBuf {
     candidate
 }
 
-pub async fn eventually<T, F, Fut>(step: &str, mut poll: F) -> T
+pub(crate) async fn eventually<T, F, Fut>(step: &str, mut poll: F) -> T
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,
@@ -54,13 +59,13 @@ where
     }
 }
 
-pub fn string<'a>(value: &'a Value, key: &str, step: &str) -> &'a str {
+pub(crate) fn string<'a>(value: &'a Value, key: &str, step: &str) -> &'a str {
     value[key]
         .as_str()
         .unwrap_or_else(|| panic!("step {step}: missing string {key}: {value}"))
 }
 
-pub fn git(repo: &Path, args: &[&str], step: &str) -> String {
+pub(crate) fn git(repo: &Path, args: &[&str], step: &str) -> String {
     let output = sorcar_git::test_repo::hermetic_git()
         .current_dir(repo)
         .args(args)

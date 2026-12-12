@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-pub fn home_env(home: &Path) -> [(&'static str, PathBuf); 10] {
+pub(crate) fn home_env(home: &Path) -> [(&'static str, PathBuf); 10] {
     [
         ("HOME", home.to_path_buf()),
         ("XDG_CONFIG_HOME", home.join(".config")),

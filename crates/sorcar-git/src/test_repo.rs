@@ -65,7 +65,7 @@ pub(crate) struct TestRepo {
 #[cfg(test)]
 impl TestRepo {
     /// `git init -b main` with pinned config and no commits.
-    pub fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         // Canonicalise so paths compare equal to what git prints (macOS /private, Windows 8.3).
         let root = dunce(dir.path());
@@ -88,7 +88,7 @@ impl TestRepo {
     }
 
     /// A repository with one commit containing `README.md`.
-    pub fn with_commit() -> Self {
+    pub(crate) fn with_commit() -> Self {
         let repo = Self::empty();
         repo.write("README.md", "hello\n");
         repo.git(&["add", "README.md"]);
@@ -97,17 +97,17 @@ impl TestRepo {
     }
 
     /// A runner rooted at the repository.
-    pub fn runner(&self) -> Git {
+    pub(crate) fn runner(&self) -> Git {
         Git::new(&self.path)
     }
 
     /// Runs git in the repository, panicking on failure; returns trimmed stdout.
-    pub fn git(&self, args: &[&str]) -> String {
+    pub(crate) fn git(&self, args: &[&str]) -> String {
         self.runner().run_trimmed(args).expect("git")
     }
 
     /// Writes a file relative to the repository root, creating parent folders.
-    pub fn write(&self, rel: &str, contents: &str) {
+    pub(crate) fn write(&self, rel: &str, contents: &str) {
         let p = self.path.join(rel);
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).expect("mkdir");
@@ -116,12 +116,12 @@ impl TestRepo {
     }
 
     /// Reads a file relative to the repository root.
-    pub fn read(&self, rel: &str) -> String {
+    pub(crate) fn read(&self, rel: &str) -> String {
         std::fs::read_to_string(self.path.join(rel)).expect("read")
     }
 
     /// Stages everything and commits with `msg`; returns the new HEAD sha.
-    pub fn commit_all(&self, msg: &str) -> String {
+    pub(crate) fn commit_all(&self, msg: &str) -> String {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", msg]);
         self.git(&["rev-parse", "HEAD"])

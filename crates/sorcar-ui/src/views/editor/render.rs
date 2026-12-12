@@ -19,6 +19,10 @@ actions!(
 );
 
 impl Render for EditorView {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let language = Language::from_path(self.document.path());
         let mut root = div()

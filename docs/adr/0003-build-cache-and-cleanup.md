@@ -44,9 +44,8 @@ a 3.8 GB tmpfs on a machine with 7.7 GB of RAM.
 4. **Orca worktree hooks** (`orca.yaml`): `setup` sets `core.hooksPath` and warns when sccache is
    missing. `archive` runs `disk-clean worktree "$ORCA_WORKTREE_PATH"` (agent-home) so an archived
    worktree drops its build output at once.
-5. **No build output in temp dirs**: the gate's first step, `build-env`, fails when cargo's target or
-   build directory resolves under `/tmp`, `/var/tmp` or the OS temp dir. Agents keep the default
-   `target/`; the cache is shared through sccache, not through `CARGO_TARGET_DIR`.
+5. **No build output in temp dirs** (gate step `build-env`). Agents keep the default `target/`; the
+   cache is shared through sccache, not through `CARGO_TARGET_DIR`.
 
 ## Alternatives rejected
 
@@ -55,6 +54,7 @@ a 3.8 GB tmpfs on a machine with 7.7 GB of RAM.
   would queue behind each other. Path dependencies inside the workspace are hashed relative to the
   workspace, so two branches would overwrite each other's workspace-crate artifacts and rebuild on
   every switch.
+<!-- not a rule -->
 - **Documentation only.** Briefs drifted (`/tmp` targets), so the rules are enforced: config, gate
   step, hooks and timer.
 
@@ -76,6 +76,7 @@ a 3.8 GB tmpfs on a machine with 7.7 GB of RAM.
 
 ## WSL disk (user action)
 
+<!-- not a rule -->
 On WSL 2 the Linux filesystem lives in one `ext4.vhdx` on the Windows drive. That file grows but
 never shrinks on its own, so space freed inside WSL (by this cleanup or anything else) only returns
 to Windows after compaction. The user does this once from an Administrator PowerShell:

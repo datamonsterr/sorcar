@@ -1,7 +1,12 @@
 //! CHAT-003 without a supervisor, so it runs on every platform: a follow-up to a finished run
 //! is the `send_message` that resumes the same run; a message to a running run is delivered
 //! live and shown as a user turn.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use crate::common::*;
 use chrono::Utc;

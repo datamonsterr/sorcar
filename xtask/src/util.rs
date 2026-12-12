@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 /// Variables that point git at a repository other than the one in its working directory. Git
 /// exports several of them to hooks, so the gate run from `pre-push` would otherwise hand them
 /// to every test, and a test's temp-repo `git` would write into this repository.
-pub const GIT_REPO_ENV_VARS: [&str; 9] = [
+pub(crate) const GIT_REPO_ENV_VARS: [&str; 9] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -20,7 +20,7 @@ pub const GIT_REPO_ENV_VARS: [&str; 9] = [
 
 /// A command for `program` with [`GIT_REPO_ENV_VARS`] removed. Every child xtask starts
 /// (cargo, git, systemctl, ...) is built here.
-pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut cmd = Command::new(program);
     for var in GIT_REPO_ENV_VARS {
         cmd.env_remove(var);
@@ -29,7 +29,7 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 /// Runs `cargo <args>` in `root`, streaming output. Errors if it fails to start or exits non-zero.
-pub fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
+pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
     eprintln!("$ cargo {}", args.join(" "));
     let status = command(cargo_bin())
         .args(args)
@@ -44,7 +44,7 @@ pub fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 /// Runs `cargo <args>` in `root` and returns its stdout. Stderr is passed through.
-pub fn cargo_output(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn cargo_output(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = command(cargo_bin())
         .args(args)
         .current_dir(root)
@@ -62,7 +62,7 @@ pub fn cargo_output(root: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// True when `cargo <subcommand> --version` runs successfully, i.e. the plugin is installed.
-pub fn cargo_has(subcommand: &str) -> bool {
+pub(crate) fn cargo_has(subcommand: &str) -> bool {
     command(cargo_bin())
         .args([subcommand, "--version"])
         .stdout(Stdio::null())
@@ -72,7 +72,7 @@ pub fn cargo_has(subcommand: &str) -> bool {
 }
 
 /// True when `rustup` reports `target` as installed for the active toolchain.
-pub fn rust_target_installed(target: &str) -> bool {
+pub(crate) fn rust_target_installed(target: &str) -> bool {
     command("rustup")
         .args(["target", "list", "--installed"])
         .output()
@@ -85,7 +85,7 @@ pub fn rust_target_installed(target: &str) -> bool {
 }
 
 /// True when `program` is found in a `PATH` directory.
-pub fn on_path(program: &str) -> bool {
+pub(crate) fn on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path)
             .any(|dir| dir.join(program).is_file() || dir.join(format!("{program}.exe")).is_file())
@@ -93,7 +93,7 @@ pub fn on_path(program: &str) -> bool {
 }
 
 /// True when running under CI (GitHub Actions sets `CI=true`).
-pub fn in_ci() -> bool {
+pub(crate) fn in_ci() -> bool {
     std::env::var("CI").is_ok_and(|v| !v.is_empty() && v != "false" && v != "0")
 }
 

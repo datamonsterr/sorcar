@@ -1,5 +1,4 @@
 //! UI-016: terminal grid layout and selection (layout-tree assertions, no pixels).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px};
 use sorcar_terminal::emulator::{Emulator, GridSnapshot};

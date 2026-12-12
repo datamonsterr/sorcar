@@ -1,7 +1,11 @@
 //! Engine-level end-to-end tests for [`Orchestrator<SupervisorBackend>`] against an in-process
 //! SO supervisor (`so_supervisor::Supervisor`).
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 mod support;
 

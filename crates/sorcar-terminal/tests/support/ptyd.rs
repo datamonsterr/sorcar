@@ -9,13 +9,13 @@ use sorcar_terminal::client::PtydClient;
 use sorcar_terminal::protocol::Endpoint;
 
 /// Starts a real daemon with an isolated shell environment and reaps it on drop.
-pub struct IsolatedPtyd {
+pub(crate) struct IsolatedPtyd {
     child: Child,
     endpoint: Endpoint,
 }
 
 impl IsolatedPtyd {
-    pub async fn start(
+    pub(crate) async fn start(
         exe: &Path,
         endpoint: Endpoint,
         home: &Path,

@@ -1,5 +1,11 @@
 //! Fixture: a fake SO supervisor in this process plus a real `sorcar serve` child pointed at it.
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::path::Path;
 use std::process::{Child, Command as StdCommand, Output, Stdio};
@@ -14,7 +20,7 @@ use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::ptyd_endpoint;
 
 /// `sorcar serve` over a temp profile, talking to the SO supervisor of `env`.
-pub struct Fx {
+pub(crate) struct Fx {
     pub env: SoTestEnv,
     pub home: tempfile::TempDir,
     child: Child,
@@ -22,7 +28,7 @@ pub struct Fx {
 
 impl Fx {
     /// Starts the supervisor of `env` (accounts already written) and the runtime.
-    pub async fn start(env: SoTestEnv) -> Self {
+    pub(crate) async fn start(env: SoTestEnv) -> Self {
         ensure_ptyd();
         env.start_supervisor().await.unwrap();
         let home = tempfile::tempdir().unwrap();
@@ -46,7 +52,7 @@ impl Fx {
     }
 
     /// Runs `sorcar <args>` in the test repo.
-    pub async fn cli(&self, args: &[&str]) -> Output {
+    pub(crate) async fn cli(&self, args: &[&str]) -> Output {
         let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("sorcar"));
         cmd.env("SORCAR_HOME", self.home.path())
             .env("SO_SOCKET", self.env.socket())
@@ -61,7 +67,7 @@ impl Fx {
     }
 
     /// Runs the CLI with `--json` and returns the `result` of its single `ok` document.
-    pub async fn json(&self, args: &[&str]) -> Value {
+    pub(crate) async fn json(&self, args: &[&str]) -> Value {
         let mut all = args.to_vec();
         all.push("--json");
         let out = self.cli(&all).await;
@@ -72,7 +78,7 @@ impl Fx {
         doc["result"].clone()
     }
 
-    pub fn workspace(&self) -> String {
+    pub(crate) fn workspace(&self) -> String {
         self.env.repo().display().to_string()
     }
 }
@@ -127,16 +133,16 @@ fn daemon_alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-pub fn stdout(out: &Output) -> String {
+pub(crate) fn stdout(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).to_string()
 }
 
-pub fn stderr(out: &Output) -> String {
+pub(crate) fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).to_string()
 }
 
 /// Replaces every string equal to `from` in `v` by `to`.
-pub fn replace_text(v: &mut Value, from: &str, to: &str) {
+pub(crate) fn replace_text(v: &mut Value, from: &str, to: &str) {
     match v {
         Value::String(s) if s == from => *s = to.to_string(),
         Value::Array(a) => a.iter_mut().for_each(|x| replace_text(x, from, to)),
@@ -146,7 +152,7 @@ pub fn replace_text(v: &mut Value, from: &str, to: &str) {
 }
 
 /// A claude script that reads `expected` on stdin and replies `reply`.
-pub fn reply_script(expected: &str, reply: &str) -> String {
+pub(crate) fn reply_script(expected: &str, reply: &str) -> String {
     use sorcar_so::testing::{expect_stdin, first_turn, script, stdout_steps};
     let mut turn = first_turn();
     turn.iter_mut().for_each(|m| replace_text(m, "done", reply));
@@ -156,7 +162,7 @@ pub fn reply_script(expected: &str, reply: &str) -> String {
 }
 
 /// An account whose first launch replays `first` and whose `--resume` launches replay `resume`.
-pub fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
+pub(crate) fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
     let dir = env.dir();
     let first_p = dir.join(format!("{name}.first.jsonl"));
     let resume_p = dir.join(format!("{name}.resume.jsonl"));
@@ -174,7 +180,7 @@ pub fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
     env.write_account_binary(name, "claude", 4, &wrapper);
 }
 
-pub fn dir_of(p: &Path) -> String {
+pub(crate) fn dir_of(p: &Path) -> String {
     p.display().to_string()
 }
 

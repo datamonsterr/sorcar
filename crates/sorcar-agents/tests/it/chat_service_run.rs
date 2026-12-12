@@ -1,6 +1,11 @@
 //! CHAT-001..007 against a real in-process SO supervisor and scripted fake-harness accounts.
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::time::{Duration, Instant};
 

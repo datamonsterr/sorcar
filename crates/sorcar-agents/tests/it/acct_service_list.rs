@@ -1,6 +1,11 @@
 //! ACCT-001, ACCT-002, ACCT-014 against a real in-process SO supervisor.
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use crate::acct_support::{
     Fx, claude_without_credentials, claude_without_credentials_needs_sign_in, fast_options, names,

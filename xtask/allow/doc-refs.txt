@@ -1,0 +1,29 @@
+# Shrink-only allowlist for `cargo xtask doc-refs` (QUAL-013).
+# Real unresolved references: unprefixed ADR-0020, CHANGELOG.md (generated on first release),
+# SPEC.md / OPEN_QUESTIONS.md, docs/rules.toml -> xtask/allow/rules.txt, and planned M0/W4
+# files in features/quality.toml and features/M0_QUESTIONS.md. This list only shrinks.
+crates/sorcar-agents/src/accounts/service.rs -> ADR-0020
+crates/sorcar-so/src/connection.rs -> ADR-0020
+crates/sorcar-terminal/src/agent.rs -> SPEC.md
+dist-workspace.toml -> CHANGELOG.md
+docs/adr/0004-roadmap.md -> SPEC.md
+docs/adr/0005-release-pipeline.md -> CHANGELOG.md
+docs/release.md -> CHANGELOG.md
+features/M0_QUESTIONS.md -> .github/workflows/parity.yml
+features/M0_QUESTIONS.md -> crates/sorcar-ui-kit
+features/M0_QUESTIONS.md -> crates/sorcar-ui-model
+features/M0_QUESTIONS.md -> parity/orca.lock
+features/quality.toml -> .github/workflows/parity.yml
+features/quality.toml -> CHANGELOG.md
+features/quality.toml -> DESIGN.md
+features/quality.toml -> docs/how-it-works.md
+features/quality.toml -> parity/orca.lock
+features/quality.toml -> xtask/allow/ignored-results.txt
+features/quality.toml -> xtask/allow/struct-size.txt
+features/quality.toml -> xtask/allow/test-sleeps.txt
+features/quality.toml -> xtask/allow/typed-ids.txt
+release-plz.toml -> ./CHANGELOG.md
+release-plz.toml -> CHANGELOG.md
+xtask/src/commit_lint.rs -> CHANGELOG.md
+xtask/src/release/checks.rs -> CHANGELOG.md
+xtask/src/release/mod.rs -> CHANGELOG.md

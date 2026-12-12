@@ -1,5 +1,8 @@
 //! Integration coverage for the in-process PTY session module.
-#![allow(clippy::expect_used)]
+#![allow(
+    clippy::expect_used,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
