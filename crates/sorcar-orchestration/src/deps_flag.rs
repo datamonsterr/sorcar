@@ -1,5 +1,7 @@
 //! `--deps` CLI flag parser (ORCH-004).
 
+use sorcar_core::TaskId;
+
 use crate::error::{OrchError, Result};
 
 const INVALID_DEPS_ERROR: &str = "Invalid --deps: must be a JSON array of task IDs";
@@ -9,8 +11,8 @@ const INVALID_DEPS_ERROR: &str = "Invalid --deps: must be a JSON array of task I
 /// Accepts a JSON array of strings, and also recovers unquoted `[task_a,task_b]` arrays produced
 /// when shells strip quotes at the argv boundary, provided every element looks like a generated
 /// task id (`task_<id>`).
-pub fn parse_deps_flag(raw: &str) -> Result<Vec<String>> {
-    if let Ok(deps) = serde_json::from_str::<Vec<String>>(raw) {
+pub fn parse_deps_flag(raw: &str) -> Result<Vec<TaskId>> {
+    if let Ok(deps) = serde_json::from_str::<Vec<TaskId>>(raw) {
         return Ok(deps);
     }
     if let Some(recovered) = recover_argv_stripped_task_deps(raw) {
@@ -19,13 +21,13 @@ pub fn parse_deps_flag(raw: &str) -> Result<Vec<String>> {
     Err(OrchError::invalid(INVALID_DEPS_ERROR))
 }
 
-fn recover_argv_stripped_task_deps(raw: &str) -> Option<Vec<String>> {
+fn recover_argv_stripped_task_deps(raw: &str) -> Option<Vec<TaskId>> {
     let trimmed = raw.trim();
     let body = trimmed.strip_prefix('[')?.strip_suffix(']')?.trim();
     if body.is_empty() {
         return Some(Vec::new());
     }
-    let ids: Vec<String> = body.split(',').map(|s| s.trim().to_string()).collect();
+    let ids: Vec<TaskId> = body.split(',').map(|s| TaskId::from(s.trim())).collect();
     if ids.iter().all(|id| is_generated_task_id(id)) {
         Some(ids)
     } else {

@@ -1,0 +1,1 @@
+# Shrink-only allowlist for `cargo xtask sql` (QUAL-008). No current violations.

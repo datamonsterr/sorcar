@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sorcar_core::{DispatchId, GateId, MessageId, RunId, SoRunId, SoSessionId, TaskId};
 
 /// Generates a prefixed id such as `task_3f2a...`.
 pub fn new_id(prefix: &str) -> String {
@@ -179,7 +180,7 @@ str_enum!(
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     /// `run_...`.
-    pub id: String,
+    pub id: RunId,
     /// What the run should achieve.
     pub objective: String,
     /// Handle of the coordinator bound at creation (`human` for the board).
@@ -187,7 +188,7 @@ pub struct Run {
     /// Lifecycle status.
     pub status: RunStatus,
     /// SO session id of the run's session connection, once opened.
-    pub so_session_id: Option<String>,
+    pub so_session_id: Option<SoSessionId>,
     /// Workspace directory workers start from (caller cwd).
     pub cwd: Option<String>,
     /// Creation time.
@@ -199,9 +200,9 @@ pub struct Run {
 #[serde(rename_all = "camelCase")]
 pub struct Task {
     /// `task_...`.
-    pub id: String,
+    pub id: TaskId,
     /// Owning run.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Short title (defaults to the first spec line).
     pub title: String,
     /// The task brief given to workers.
@@ -211,9 +212,9 @@ pub struct Task {
     /// Status.
     pub status: TaskStatus,
     /// Ids of tasks this one depends on (same run).
-    pub deps: Vec<String>,
+    pub deps: Vec<TaskId>,
     /// Optional parent task.
-    pub parent: Option<String>,
+    pub parent: Option<TaskId>,
     /// Final result or failure reason.
     pub result: Option<String>,
     /// Latest passive worker note (ORCH-017).
@@ -231,15 +232,15 @@ pub struct Task {
 #[serde(rename_all = "camelCase")]
 pub struct Dispatch {
     /// `ctx_...`.
-    pub id: String,
+    pub id: DispatchId,
     /// Task worked on.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// Owning run.
-    pub run_id: String,
+    pub run_id: RunId,
     /// SO run id.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// SO session that spawned the run.
-    pub so_session_id: Option<String>,
+    pub so_session_id: Option<SoSessionId>,
     /// Status.
     pub status: DispatchStatus,
     /// Mirror of the SO run state (`running`, `waiting`, `pending_review`, ...).
@@ -285,11 +286,11 @@ pub struct Dispatch {
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     /// `msg_...`.
-    pub id: String,
+    pub id: MessageId,
     /// Monotonic sequence used for FIFO order.
     pub seq: i64,
     /// Owning run.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Sender handle (`dispatch:<id>`, `coordinator`, `so`).
     pub from: String,
     /// Recipient handle (`coordinator`, `dispatch:<id>`).
@@ -303,15 +304,15 @@ pub struct Message {
     /// Priority.
     pub priority: Priority,
     /// Related task.
-    pub task_id: Option<String>,
+    pub task_id: Option<TaskId>,
     /// Related dispatch.
-    pub dispatch_id: Option<String>,
+    pub dispatch_id: Option<DispatchId>,
     /// SO run related to the message.
-    pub so_run_id: Option<String>,
+    pub so_run_id: Option<SoRunId>,
     /// Question options.
     pub options: Vec<String>,
     /// Thread id (a reply's question id).
-    pub thread_id: Option<String>,
+    pub thread_id: Option<MessageId>,
     /// Extra structured payload (outcome, filesModified, reportPath, ...).
     pub payload: Value,
     /// Consumed by `check`.
@@ -327,11 +328,11 @@ pub struct Message {
 #[serde(rename_all = "camelCase")]
 pub struct Gate {
     /// `gate_...`.
-    pub id: String,
+    pub id: GateId,
     /// Owning run.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Gated task.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// The decision to make.
     pub question: String,
     /// Allowed answers (empty = free text).

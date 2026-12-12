@@ -232,20 +232,20 @@ pub(crate) async fn parse_task_create(
     map: &Map<String, Value>,
 ) -> Result<TaskCreateInput, RpcError> {
     Ok(TaskCreateInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         spec: text_or_file(map, "spec", "spec-file")
             .await?
             .unwrap_or_default(),
         title: opt_string_any(map, &["task-title", "title"])?,
         display_name: opt_string(map, "display-name")?,
         deps: opt_deps(map)?,
-        parent: opt_string(map, "parent")?,
+        parent: opt_string(map, "parent")?.map(Into::into),
     })
 }
 
 pub(crate) fn parse_task_list(map: &Map<String, Value>) -> Result<TaskListInput, RpcError> {
     Ok(TaskListInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         status: opt_string(map, "status")?,
         ready: parse_bool(map, "ready")?,
     })
@@ -255,8 +255,8 @@ pub(crate) async fn parse_task_update(
     map: &Map<String, Value>,
 ) -> Result<TaskUpdateInput, RpcError> {
     Ok(TaskUpdateInput {
-        run: opt_string(map, "run")?,
-        id: req_string_any(map, &["id"], "id")?,
+        run: opt_string(map, "run")?.map(Into::into),
+        id: req_string_any(map, &["id"], "id")?.into(),
         status: opt_string(map, "status")?,
         result: opt_string(map, "result")?,
         note: text_or_file(map, "note", "note-file").await?,
@@ -266,14 +266,14 @@ pub(crate) async fn parse_task_update(
 
 pub(crate) fn parse_task_cancel(map: &Map<String, Value>) -> Result<TaskCancelInput, RpcError> {
     Ok(TaskCancelInput {
-        run: opt_string(map, "run")?,
-        task: req_string_any(map, &["task", "id"], "task")?,
+        run: opt_string(map, "run")?.map(Into::into),
+        task: req_string_any(map, &["task", "id"], "task")?.into(),
     })
 }
 
 pub(crate) fn parse_gate_create(map: &Map<String, Value>) -> Result<GateCreateInput, RpcError> {
     Ok(GateCreateInput {
-        task: req_string_any(map, &["task", "task-id"], "task")?,
+        task: req_string_any(map, &["task", "task-id"], "task")?.into(),
         question: opt_string(map, "question")?.unwrap_or_default(),
         options: string_list(map, "options")?,
     })
@@ -281,7 +281,7 @@ pub(crate) fn parse_gate_create(map: &Map<String, Value>) -> Result<GateCreateIn
 
 pub(crate) fn parse_gate_resolve(map: &Map<String, Value>) -> Result<GateResolveInput, RpcError> {
     Ok(GateResolveInput {
-        id: req_string_any(map, &["id", "gate", "gate-id"], "id")?,
+        id: req_string_any(map, &["id", "gate", "gate-id"], "id")?.into(),
         resolution: req_string_any(map, &["resolution", "answer"], "resolution")?,
     })
 }
@@ -290,53 +290,53 @@ pub(crate) async fn parse_worker_start(
     map: &Map<String, Value>,
 ) -> Result<WorkerStartInput, RpcError> {
     Ok(WorkerStartInput {
-        run: opt_string(map, "run")?,
-        task: opt_string(map, "task")?,
+        run: opt_string(map, "run")?.map(Into::into),
+        task: opt_string(map, "task")?.map(Into::into),
         spec: text_or_file(map, "spec", "spec-file").await?,
         task_title: opt_string_any(map, &["task-title", "title"])?,
         deps: opt_deps(map)?,
-        parent: opt_string(map, "parent")?,
+        parent: opt_string(map, "parent")?.map(Into::into),
         worktree: opt_string(map, "worktree")?,
         harness: opt_string_any(map, &["harness", "agent"])?,
         account: opt_string(map, "account")?,
         model: opt_string(map, "model")?,
         effort: opt_string(map, "effort")?,
         name: opt_string(map, "name")?,
-        retry_of: opt_string(map, "retry-of")?,
+        retry_of: opt_string(map, "retry-of")?.map(Into::into),
         review: parse_bool(map, "review")?,
         checks: string_list(map, "checks")?,
-        request_id: opt_string_any(map, &["retry-request", "request-id"])?,
+        request_id: opt_string_any(map, &["retry-request", "request-id"])?.map(Into::into),
     })
 }
 
 pub(crate) fn parse_worker_list(map: &Map<String, Value>) -> Result<WorkerListInput, RpcError> {
     Ok(WorkerListInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         limit: opt_usize(map, "limit")?,
     })
 }
 
 pub(crate) async fn parse_send(map: &Map<String, Value>) -> Result<SendInput, RpcError> {
     Ok(SendInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         from: opt_string(map, "from")?,
         to: opt_string(map, "to")?,
         msg_type: opt_string_any(map, &["type", "msg-type"])?,
         subject: opt_string(map, "subject")?,
         body: text_or_file(map, "body", "body-file").await?,
-        task_id: opt_string(map, "task-id")?,
-        dispatch_id: opt_string(map, "dispatch-id")?,
+        task_id: opt_string(map, "task-id")?.map(Into::into),
+        dispatch_id: opt_string(map, "dispatch-id")?.map(Into::into),
         priority: opt_string(map, "priority")?,
         outcome: opt_string(map, "outcome")?,
         files_modified: string_list(map, "files-modified")?,
         report_path: opt_string(map, "report-path")?,
-        request_id: opt_string_any(map, &["retry-request", "request-id"])?,
+        request_id: opt_string_any(map, &["retry-request", "request-id"])?.map(Into::into),
     })
 }
 
 pub(crate) fn parse_ask(map: &Map<String, Value>) -> Result<AskInput, RpcError> {
     Ok(AskInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         from: opt_string(map, "from")?,
         question: opt_string(map, "question")?.unwrap_or_default(),
         options: string_list(map, "options")?,
@@ -347,7 +347,7 @@ pub(crate) fn parse_ask(map: &Map<String, Value>) -> Result<AskInput, RpcError> 
 
 pub(crate) async fn parse_reply(map: &Map<String, Value>) -> Result<ReplyInput, RpcError> {
     Ok(ReplyInput {
-        id: req_string_any(map, &["id"], "id")?,
+        id: req_string_any(map, &["id"], "id")?.into(),
         body: text_or_file(map, "body", "body-file")
             .await?
             .unwrap_or_default(),
@@ -356,7 +356,7 @@ pub(crate) async fn parse_reply(map: &Map<String, Value>) -> Result<ReplyInput, 
 
 pub(crate) fn parse_check(map: &Map<String, Value>) -> Result<CheckInput, RpcError> {
     Ok(CheckInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         peek: parse_bool(map, "peek")?,
         wait: parse_bool(map, "wait")?,
         timeout_ms: opt_u64(map, "timeout-ms")?,
@@ -366,7 +366,7 @@ pub(crate) fn parse_check(map: &Map<String, Value>) -> Result<CheckInput, RpcErr
 
 pub(crate) fn parse_inbox(map: &Map<String, Value>) -> Result<InboxInput, RpcError> {
     Ok(InboxInput {
-        run: opt_string(map, "run")?,
+        run: opt_string(map, "run")?.map(Into::into),
         limit: opt_usize(map, "limit")?,
     })
 }
@@ -375,9 +375,9 @@ pub(crate) fn parse_dispatch_selector(
     map: &Map<String, Value>,
 ) -> Result<DispatchSelector, RpcError> {
     Ok(DispatchSelector {
-        run: opt_string(map, "run")?,
-        dispatch: opt_string_any(map, &["dispatch", "dispatch-id"])?,
-        task: opt_string_any(map, &["task", "task-id"])?,
+        run: opt_string(map, "run")?.map(Into::into),
+        dispatch: opt_string_any(map, &["dispatch", "dispatch-id"])?.map(Into::into),
+        task: opt_string_any(map, &["task", "task-id"])?.map(Into::into),
     })
 }
 

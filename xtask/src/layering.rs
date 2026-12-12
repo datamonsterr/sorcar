@@ -1,5 +1,6 @@
 //! `cargo xtask layering`: enforce crate layering (gpui restricted to `sorcar-ui` and
-//! `sorcar-app`, `so-harness`/`so-testkit` restricted to dev or optional deps, and
+//! `sorcar-app`, normal `so-supervisor` dependencies restricted to `sorcar-so`,
+//! `so-harness`/`so-testkit` restricted to dev or optional deps, and
 //! `sorcar-orchestration` engine/dag free of `so_core`/`so_supervisor` paths).
 
 use std::path::Path;
@@ -38,7 +39,8 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
     found.extend(source_violations(root)?);
     if found.is_empty() {
         println!(
-            "layering: only {} depend on gpui; no normal so-harness/so-testkit deps; \
+            "layering: only {} depend on gpui; only sorcar-so has normal so-supervisor deps; \
+             no normal so-harness/so-testkit deps; \
              engine/dag free of so_core/so_supervisor",
             GPUI_ALLOWED.join(" and ")
         );
@@ -54,8 +56,8 @@ pub(crate) fn is_gpui(name: &str) -> bool {
 }
 
 /// Parses `cargo metadata --no-deps` JSON and lists direct gpui dependencies (any kind) of
-/// workspace crates outside [`GPUI_ALLOWED`], plus normal non-optional `so-harness`/`so-testkit`
-/// dependencies (QUAL-031).
+/// workspace crates outside [`GPUI_ALLOWED`], normal `so-supervisor` dependencies outside
+/// `sorcar-so` (QUAL-001), and normal non-optional `so-harness`/`so-testkit` dependencies (QUAL-031).
 pub(crate) fn violations(metadata_json: &str) -> Result<Vec<String>, String> {
     let metadata: Metadata =
         serde_json::from_str(metadata_json).map_err(|e| format!("bad cargo metadata: {e}"))?;
@@ -70,6 +72,17 @@ pub(crate) fn violations(metadata_json: &str) -> Result<Vec<String>, String> {
                     GPUI_ALLOWED.join(" and ")
                 ));
             }
+        }
+        if package.name != "sorcar-so"
+            && package
+                .dependencies
+                .iter()
+                .any(|d| d.name == "so-supervisor" && d.kind.is_none())
+        {
+            out.push(format!(
+                "{} depends on so-supervisor as a normal dependency; only sorcar-so may do so",
+                package.name
+            ));
         }
         for dep in package.dependencies.iter().filter(|d| {
             matches!(d.name.as_str(), "so-harness" | "so-testkit")
@@ -215,6 +228,41 @@ mod tests {
         assert!(is_gpui("gpui_platform"));
         assert!(is_gpui("gpui-macros"));
         assert!(!is_gpui("gpuix"));
+    }
+
+    #[test]
+    fn qual_001_so_supervisor_normal_dep_outside_sorcar_so_fails() {
+        let json = serde_json::json!({
+            "packages": [
+                {
+                    "name": "sorcar-agents",
+                    "dependencies": [{ "name": "so-supervisor", "kind": null, "optional": true }]
+                },
+                {
+                    "name": "sorcar-so",
+                    "dependencies": [{ "name": "so-supervisor", "kind": null }]
+                }
+            ]
+        })
+        .to_string();
+        let found = violations(&json).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("sorcar-agents") && found[0].contains("so-supervisor"));
+    }
+
+    #[test]
+    fn qual_001_so_supervisor_dev_dep_passes() {
+        let json = serde_json::json!({
+            "packages": [{
+                "name": "sorcar-app",
+                "dependencies": [
+                    { "name": "so-supervisor", "kind": "dev" },
+                    { "name": "so-supervisor", "kind": "build" }
+                ]
+            }]
+        })
+        .to_string();
+        assert!(violations(&json).unwrap().is_empty());
     }
 
     #[test]

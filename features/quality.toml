@@ -11,7 +11,7 @@
 [[feature]]
 id = "QUAL-001"
 title = "One SO adapter: only sorcar-so talks to so-supervisor"
-source = "audit: crates/sorcar-orchestration/Cargo.toml:20 and crates/sorcar-orchestration/src/so_backend.rs:1-582 duplicate crates/sorcar-so/src/connection.rs (second SupervisorClient wrapper, second SoError backend.rs:20 vs sorcar-so/src/error.rs:8, second SoEvent backend.rs:294 vs connection.rs:41)"
+source = "audit: crates/sorcar-orchestration/Cargo.toml:20 and crates/sorcar-orchestration/src/so_backend.rs (582 lines at the audit; now a thin trait impl) duplicate crates/sorcar-so/src/connection.rs (second SupervisorClient wrapper, second SoError backend.rs:20 vs sorcar-so/src/error.rs:8, second SoEvent backend.rs:294 vs connection.rs:41)"
 acceptance = [
   "given cargo metadata, when `cargo xtask layering` runs, then it fails if any workspace crate other than sorcar-so has a normal (non-dev) dependency on so-supervisor",
   "given the workspace sources, when the duplicate-type check runs, then SoError and SoEvent are each defined in exactly one crate",
@@ -20,11 +20,12 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-002"
 title = "No duplicated public types across crates"
-source = "audit: ErrorCode in crates/sorcar-core/src/error.rs:6, crates/sorcar-rpc/src/proto.rs:14, crates/sorcar-terminal/src/protocol/messages.rs:299; Request/Response/Listener/Endpoint in sorcar-rpc and sorcar-terminal/src/protocol; SpawnSpec in sorcar-orchestration/src/backend.rs:125 and sorcar-terminal/src/session.rs:21"
+source = "audit: ErrorCode in crates/sorcar-core/src/error.rs:6, crates/sorcar-rpc/src/proto.rs:14, crates/sorcar-terminal/src/protocol/messages.rs:299; Request/Response/Listener/Endpoint in sorcar-rpc and sorcar-terminal/src/protocol; SpawnSpec in sorcar-so/src/runs.rs (moved from sorcar-orchestration's backend) and sorcar-terminal/src/session.rs:21"
 acceptance = [
   "given the workspace sources, when `cargo xtask ci` runs the dup-types step, then it fails when two workspace crates define a `pub struct`/`pub enum` with the same name that is not listed in xtask/allow/dup-types.txt",
   "given xtask/allow/dup-types.txt, when an entry no longer matches a duplicate, then the dup-types step fails so the allowlist only shrinks",
@@ -59,6 +60,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-005"
@@ -100,7 +102,7 @@ priority = "p2"
 [[feature]]
 id = "QUAL-008"
 title = "One SQLite layer with versioned migrations"
-source = "audit: crates/sorcar-agents/src/store.rs:35-61,105-113 opens its own chats.db (crates/sorcar-runtime/src/lib.rs:57) with CREATE TABLE IF NOT EXISTS and no schema version, beside sorcar-core's migrated store (crates/sorcar-core/src/store/migrations.rs:41); crates/sorcar-core/src/store/mod.rs:58 'callers must not change the schema' is prose only"
+source = "audit: crates/sorcar-agents/src/store/mod.rs (then a single store file) opened its own chats.db (crates/sorcar-runtime/src/lib.rs:57) with CREATE TABLE IF NOT EXISTS and no schema version, beside sorcar-core's migrated store (crates/sorcar-core/src/store/migrations.rs:41); crates/sorcar-core/src/store/mod.rs:58 'callers must not change the schema' is prose only"
 acceptance = [
   "given the workspace sources, when the sql step of `cargo xtask ci` runs, then `CREATE TABLE` or `ALTER TABLE` outside a migrations module, or `Connection::open` outside sorcar-core/src/store, fails the gate",
   "given a chats.db written by the current schema, when the store opens it after the migration, then PRAGMA user_version equals the number of chat migrations and every row is readable",
@@ -109,6 +111,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-009"
@@ -140,7 +143,7 @@ status = "done"
 [[feature]]
 id = "QUAL-011"
 title = "Crate manifests are uniform"
-source = "audit: mixed `{ path = \"../x\" }` and `x.workspace = true` deps (crates/sorcar-agents-rpc/Cargo.toml, crates/sorcar-ui/Cargo.toml); test features named both `test-fake` (crates/sorcar-orchestration/Cargo.toml:15) and `test-support` (crates/sorcar-so); #[allow(dead_code)] at crates/sorcar-git/src/lib.rs:20 and crates/sorcar-orchestration/src/so_backend.rs:171"
+source = "audit: mixed `{ path = \"../x\" }` and `x.workspace = true` deps (crates/sorcar-agents-rpc/Cargo.toml, crates/sorcar-ui/Cargo.toml); test features named both `test-fake` (crates/sorcar-orchestration/Cargo.toml:15) and `test-support` (crates/sorcar-so); #[allow(dead_code)] at crates/sorcar-git/src/lib.rs:20 and in so_backend.rs at the audit (since removed)"
 acceptance = [
   "given every crates/*/Cargo.toml, when the manifest step of `cargo xtask ci` runs, then a dependency on a workspace crate or on a crate listed in [workspace.dependencies] that does not use `workspace = true` fails the gate",
   "given every crate manifest, when the manifest step runs, then a feature whose name starts with `test` other than `test-support` fails the gate",
@@ -188,6 +191,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 # ---------------------------------------------------------------------------------------------
 # 2. UI/UX

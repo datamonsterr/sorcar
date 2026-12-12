@@ -18,7 +18,7 @@ pub fn so_workspaces(run_id: &str, dispatches: &[Dispatch]) -> Vec<Workspace> {
                 name: dispatch
                     .branch
                     .clone()
-                    .unwrap_or_else(|| dispatch.task_id.clone()),
+                    .unwrap_or_else(|| dispatch.task_id.to_string()),
                 name_pinned: false,
                 branch: dispatch.branch.clone(),
                 path: PathBuf::from(path),
@@ -26,7 +26,7 @@ pub fn so_workspaces(run_id: &str, dispatches: &[Dispatch]) -> Vec<Workspace> {
                 missing: false,
                 unread: false,
                 so_owner: Some(SoOwner {
-                    run_id: run_id.to_owned(),
+                    run_id: run_id.into(),
                     task_id: dispatch.task_id.clone(),
                     so_run_id: dispatch.so_run_id.clone(),
                     branch: dispatch.branch.clone(),

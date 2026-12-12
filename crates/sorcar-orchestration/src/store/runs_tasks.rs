@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
+use sorcar_core::{RunId, TaskId};
 
 use crate::error::Result;
 use crate::model::{Run, RunStatus, Task, TaskStatus};
@@ -31,7 +32,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Fetches a run by id.
-    pub fn get_run(&self, id: &str) -> Result<Option<Run>> {
+    pub fn get_run(&self, id: &RunId) -> Result<Option<Run>> {
         let sql = format!("SELECT {RUN_COLS} FROM orch_runs WHERE id = ?1");
         Ok(self.conn.query_row(&sql, [id], row_to_run).optional()?)
     }
@@ -89,7 +90,7 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Fetches a task by id.
-    pub fn get_task(&self, id: &str) -> Result<Option<Task>> {
+    pub fn get_task(&self, id: &TaskId) -> Result<Option<Task>> {
         let sql = format!("SELECT {TASK_COLS} FROM orch_tasks WHERE id = ?1");
         Ok(self.conn.query_row(&sql, [id], row_to_task).optional()?)
     }
@@ -120,7 +121,7 @@ impl<'c> OrchStore<'c> {
     /// Lists tasks filtered by optional `run_id` and/or `status`, ordered oldest first.
     pub fn list_tasks(
         &self,
-        run_id: Option<&str>,
+        run_id: Option<&RunId>,
         status: Option<TaskStatus>,
     ) -> Result<Vec<Task>> {
         match (run_id, status) {
@@ -164,17 +165,17 @@ impl<'c> OrchStore<'c> {
     }
 
     /// Reads dependency task ids for `task_id` from `orch_task_deps`.
-    pub fn get_deps(&self, task_id: &str) -> Result<Vec<String>> {
+    pub fn get_deps(&self, task_id: &TaskId) -> Result<Vec<TaskId>> {
         let mut stmt = self
             .conn
             .prepare("SELECT dep_id FROM orch_task_deps WHERE task_id = ?1 ORDER BY rowid ASC")?;
-        let rows = stmt.query_map([task_id], |row| row.get::<_, String>(0))?;
+        let rows = stmt.query_map([task_id], |row| row.get::<_, TaskId>(0))?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
             .map_err(Into::into)
     }
 
     /// Replaces the dependency list for `task_id` in both `orch_tasks` and `orch_task_deps`.
-    pub fn replace_deps(&self, task_id: &str, deps: &[String]) -> Result<()> {
+    pub fn replace_deps(&self, task_id: &TaskId, deps: &[TaskId]) -> Result<()> {
         let deps_json = serde_json::to_string(deps)?;
         self.conn.execute(
             "UPDATE orch_tasks SET deps = ?1 WHERE id = ?2",
@@ -183,7 +184,7 @@ impl<'c> OrchStore<'c> {
         self.sync_task_deps_table(task_id, deps)
     }
 
-    fn sync_task_deps_table(&self, task_id: &str, deps: &[String]) -> Result<()> {
+    fn sync_task_deps_table(&self, task_id: &TaskId, deps: &[TaskId]) -> Result<()> {
         self.conn
             .execute("DELETE FROM orch_task_deps WHERE task_id = ?1", [task_id])?;
         let mut stmt = self
@@ -216,7 +217,7 @@ fn row_to_task(row: &Row<'_>) -> rusqlite::Result<Task> {
     let status = parse_enum(&status_str, TaskStatus::parse, "TaskStatus")
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
     let deps_json: String = row.get(6)?;
-    let deps: Vec<String> =
+    let deps: Vec<TaskId> =
         parse_json(&deps_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
     let series_raw: i64 = row.get(10)?;
     let attempt_series = to_u32(series_raw, "attempt_series")

@@ -6,6 +6,4 @@ ErrorCode  # sorcar-core, sorcar-rpc, sorcar-terminal
 Listener   # sorcar-rpc, sorcar-terminal
 Request    # sorcar-rpc, sorcar-terminal
 Response   # sorcar-rpc, sorcar-terminal
-SoError    # sorcar-orchestration, sorcar-so
-SoEvent    # sorcar-orchestration, sorcar-so
-SpawnSpec  # sorcar-orchestration, sorcar-terminal
+SpawnSpec  # sorcar-so, sorcar-terminal

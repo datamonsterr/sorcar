@@ -16,9 +16,16 @@ use crate::naming;
 use crate::types::{Project, ProjectId, ProjectKind, Workspace, WorkspaceId, WorkspaceSelector};
 use crate::{CoreError, ErrorCode, error::Result};
 
+pub use migrations::{Migrations, open_sqlite, open_sqlite_in_memory};
 pub use selectors::selector_suggestions;
 
 const ACTIVE_WORKSPACE_KEY: &str = "active_workspace_id";
+const FILE_PRAGMAS: &[&str] = &[
+    "PRAGMA foreign_keys = ON;",
+    "PRAGMA busy_timeout = 5000;",
+    "PRAGMA journal_mode = WAL;",
+];
+const MEMORY_PRAGMAS: &[&str] = &["PRAGMA foreign_keys = ON;", "PRAGMA busy_timeout = 5000;"];
 
 /// SQLite-backed persistence for sorcar projects, workspaces and app state.
 pub struct Store {
@@ -34,23 +41,13 @@ impl fmt::Debug for Store {
 impl Store {
     /// Opens (or creates) the SQLite database at `path` and runs any pending migrations.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut conn = Connection::open(path)?;
-        configure_connection(&conn, true)?;
-        migrations::migrate(&mut conn)?;
+        let conn = open_sqlite(path, FILE_PRAGMAS, &migrations::MIGRATIONS)?;
         Ok(Self { conn })
     }
 
     /// Opens an ephemeral in-memory SQLite database and runs all migrations.
     pub fn open_in_memory() -> Result<Self> {
-        let mut conn = Connection::open_in_memory()?;
-        configure_connection(&conn, false)?;
-        migrations::migrate(&mut conn)?;
+        let conn = open_sqlite_in_memory(MEMORY_PRAGMAS, &migrations::MIGRATIONS)?;
         Ok(Self { conn })
     }
 
@@ -409,14 +406,6 @@ impl Store {
     ) -> Result<Workspace> {
         selectors::resolve_parsed(self, selector, cwd)
     }
-}
-
-fn configure_connection(conn: &Connection, file_backed: bool) -> Result<()> {
-    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
-    if file_backed {
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-    }
-    Ok(())
 }
 
 fn sanitize_stored_workspace_name(name: &str, branch: Option<&str>) -> Result<String> {

@@ -134,7 +134,7 @@ pub(crate) fn register_all<B: SoBackend>(
         inner,
         "orchestration.convergence",
         |engine, map| async move {
-            let run = opt_string(&map, "run")?;
+            let run = opt_string(&map, "run")?.map(Into::into);
             engine_res(engine.convergence(run).await)
         },
     )?;
@@ -143,7 +143,7 @@ pub(crate) fn register_all<B: SoBackend>(
         inner,
         "orchestration.board",
         |engine, map| async move {
-            let run = opt_string(&map, "run")?;
+            let run = opt_string(&map, "run")?.map(Into::into);
             engine_res(engine.board(run).await)
         },
     )?;

@@ -16,7 +16,6 @@ gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-core = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-accounts = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
-so-harness = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-testkit = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
@@ -37,6 +36,7 @@ sorcar-runtime = { path = "crates/sorcar-runtime" }
 sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
+sorcar-so = { path = "crates/sorcar-so" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal", "process"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"

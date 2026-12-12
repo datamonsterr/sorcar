@@ -3,6 +3,8 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use sorcar_core::DispatchId;
+
 use crate::backend::{SoBackend, SoEvent, SoEventKind, SoRunInfo, SoRunState, SoSession};
 use crate::engine::state::{
     complete_dispatch, escalate, get_task, insert_message, new_message, settle_terminal,
@@ -71,7 +73,7 @@ fn apply_event(conn: &Connection, event: &SoEvent) -> Result<(Followup, bool)> {
     if !store.mark_event_seen(&event.id, event.ts_ms)? {
         return Ok((Followup::None, false));
     }
-    let Some(so_run) = event.run_id.as_deref() else {
+    let Some(so_run) = event.run_id.as_ref() else {
         return Ok((Followup::None, false));
     };
     let Some(mut d) = store.find_dispatch_by_so_run_id(so_run)? else {
@@ -162,7 +164,7 @@ fn apply_event(conn: &Connection, event: &SoEvent) -> Result<(Followup, bool)> {
             for q in store.list_messages_for_run(&d.run_id, COORDINATOR, false)? {
                 if q.msg_type == MessageType::Question
                     && !q.answered
-                    && q.so_run_id.as_deref() == Some(so_run)
+                    && q.so_run_id.as_ref() == Some(so_run)
                 {
                     store.mark_message_answered(&q.id)?;
                 }
@@ -239,7 +241,7 @@ fn apply_event(conn: &Connection, event: &SoEvent) -> Result<(Followup, bool)> {
 
 /// Marks a dispatch whose SO run is unknown as lost, returns its task to ready and escalates
 /// (ORCH-028).
-fn mark_lost(conn: &Connection, dispatch_id: &str, detail: &str) -> Result<bool> {
+fn mark_lost(conn: &Connection, dispatch_id: &DispatchId, detail: &str) -> Result<bool> {
     let store = OrchStore::new(conn);
     let Some(mut d) = store.get_dispatch(dispatch_id)? else {
         return Ok(false);
@@ -287,7 +289,7 @@ impl<B: SoBackend> Orchestrator<B> {
         let mut state = state;
         if state.is_none() || (state == Some(SoRunState::Succeeded) && summary.is_none()) {
             let session = self
-                .session_for(&dispatch.run_id, dispatch.so_session_id.as_deref())
+                .session_for(&dispatch.run_id, dispatch.so_session_id.as_ref())
                 .await?;
             if let Ok(info) = session.get_run(&dispatch.so_run_id, false).await {
                 state = state.or(Some(info.state));
@@ -353,7 +355,7 @@ impl<B: SoBackend> Orchestrator<B> {
                 }
                 Err(e) if e.is_not_found() => {
                     let changed = self
-                        .with_store(|conn| mark_lost(conn, &d.id, &e.message))
+                        .with_store(|conn| mark_lost(conn, &d.id, &e.into_message()))
                         .await?;
                     if changed {
                         self.wake_inbox();
