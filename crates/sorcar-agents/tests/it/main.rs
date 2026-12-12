@@ -4,6 +4,7 @@
 #[cfg(unix)]
 mod acct_support;
 mod common;
+#[cfg(unix)]
 mod service_support;
 
 mod acct_accounts;
