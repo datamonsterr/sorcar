@@ -104,10 +104,21 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
     let (listener, endpoint) = Listener::bind(&profile, &runtime_id)?;
     assert_eq!(endpoint.kind, EndpointKind::NamedPipe);
 
-    let escaped_path = endpoint.path.replace('\'', "''");
-    let ps_cmd = format!("(Get-Acl -LiteralPath '{escaped_path}').Sddl");
+    // Read the DACL from a client connection: Get-Acl on a \\.\pipe\ path returns an empty SDDL
+    // (PR #1 Windows CI), while PipeStream.GetAccessControl reads the pipe's own descriptor.
+    let pipe_name = endpoint
+        .path
+        .strip_prefix(r"\\.\pipe\")
+        .ok_or_else(|| format!("unexpected pipe path `{}`", endpoint.path))?
+        .replace('\'', "''");
+    let ps_cmd = format!(
+        "$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '{pipe_name}', \
+         [System.IO.Pipes.PipeDirection]::InOut); $c.Connect(5000); \
+         $c.GetAccessControl().GetSecurityDescriptorSddlForm(\
+         [System.Security.AccessControl.AccessControlSections]::Access); $c.Dispose()"
+    );
     // PSModulePath from a PowerShell 7 parent (the CI shell) points Windows PowerShell 5.1 at
-    // modules it cannot load, so Get-Acl fails to autoload; let it build its own default.
+    // modules it cannot load; let it build its own default.
     let output = Command::new("powershell.exe")
         .env_remove("PSModulePath")
         .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
@@ -115,7 +126,7 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("PowerShell Get-Acl failed: {stderr}").into());
+        return Err(format!("PowerShell pipe ACL read failed: {stderr}").into());
     }
 
     let sddl = String::from_utf8(output.stdout)?.trim().to_string();
