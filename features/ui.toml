@@ -202,7 +202,7 @@ id = "UI-016"
 title = "Terminal rendering and selection"
 source = "orca: src/main/daemon/emulation"
 acceptance = [
-  "given a terminal grid fixture with colours and wide glyphs, when rendered by GPUI, then a pixel snapshot matches the golden image within tolerance",
+  "given a terminal grid fixture with colours and wide glyphs, when rendered by GPUI, then the laid-out element tree has one text run per style span with the fixture's foreground and background colours, every cell sits at column x cell width, and each wide glyph spans exactly two cell widths (layout-tree assertion; gpui 0.3 TestPlatform has no screen capture, so no pixel snapshot)",
   "given a mouse drag over two lines, when copied, then the clipboard contains exactly those lines' text without trailing padding",
 ]
 headless = false
