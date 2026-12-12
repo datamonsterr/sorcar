@@ -112,4 +112,7 @@ jobs:
           cargo xtask bundle-config --binaries-dir target/stub --out-dir target/bundles
           cargo packager --config target/bundles/packager.json --formats deb
           dpkg-deb --info target/bundles/*.deb
-          dpkg-deb --contents target/bundles/*.deb | grep -q './usr/bin/sorcar-app'
+          # cargo-packager writes tar entries without a leading ./ (usr/bin/..., not ./usr/bin/...).
+          contents="$(dpkg-deb --contents target/bundles/*.deb)"
+          echo "$contents"
+          grep -Eq '(^|[[:space:]])(\./)?usr/bin/sorcar-app$' <<<"$contents"
