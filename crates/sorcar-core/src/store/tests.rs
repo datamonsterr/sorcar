@@ -578,7 +578,12 @@ fn ws_010_selector_suggestions() {
         selector_suggestions("foo"),
         vec!["name:foo".to_string(), "branch:foo".to_string()]
     );
-    assert_eq!(selector_suggestions("/x/y"), vec!["path:/x/y".to_string()]);
+    // An absolute path on this OS (`/x/y` is relative on Windows).
+    let absolute = std::env::temp_dir().join("x").display().to_string();
+    assert_eq!(
+        selector_suggestions(&absolute),
+        vec![format!("path:{absolute}")]
+    );
     assert!(selector_suggestions("active").is_empty());
     assert!(selector_suggestions("current").is_empty());
     assert!(selector_suggestions("id:w1").is_empty());
