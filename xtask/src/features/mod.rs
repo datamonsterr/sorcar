@@ -10,10 +10,14 @@ mod schema;
 
 use std::path::Path;
 
-use check::{evaluate, parse_test_list};
-use schema::{Feature, parse_all};
+use check::{check_oracle, evaluate, merge_verdicts, parse_test_list};
+use report::OracleSummary;
+use schema::{Feature, Parity, Status, parse_all};
 
+use crate::allowlist::Allowlist;
 use crate::util;
+
+const ALLOWLIST_NAME: &str = "oracle-parity";
 
 /// Runs the check against the real workspace.
 pub(crate) fn run(root: &Path) -> Result<(), String> {
@@ -21,8 +25,35 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
     let tests = list_tests(root, false)?;
     let ignored = list_tests(root, true)?;
     let outcome = evaluate(&features, &tests, &ignored);
-    println!("{}", report::render(&features, &outcome));
-    outcome.verdict()
+    let allowlist = Allowlist::load(root, ALLOWLIST_NAME)?;
+    let oracle_violations = check_oracle(&features, &tests, |id| has_oracle_recording(root, id));
+    let oracle_verdict = allowlist.check(ALLOWLIST_NAME, &oracle_violations);
+    let oracle_summary =
+        summarize_oracle(&features, &allowlist, |id| has_oracle_recording(root, id));
+    println!("{}", report::render(&features, &outcome, oracle_summary));
+    merge_verdicts(&outcome, oracle_verdict)
+}
+
+fn has_oracle_recording(root: &Path, id: &str) -> bool {
+    let path = root.join("parity").join(id).join("cases.jsonl");
+    std::fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
+fn summarize_oracle(
+    features: &[Feature],
+    allowlist: &Allowlist,
+    has_recording: impl Fn(&str) -> bool,
+) -> OracleSummary {
+    let done_oracle: Vec<&Feature> = features
+        .iter()
+        .filter(|f| f.status == Status::Done && f.parity == Parity::Oracle)
+        .collect();
+    let with_recordings = done_oracle.iter().filter(|f| has_recording(&f.id)).count();
+    OracleSummary {
+        done: done_oracle.len(),
+        with_recordings,
+        allowlisted: allowlist.keys.len(),
+    }
 }
 
 /// Parses and validates every `*.toml` file in `dir`, in file-name order.
@@ -76,5 +107,14 @@ mod tests {
         let boot = features.iter().find(|f| f.id == "BOOT-001").unwrap();
         assert_eq!(boot.status, Status::Done);
         assert!(features.len() > 1);
+    }
+
+    #[test]
+    fn qual_045_the_real_allowlist_matches_the_catalogue() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let features = load_dir(&root.join("features")).unwrap();
+        let allowlist = Allowlist::load(&root, ALLOWLIST_NAME).unwrap();
+        let violations = check_oracle(&features, &[], |id| has_oracle_recording(&root, id));
+        allowlist.check(ALLOWLIST_NAME, &violations).unwrap();
     }
 }
