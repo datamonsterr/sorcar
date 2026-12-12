@@ -299,7 +299,8 @@ async fn cli_010_workspace_create_prints_id_and_path() -> TestResult {
     assert!(!id_a.is_empty());
     assert!(Path::new(path_a).exists());
     assert!(stdout.contains(id_a));
-    assert!(stdout.contains(path_a));
+    // The output is JSON: a Windows path appears with its backslashes escaped.
+    assert!(stdout.contains(&serde_json::to_string(path_a)?));
 
     let json_out = run_cli(
         &rt.home,

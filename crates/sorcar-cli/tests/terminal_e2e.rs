@@ -510,8 +510,10 @@ async fn cli_012_terminal_wait_for_exit_prints_exit_code() -> TestResult {
             "--terminal",
             &handle,
             "--for-exit",
+            // cmd.exe prints no ready marker, so the command is typed only after the 5 s
+            // ready timeout (launch.rs DEFAULT_READY_TIMEOUT, as Orca); allow for it.
             "--timeout-ms",
-            "5000",
+            "15000",
             "--json",
         ],
     )
