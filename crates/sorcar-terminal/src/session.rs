@@ -84,7 +84,8 @@ impl std::error::Error for SessionError {}
 /// A live, in-process PTY session.
 pub struct PtySession {
     pid: Option<u32>,
-    master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
+    /// `None` once the child has exited: the waiter releases it (see `spawn`).
+    master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     state: Arc<(Mutex<SessionState>, Condvar)>,
     #[cfg(unix)]
@@ -130,7 +131,8 @@ impl PtySession {
             .master
             .take_writer()
             .map_err(|error| SessionError::Spawn(error.to_string()))?;
-        let master: Arc<Mutex<Box<dyn MasterPty + Send>>> = Arc::new(Mutex::new(pair.master));
+        let master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>> =
+            Arc::new(Mutex::new(Some(pair.master)));
         let writer = Arc::new(Mutex::new(writer));
         let state = Arc::new((Mutex::new(SessionState::Running), Condvar::new()));
         let output_callback: OutputCallback = Arc::new(Mutex::new(Box::new(on_output)));
@@ -209,10 +211,18 @@ impl PtySession {
             .map_err(SessionError::Io)?;
 
         let wait_state = Arc::clone(&state);
+        let wait_master = Arc::clone(&master);
         thread::Builder::new()
             .name("sorcar-pty-waiter".into())
             .spawn(move || {
                 let result = child.wait();
+                // Release the PTY master before draining the reader: a Windows ConPTY reader
+                // reaches EOF only after ClosePseudoConsole, which runs when the master drops,
+                // so joining first would never report the exit. The reader keeps its own
+                // handle and still drains the remaining output.
+                if let Ok(mut master) = wait_master.lock() {
+                    master.take();
+                }
                 let _ = reader_thread.join();
                 let exit = result.map(exit_info).unwrap_or(ExitInfo {
                     code: None,
@@ -245,9 +255,13 @@ impl PtySession {
         writer.write(bytes).map_err(SessionError::Io)
     }
 
-    /// Resize the PTY to the requested column and row dimensions.
+    /// Resize the PTY to the requested column and row dimensions (a no-op once exited).
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), SessionError> {
         let master = self.master.lock().map_err(|_| SessionError::LockPoisoned)?;
+        // An exited session has released its PTY; there is nothing left to resize.
+        let Some(master) = master.as_ref() else {
+            return Ok(());
+        };
         master
             .resize(PtySize {
                 rows,
@@ -270,6 +284,7 @@ impl PtySession {
         {
             let master = self.master.lock().ok()?;
             master
+                .as_ref()?
                 .process_group_leader()
                 .and_then(|pid| u32::try_from(pid).ok())
         }
