@@ -1,6 +1,11 @@
 //! ACCT-003: manual and SO-run sign-in against a real in-process SO supervisor.
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 mod acct_support;
 

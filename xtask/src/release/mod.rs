@@ -14,10 +14,10 @@ mod checks;
 mod tests;
 mod yaml;
 
-pub use checks::*;
+pub(crate) use checks::*;
 
 /// Targets dist must build `sorcar` and `sorcar-ptyd` for.
-pub const TARGETS: [&str; 5] = [
+pub(crate) const TARGETS: [&str; 5] = [
     "aarch64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-apple-darwin",
@@ -26,14 +26,14 @@ pub const TARGETS: [&str; 5] = [
 ];
 
 /// Packages dist distributes, with the binary each one ships.
-pub const DIST_PACKAGES: [(&str, &str); 2] =
+pub(crate) const DIST_PACKAGES: [(&str, &str); 2] =
     [("sorcar-cli", "sorcar"), ("sorcar-ptyd", "sorcar-ptyd")];
 
 /// The package that carries the vX.Y.Z tag, the GitHub Release and CHANGELOG.md.
-pub const TAG_PACKAGE: &str = "sorcar-cli";
+pub(crate) const TAG_PACKAGE: &str = "sorcar-cli";
 
 /// Workflows of the release pipeline; every `uses:` is SHA-pinned and every job has a timeout.
-pub const WORKFLOWS: [&str; 6] = [
+pub(crate) const WORKFLOWS: [&str; 6] = [
     "release.yml",
     "release-bundles.yml",
     "release-check.yml",
@@ -43,7 +43,7 @@ pub const WORKFLOWS: [&str; 6] = [
 ];
 
 /// Files whose change must trigger release-dry-run.yml (each matched by one of its `paths`).
-pub const DRY_RUN_PATHS: [&str; 9] = [
+pub(crate) const DRY_RUN_PATHS: [&str; 9] = [
     "Cargo.toml",
     "dist-workspace.toml",
     "release-plz.toml",
@@ -56,13 +56,13 @@ pub const DRY_RUN_PATHS: [&str; 9] = [
 ];
 
 /// Bundle formats per runner OS in release-bundles.yml.
-pub const BUNDLE_FORMATS: [&str; 3] = ["deb,appimage", "dmg", "wix"];
+pub(crate) const BUNDLE_FORMATS: [&str; 3] = ["deb,appimage", "dmg", "wix"];
 
 const USAGE: &str = "usage: cargo xtask release-check [--config] [--tag vX.Y.Z]";
 const BUNDLE_USAGE: &str = "usage: cargo xtask bundle-config --binaries-dir DIR --out-dir DIR";
 
 /// `cargo xtask release-check [--config] [--tag TAG]`.
-pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut config = false;
     let mut tag = None;
     let mut rest = args.iter();
@@ -94,7 +94,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
 }
 
 /// The tag must be `v` + the workspace version, and CHANGELOG.md must have its section.
-pub fn check_tag(tag: &str, version: &str, changelog: &str) -> Vec<String> {
+pub(crate) fn check_tag(tag: &str, version: &str, changelog: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if tag != format!("v{version}") {
         problems.push(format!(
@@ -109,7 +109,7 @@ pub fn check_tag(tag: &str, version: &str, changelog: &str) -> Vec<String> {
 }
 
 /// Every cross-file rule of the release config, read from the repository at `root`.
-pub fn check_config(root: &Path) -> Vec<String> {
+pub(crate) fn check_config(root: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     let mut file = |rel: &str| match read(root, rel) {
         Ok(text) => Some(text),
@@ -171,7 +171,7 @@ pub fn check_config(root: &Path) -> Vec<String> {
 }
 
 /// `cargo xtask bundle-config --binaries-dir D --out-dir O`: writes `O/packager.json`.
-pub fn bundle_config(root: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn bundle_config(root: &Path, args: &[String]) -> Result<(), String> {
     let (binaries_dir, out_dir) = match args {
         [a, bin, b, out] if a == "--binaries-dir" && b == "--out-dir" => (bin, out),
         [b, out, a, bin] if a == "--binaries-dir" && b == "--out-dir" => (bin, out),
@@ -196,7 +196,7 @@ pub fn bundle_config(root: &Path, args: &[String]) -> Result<(), String> {
 }
 
 /// packaging/packager.toml as JSON, with the version, absolute icon paths and the build dirs.
-pub fn packager_json(
+pub(crate) fn packager_json(
     packager_toml: &str,
     version: &str,
     packaging_dir: &Path,
@@ -222,7 +222,7 @@ pub fn packager_json(
 }
 
 /// `[workspace.package] version` of the root Cargo.toml.
-pub fn workspace_version(cargo_toml: &str) -> Result<String, String> {
+pub(crate) fn workspace_version(cargo_toml: &str) -> Result<String, String> {
     let table: toml::Table = toml::from_str(cargo_toml).map_err(|e| format!("Cargo.toml: {e}"))?;
     table
         .get("workspace")

@@ -1,5 +1,4 @@
 //! GPUI shell tests for editor, diff, quick open, explorer, source control, and file operations.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::io;

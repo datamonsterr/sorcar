@@ -4,13 +4,13 @@ use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
 /// Thread and shutdown signal for the embedded runtime.
-pub struct EmbeddedRuntime {
+pub(crate) struct EmbeddedRuntime {
     stop: Sender<()>,
     thread: Option<JoinHandle<()>>,
 }
 impl EmbeddedRuntime {
     /// Starts the runtime on a dedicated thread and Tokio executor.
-    pub fn start(profile: Profile) -> Result<Self, String> {
+    pub(crate) fn start(profile: Profile) -> Result<Self, String> {
         let (ready_tx, ready_rx) = mpsc::channel();
         let (stop, stopped) = mpsc::channel();
         let thread = thread::Builder::new()
@@ -62,7 +62,7 @@ impl EmbeddedRuntime {
         }
     }
     /// Requests graceful shutdown and joins the runtime thread.
-    pub fn shutdown(mut self) {
+    pub(crate) fn shutdown(mut self) {
         let _ = self.stop.send(());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -79,7 +79,6 @@ impl Drop for EmbeddedRuntime {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 

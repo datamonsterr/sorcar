@@ -1,5 +1,5 @@
 //! The `sorcar` command-line interface.
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "command-line output goes to stdout")]
 
 use sorcar_cli::output;
 use sorcar_cli::run::run;

@@ -1,7 +1,12 @@
 //! v1 end-to-end smoke test through the runtime (Unix only: it drives a real SO supervisor).
 #![cfg(unix)]
-#![allow(missing_docs)]
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(missing_docs, reason = "test crate")]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 mod smoke_support;
 
@@ -96,6 +101,10 @@ async fn smoke_v1_end_to_end() {
     env.stop_supervisor().await;
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 async fn run_smoke(repo: &Path, profile_dir: &Path) {
     let terminal =
         TerminalModule::open(profile_dir, Some(ptyd_executable())).expect("step terminal module");

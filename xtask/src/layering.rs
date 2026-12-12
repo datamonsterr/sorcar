@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::util;
 
 /// Workspace crates allowed to depend on gpui directly.
-pub const GPUI_ALLOWED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
+pub(crate) const GPUI_ALLOWED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
 
 #[derive(Debug, Deserialize)]
 struct Metadata {
@@ -26,7 +26,7 @@ struct Dependency {
 }
 
 /// Runs the check against the real workspace.
-pub fn run(root: &Path) -> Result<(), String> {
+pub(crate) fn run(root: &Path) -> Result<(), String> {
     let json = util::cargo_output(root, &["metadata", "--format-version", "1", "--no-deps"])?;
     let violations = violations(&json)?;
     if violations.is_empty() {
@@ -41,13 +41,13 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 /// True for gpui and its family of crates (`gpui_platform`, `gpui-macros`, ...).
-pub fn is_gpui(name: &str) -> bool {
+pub(crate) fn is_gpui(name: &str) -> bool {
     name == "gpui" || name.starts_with("gpui_") || name.starts_with("gpui-")
 }
 
 /// Parses `cargo metadata --no-deps` JSON and lists direct gpui dependencies (any kind) of
 /// workspace crates outside [`GPUI_ALLOWED`].
-pub fn violations(metadata_json: &str) -> Result<Vec<String>, String> {
+pub(crate) fn violations(metadata_json: &str) -> Result<Vec<String>, String> {
     let metadata: Metadata =
         serde_json::from_str(metadata_json).map_err(|e| format!("bad cargo metadata: {e}"))?;
     let mut out = Vec::new();

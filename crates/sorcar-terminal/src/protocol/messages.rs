@@ -333,11 +333,13 @@ mod base64_bytes {
     use base64::engine::general_purpose::STANDARD;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&STANDARD.encode(bytes))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
         let encoded = String::deserialize(deserializer)?;
         STANDARD.decode(&encoded).map_err(serde::de::Error::custom)
     }
@@ -362,7 +364,7 @@ mod response_result {
         Error(ErrorBody),
     }
 
-    pub fn serialize<S: Serializer>(
+    pub(super) fn serialize<S: Serializer>(
         result: &Result<Response, ErrorBody>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
@@ -372,7 +374,7 @@ mod response_result {
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Result<Response, ErrorBody>, D::Error> {
         match WireResult::deserialize(deserializer)? {

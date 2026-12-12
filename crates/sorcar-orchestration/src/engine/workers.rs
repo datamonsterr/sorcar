@@ -22,7 +22,7 @@ use crate::preamble::{PreambleParams, worker_prompt};
 use crate::store::{OrchStore, RequestRecord};
 
 /// Default `worker-list --limit`.
-pub const WORKER_LIST_DEFAULT_LIMIT: usize = 20;
+pub(super) const WORKER_LIST_DEFAULT_LIMIT: usize = 20;
 
 /// Stable hash of a command's parameters without its `requestId` (FNV-1a 64 over canonical JSON
 /// with sorted keys), stored in the idempotency ledger (ORCH-027).
@@ -224,6 +224,10 @@ impl<B: SoBackend> Orchestrator<B> {
     /// The whole start is one serialised mutation: the store lock is held from validation
     /// through `spawn_agent` to recording the dispatch, so events for the new run wait for the
     /// dispatch row and two starts cannot both claim the task.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     pub async fn worker_start(&self, input: WorkerStartInput) -> Result<DispatchReceipt> {
         let model = non_blank(input.model.as_deref());
         let effort = non_blank(input.effort.as_deref());

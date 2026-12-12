@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
 use crate::model::terminal::selection::{CellPos, Selection};
 use sorcar_terminal::emulator::Emulator;

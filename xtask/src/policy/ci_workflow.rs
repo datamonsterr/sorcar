@@ -9,7 +9,7 @@ use super::{Report, Violation};
 use crate::ci::{Options, STEPS, Step};
 
 /// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
-pub const LINT_STEPS: [Step; 8] = [
+pub(super) const LINT_STEPS: [Step; 8] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -21,7 +21,7 @@ pub const LINT_STEPS: [Step; 8] = [
 ];
 
 /// The aggregate job branch protection requires.
-pub const CI_OK: &str = "ci-ok";
+pub(super) const CI_OK: &str = "ci-ok";
 
 /// Every OS a job runs on (`runs-on`, expanded through `matrix.os`).
 fn oses(job: &Value) -> Vec<String> {
@@ -81,7 +81,11 @@ fn truthy(v: Option<&Value>) -> bool {
 }
 
 /// Checks `ci.yml`.
-pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
+pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
     let doc = parse(file, text)?;
     let mut r = Report::new(file, text);
     let all = jobs(&doc);

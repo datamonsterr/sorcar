@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::model::layout::{
     Layout, LayoutNode, LayoutTabsExt, LayoutTreeExt, SplitAxis, SplitDirection, Tab, TabKind,
     WorkspaceLayouts,

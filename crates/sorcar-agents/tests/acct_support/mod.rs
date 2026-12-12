@@ -1,7 +1,13 @@
 //! Shared fixtures for the `acct_*` integration tests: a real in-process SO supervisor over a
 //! temp config dir (Unix only) whose config can reserve accounts, plus an `AccountService`.
 #![cfg(unix)]
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::path::Path;
 use std::time::Duration;
@@ -15,7 +21,7 @@ use sorcar_so::SoConnection;
 use sorcar_so::testing::{PROMPT, SoTestEnv, WAIT_TIMEOUT};
 
 /// A supervisor with its own config (`reserved` accounts) over a [`SoTestEnv`] directory.
-pub struct Fx {
+pub(crate) struct Fx {
     pub env: SoTestEnv,
     pub conn: SoConnection,
     pub svc: AccountService,
@@ -24,7 +30,7 @@ pub struct Fx {
 
 /// What SO reports for a Claude account without `.credentials.json`. On macOS Claude may keep
 /// its credentials in the Keychain, so SO cannot tell and reports `Unknown` there.
-pub fn claude_without_credentials() -> SignInState {
+pub(crate) fn claude_without_credentials() -> SignInState {
     if Platform::current() == Platform::MacOs {
         SignInState::Unknown
     } else {
@@ -34,11 +40,11 @@ pub fn claude_without_credentials() -> SignInState {
 
 /// Whether a Claude account without `.credentials.json` is flagged as needing sign-in
 /// (only a definite `SignedOut` is).
-pub fn claude_without_credentials_needs_sign_in() -> bool {
+pub(crate) fn claude_without_credentials_needs_sign_in() -> bool {
     claude_without_credentials() == SignInState::SignedOut
 }
 
-pub fn fast_options() -> AccountServiceOptions {
+pub(crate) fn fast_options() -> AccountServiceOptions {
     AccountServiceOptions {
         poll_interval: Duration::from_millis(100),
         status_timeout: Duration::from_secs(5),
@@ -50,14 +56,14 @@ pub fn fast_options() -> AccountServiceOptions {
 
 impl Fx {
     /// Writes no accounts; add them with `env.write_account` before or after.
-    pub async fn new(reserved: &[&str]) -> Self {
+    pub(crate) async fn new(reserved: &[&str]) -> Self {
         let env = SoTestEnv::new();
         Self::over(env, reserved).await
     }
 
     /// Starts the supervisor over `env` (call after writing accounts, or before: SO reads the
     /// account files on every call).
-    pub async fn over(env: SoTestEnv, reserved: &[&str]) -> Self {
+    pub(crate) async fn over(env: SoTestEnv, reserved: &[&str]) -> Self {
         let handle = start_supervisor(&env, reserved).await;
         let conn = SoConnection::new(env.so_config_failing_spawn());
         let mut options = fast_options();
@@ -71,7 +77,7 @@ impl Fx {
         }
     }
 
-    pub async fn stop(mut self) {
+    pub(crate) async fn stop(mut self) {
         if let Some(h) = self.handle.take() {
             drop(self.svc);
             drop(self.conn);
@@ -104,7 +110,7 @@ async fn start_supervisor(env: &SoTestEnv, reserved: &[&str]) -> SupervisorHandl
 }
 
 /// Spawn parameters that pin `account` (harness `claude`) in the test repo.
-pub fn pinned(env: &SoTestEnv, account: &str) -> SpawnParams {
+pub(crate) fn pinned(env: &SoTestEnv, account: &str) -> SpawnParams {
     SpawnParams {
         prompt: Some(PROMPT.into()),
         harness: Some("claude".into()),
@@ -117,7 +123,7 @@ pub fn pinned(env: &SoTestEnv, account: &str) -> SpawnParams {
 }
 
 /// Auto-routed spawn parameters (no harness, no account).
-pub fn auto(env: &SoTestEnv) -> SpawnParams {
+pub(crate) fn auto(env: &SoTestEnv) -> SpawnParams {
     SpawnParams {
         prompt: Some(PROMPT.into()),
         cwd: Some(env.repo().display().to_string()),
@@ -128,7 +134,7 @@ pub fn auto(env: &SoTestEnv) -> SpawnParams {
 }
 
 /// The account a run was started on.
-pub async fn run_account(conn: &SoConnection, run: &str) -> Option<String> {
+pub(crate) async fn run_account(conn: &SoConnection, run: &str) -> Option<String> {
     let params = so_core::proto::GetRunParams {
         run: run.into(),
         diff: false,
@@ -139,7 +145,7 @@ pub async fn run_account(conn: &SoConnection, run: &str) -> Option<String> {
 }
 
 /// Polls the accounts view until `done` holds; panics after `WAIT_TIMEOUT`.
-pub async fn wait_accounts(
+pub(crate) async fn wait_accounts(
     svc: &AccountService,
     mut done: impl FnMut(&AccountsView) -> bool,
 ) -> AccountsView {
@@ -158,14 +164,18 @@ pub async fn wait_accounts(
 }
 
 /// The names of all rows, sorted.
-pub fn names(v: &AccountsView) -> Vec<String> {
+pub(crate) fn names(v: &AccountsView) -> Vec<String> {
     let mut n: Vec<String> = v.rows.iter().map(|r| r.name.clone()).collect();
     n.sort();
     n
 }
 
 /// Whether `dir` (recursively) holds a file whose bytes contain `needle`, ignoring `skip`.
-pub fn tree_contains(dir: &Path, needle: &str, skip: &[&Path]) -> Option<std::path::PathBuf> {
+pub(crate) fn tree_contains(
+    dir: &Path,
+    needle: &str,
+    skip: &[&Path],
+) -> Option<std::path::PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let p = entry.path();
         if skip.contains(&p.as_path()) {

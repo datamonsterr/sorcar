@@ -16,7 +16,7 @@ use schema::{Feature, parse_all};
 use crate::util;
 
 /// Runs the check against the real workspace.
-pub fn run(root: &Path) -> Result<(), String> {
+pub(crate) fn run(root: &Path) -> Result<(), String> {
     let features = load_dir(&root.join("features"))?;
     let tests = list_tests(root, false)?;
     let ignored = list_tests(root, true)?;
@@ -26,7 +26,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 /// Parses and validates every `*.toml` file in `dir`, in file-name order.
-pub fn load_dir(dir: &Path) -> Result<Vec<Feature>, String> {
+pub(crate) fn load_dir(dir: &Path) -> Result<Vec<Feature>, String> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
         .filter_map(Result::ok)

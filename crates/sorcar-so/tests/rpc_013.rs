@@ -3,7 +3,12 @@
 //! Every test talks to a real in-process SO supervisor over a temp config dir; runs are
 //! replayed by SO's scripted `fake-harness`.
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::time::{Duration, Instant};
 

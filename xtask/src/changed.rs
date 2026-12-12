@@ -18,7 +18,7 @@ const GLOBAL_FILES: [&str; 6] = [
 /// Workspace package names whose files changed (committed, staged, unstaged or untracked)
 /// since the merge base. `None` means test everything: a global file changed or there is no
 /// merge base to compare with.
-pub fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
+pub(crate) fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
     let Some(base) = merge_base(root) else {
         eprintln!("test: no merge base with origin/main or main; testing every crate");
         return Ok(None);
@@ -34,7 +34,7 @@ pub fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
 
 /// Maps changed paths to packages. `packages` holds (name, directory relative to the root,
 /// with `/` separators; empty for a package at the root).
-pub fn affected(files: &[String], packages: &[(String, String)]) -> Option<Vec<String>> {
+pub(crate) fn affected(files: &[String], packages: &[(String, String)]) -> Option<Vec<String>> {
     let mut out = BTreeSet::new();
     for file in files {
         if GLOBAL_FILES.contains(&file.as_str()) {

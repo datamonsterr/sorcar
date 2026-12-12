@@ -18,7 +18,7 @@ use crate::model::{
 use crate::store::OrchStore;
 
 /// Result text of a cancelled task (ORCH-025).
-pub const CANCELLED: &str = "cancelled";
+pub(super) const CANCELLED: &str = "cancelled";
 
 fn non_blank(value: Option<&str>) -> Option<String> {
     value

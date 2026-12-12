@@ -5,7 +5,7 @@ use serde_norway::Value;
 use super::{Report, Violation};
 
 /// Pull-request workflows that run without `paths-ignore`, with the reason.
-pub const PR_PATHS_ALLOWLIST: [(&str, &str); 2] = [
+pub(super) const PR_PATHS_ALLOWLIST: [(&str, &str); 2] = [
     (
         ".github/workflows/pr-title.yml",
         "checks the PR title, which every PR has whatever files it touches",
@@ -17,15 +17,15 @@ pub const PR_PATHS_ALLOWLIST: [(&str, &str); 2] = [
 ];
 
 /// Prose-only paths a `pull_request` trigger must ignore.
-pub const PR_PATHS_IGNORE: [&str; 3] = ["docs/adr/**", "features/*.md", "*.md"];
+pub(super) const PR_PATHS_IGNORE: [&str; 3] = ["docs/adr/**", "features/*.md", "*.md"];
 
 /// Parses a workflow file.
-pub fn parse(file: &str, text: &str) -> Result<Value, String> {
+pub(super) fn parse(file: &str, text: &str) -> Result<Value, String> {
     serde_norway::from_str(text).map_err(|e| format!("{file}: invalid YAML: {e}"))
 }
 
 /// The `on:` mapping (YAML 1.1 readers turn a bare `on` into `true`).
-pub fn triggers(doc: &Value) -> Option<&Value> {
+pub(super) fn triggers(doc: &Value) -> Option<&Value> {
     doc.get("on").or_else(|| {
         doc.as_mapping()?
             .iter()
@@ -34,7 +34,7 @@ pub fn triggers(doc: &Value) -> Option<&Value> {
 }
 
 /// True when the workflow is triggered by `event`.
-pub fn has_trigger(doc: &Value, event: &str) -> bool {
+pub(super) fn has_trigger(doc: &Value, event: &str) -> bool {
     match triggers(doc) {
         Some(Value::Mapping(m)) => m.contains_key(event),
         Some(Value::Sequence(s)) => s.iter().any(|v| v.as_str() == Some(event)),
@@ -44,7 +44,7 @@ pub fn has_trigger(doc: &Value, event: &str) -> bool {
 }
 
 /// The jobs, in file order.
-pub fn jobs(doc: &Value) -> Vec<(String, &Value)> {
+pub(super) fn jobs(doc: &Value) -> Vec<(String, &Value)> {
     doc.get("jobs")
         .and_then(Value::as_mapping)
         .map(|m| {
@@ -56,7 +56,7 @@ pub fn jobs(doc: &Value) -> Vec<(String, &Value)> {
 }
 
 /// The job's steps.
-pub fn steps(job: &Value) -> Vec<&Value> {
+pub(super) fn steps(job: &Value) -> Vec<&Value> {
     job.get("steps")
         .and_then(Value::as_sequence)
         .map(|s| s.iter().collect())
@@ -64,7 +64,7 @@ pub fn steps(job: &Value) -> Vec<&Value> {
 }
 
 /// Strings in a sequence value.
-pub fn strings(v: Option<&Value>) -> Vec<String> {
+pub(super) fn strings(v: Option<&Value>) -> Vec<String> {
     match v {
         Some(Value::Sequence(s)) => s
             .iter()
@@ -76,7 +76,7 @@ pub fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 /// True for `owner/repo[/path]@<40 hex>`, or a local or docker action.
-pub fn pinned(uses: &str) -> bool {
+pub(super) fn pinned(uses: &str) -> bool {
     if uses.starts_with("./") || uses.starts_with("docker://") {
         return true;
     }
@@ -89,7 +89,7 @@ pub fn pinned(uses: &str) -> bool {
 }
 
 /// Checks the rules every workflow follows.
-pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
+pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
     let doc = parse(file, text)?;
     let mut r = Report::new(file, text);
     for (name, job) in jobs(&doc) {

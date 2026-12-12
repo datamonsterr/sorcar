@@ -1,7 +1,12 @@
 //! Account behaviour that needs no SO supervisor, so it runs on every platform:
 //! ACCT-003 (sign-in mapping), ACCT-004 (no credential content), ACCT-005 (typed confirmation),
 //! ACCT-010 (reserved only), ACCT-011 (route preview) and ACCT-014 (import scan).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 mod common;
 

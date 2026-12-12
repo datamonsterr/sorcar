@@ -10,7 +10,7 @@ use std::path::Path;
 
 /// One violation found by a check.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Violation {
+pub(crate) struct Violation {
     /// The stable key an allowlist entry matches, e.g. `ErrorCode` or `crates/a/src/b.rs`.
     /// Keys carry no line numbers, so unrelated edits do not make entries stale.
     pub key: String,
@@ -20,7 +20,7 @@ pub struct Violation {
 
 impl Violation {
     /// A violation with `key` and `detail`.
-    pub fn new(key: impl Into<String>, detail: impl Into<String>) -> Violation {
+    pub(crate) fn new(key: impl Into<String>, detail: impl Into<String>) -> Violation {
         Violation {
             key: key.into(),
             detail: detail.into(),
@@ -30,7 +30,7 @@ impl Violation {
 
 /// The keys of an allowlist file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Allowlist {
+pub(crate) struct Allowlist {
     /// Where the list lives, relative to the workspace root (for messages).
     pub path: String,
     /// The entries, in file order without duplicates.
@@ -39,7 +39,7 @@ pub struct Allowlist {
 
 impl Allowlist {
     /// Reads `xtask/allow/<name>.txt`. A missing file is an empty list.
-    pub fn load(root: &Path, name: &str) -> Result<Allowlist, String> {
+    pub(crate) fn load(root: &Path, name: &str) -> Result<Allowlist, String> {
         let rel = format!("xtask/allow/{name}.txt");
         let path = root.join(&rel);
         let text = match std::fs::read_to_string(&path) {
@@ -51,7 +51,7 @@ impl Allowlist {
     }
 
     /// Parses allowlist text; `path` is used in messages. A duplicate key is an error.
-    pub fn parse(path: &str, text: &str) -> Result<Allowlist, String> {
+    pub(crate) fn parse(path: &str, text: &str) -> Result<Allowlist, String> {
         let mut keys = Vec::new();
         let mut seen = BTreeSet::new();
         for line in text.lines() {
@@ -72,7 +72,7 @@ impl Allowlist {
 
     /// Compares `found` against the list: `Err` lists every new violation and every stale
     /// entry. `what` names the check in messages.
-    pub fn check(&self, what: &str, found: &[Violation]) -> Result<(), String> {
+    pub(crate) fn check(&self, what: &str, found: &[Violation]) -> Result<(), String> {
         let mut errors = Vec::new();
         for v in found {
             if !self.keys.contains(&v.key) {
@@ -110,7 +110,10 @@ mod tests {
     #[test]
     fn new_violations_and_stale_entries_fail() {
         let list = Allowlist::parse("a.txt", "Foo\nGone\n").unwrap();
-        let found = [Violation::new("Foo", "Foo x"), Violation::new("New", "New y")];
+        let found = [
+            Violation::new("Foo", "Foo x"),
+            Violation::new("New", "New y"),
+        ];
         let err = list.check("dup-types", &found).unwrap_err();
         assert!(err.contains("dup-types: New y"), "{err}");
         assert!(err.contains("stale entry `Gone`"), "{err}");

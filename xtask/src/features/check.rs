@@ -6,7 +6,7 @@ use super::schema::{Feature, Status};
 
 /// Result of matching the catalogue against the workspace's tests.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Outcome {
+pub(super) struct Outcome {
     /// Matching tests per feature, in catalogue order.
     pub tests: Vec<(String, Vec<String>)>,
     /// Done features without a matching test.
@@ -19,7 +19,7 @@ pub struct Outcome {
 
 impl Outcome {
     /// Fails on any missing, orphan or ignored test.
-    pub fn verdict(&self) -> Result<(), String> {
+    pub(super) fn verdict(&self) -> Result<(), String> {
         let mut problems: Vec<String> = Vec::new();
         for id in &self.missing {
             let prefix = super::schema::test_prefix(id);
@@ -44,7 +44,7 @@ impl Outcome {
 }
 
 /// Matches tests to features by the last path segment of each test name.
-pub fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> Outcome {
+pub(super) fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> Outcome {
     let ids: BTreeSet<&str> = features.iter().map(|f| f.id.as_str()).collect();
     let mut outcome = Outcome {
         ignored: ignored.to_vec(),
@@ -73,7 +73,7 @@ pub fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> O
 }
 
 /// The feature ID a test name claims, if it starts with `<area>_<nnn>_` (`ws_001_x` -> `WS-001`).
-pub fn feature_id_of(test: &str) -> Option<String> {
+pub(super) fn feature_id_of(test: &str) -> Option<String> {
     let mut parts = test.splitn(3, '_');
     let area = parts.next()?;
     let num = parts.next()?;
@@ -88,7 +88,7 @@ fn short_name(test: &str) -> &str {
 }
 
 /// Extracts test names from libtest `--list --format terse` output (`name: test`).
-pub fn parse_test_list(output: &str) -> Vec<String> {
+pub(super) fn parse_test_list(output: &str) -> Vec<String> {
     output
         .lines()
         .filter_map(|line| line.strip_suffix(": test"))

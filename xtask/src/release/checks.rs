@@ -9,7 +9,7 @@ use crate::commit_lint::TYPES;
 
 /// dist-workspace.toml: targets, installers, checksums, the hand-off to release-plz's draft, the
 /// bundle and gate jobs, and the same dist version as install-dist.sh.
-pub fn dist_problems(dist_toml: &str, install_script: &str) -> Vec<String> {
+pub(crate) fn dist_problems(dist_toml: &str, install_script: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let table: toml::Table = match toml::from_str(dist_toml) {
         Ok(t) => t,
@@ -74,7 +74,7 @@ pub fn dist_problems(dist_toml: &str, install_script: &str) -> Vec<String> {
 
 /// A distributed package opts in with `[package.metadata.dist] dist = true` (all crates have
 /// `publish = false`, which dist would otherwise skip) and declares its repository.
-pub fn dist_package_problems(package: &str, manifest: &str) -> Vec<String> {
+pub(crate) fn dist_package_problems(package: &str, manifest: &str) -> Vec<String> {
     let table: toml::Table = match toml::from_str(manifest) {
         Ok(t) => t,
         Err(e) => return vec![format!("crates/{package}/Cargo.toml: {e}")],
@@ -102,7 +102,7 @@ pub fn dist_package_problems(package: &str, manifest: &str) -> Vec<String> {
 /// release-plz.toml: git-only versions (nothing goes to crates.io), release only from the release
 /// PR, one version group with every workspace member, and one package carrying the vX.Y.Z tag,
 /// the draft release and the root CHANGELOG.md.
-pub fn release_plz_problems(release_plz_toml: &str, members: &[String]) -> Vec<String> {
+pub(crate) fn release_plz_problems(release_plz_toml: &str, members: &[String]) -> Vec<String> {
     let table: toml::Table = match toml::from_str(release_plz_toml) {
         Ok(t) => t,
         Err(e) => return vec![format!("release-plz.toml: {e}")],
@@ -195,7 +195,7 @@ pub fn release_plz_problems(release_plz_toml: &str, members: &[String]) -> Vec<S
 }
 
 /// packaging/packager.toml: names, the sorcar-app main binary, and icons that exist.
-pub fn packager_problems(packager_toml: &str, packaging_dir: &Path) -> Vec<String> {
+pub(crate) fn packager_problems(packager_toml: &str, packaging_dir: &Path) -> Vec<String> {
     let table: toml::Table = match toml::from_str(packager_toml) {
         Ok(t) => t,
         Err(e) => return vec![format!("packaging/packager.toml: {e}")],
@@ -245,7 +245,7 @@ pub fn packager_problems(packager_toml: &str, packaging_dir: &Path) -> Vec<Strin
 }
 
 /// pr-title.yml lists exactly the commit types `cargo xtask commit-lint` accepts.
-pub fn pr_title_problems(workflow: &str) -> Vec<String> {
+pub(crate) fn pr_title_problems(workflow: &str) -> Vec<String> {
     let types = block_scalar(workflow, "types: |");
     let expected: Vec<String> = TYPES.iter().map(|t| t.to_string()).collect();
     if types != expected {
@@ -258,7 +258,7 @@ pub fn pr_title_problems(workflow: &str) -> Vec<String> {
 }
 
 /// release-dry-run.yml runs on PRs touching the release config and runs every dry run.
-pub fn dry_run_problems(workflow: &str) -> Vec<String> {
+pub(crate) fn dry_run_problems(workflow: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if !workflow.contains("pull_request:") {
         problems.push("release-dry-run.yml: must run on pull_request".into());
@@ -284,7 +284,7 @@ pub fn dry_run_problems(workflow: &str) -> Vec<String> {
 }
 
 /// release-bundles.yml builds every bundle format and uploads `artifacts-*` for dist's host job.
-pub fn bundle_workflow_problems(workflow: &str) -> Vec<String> {
+pub(crate) fn bundle_workflow_problems(workflow: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for formats in BUNDLE_FORMATS {
         if !workflow.contains(&format!("formats: {formats}")) {
@@ -309,7 +309,7 @@ pub fn bundle_workflow_problems(workflow: &str) -> Vec<String> {
 
 /// Every `uses:` is a local workflow or pinned to a 40-hex commit, and every job that runs on a
 /// runner has `timeout-minutes` (jobs that call a reusable workflow cannot set one).
-pub fn workflow_problems(name: &str, workflow: &str) -> Vec<String> {
+pub(crate) fn workflow_problems(name: &str, workflow: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for (index, line) in workflow.lines().enumerate() {
         let trimmed = line.trim_start().trim_start_matches("- ");

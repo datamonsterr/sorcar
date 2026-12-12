@@ -10,6 +10,10 @@ use crate::views::status_bar::status_bar;
 use super::{OverlayMode, Shell};
 
 impl Render for Shell {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.source_control_dirty {
             self.sync_source_control(cx);

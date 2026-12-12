@@ -136,6 +136,10 @@ impl Focusable for SourceControlPanel {
 }
 
 impl Render for SourceControlPanel {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let model = &self.controller.model;
         let branch = model
@@ -391,7 +395,6 @@ impl Render for CommitMessageInput {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use gpui::TestAppContext;

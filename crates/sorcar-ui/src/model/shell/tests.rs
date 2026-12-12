@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::sidebar::{AgentState, SidebarModel, StatusGlyph, next_workspace_chord};
 use super::workspace_actions::WorkspaceActions;
 use super::{onboarding::*, palette::*, settings::*, theme::*, toasts::*};

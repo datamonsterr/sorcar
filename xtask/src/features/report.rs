@@ -22,7 +22,7 @@ impl Counts {
 }
 
 /// Renders the report. Planned features appear only in the counts.
-pub fn render(features: &[Feature], outcome: &Outcome) -> String {
+pub(super) fn render(features: &[Feature], outcome: &Outcome) -> String {
     let mut out = String::new();
     let tests: BTreeMap<&str, usize> = outcome
         .tests

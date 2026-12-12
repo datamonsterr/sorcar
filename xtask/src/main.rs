@@ -1,5 +1,5 @@
 //! Repository automation. `cargo xtask ci` is the single gate, run the same way locally and in CI.
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "command-line output goes to stdout")]
 
 mod allowlist;
 mod build_env;
