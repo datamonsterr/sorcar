@@ -8,6 +8,7 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 publish = false
+repository = "https://github.com/datamonsterr/sorcar"
 
 [workspace.dependencies]
 gpui = "0.3.0"
