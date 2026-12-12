@@ -1,0 +1,3 @@
+# Shrink-only allowlist for `cargo xtask allow-attrs` (QUAL-032).
+# Redundant #[allow]/#[expect] for clippy::unwrap_used, clippy::expect_used, or clippy::panic
+# on test code already covered by clippy.toml. This list only shrinks.

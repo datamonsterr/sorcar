@@ -1,0 +1,11 @@
+# Shrink-only allowlist for `cargo xtask dup-types` (QUAL-002).
+# Types declared `pub` in two or more workspace crates. This list only shrinks (W4 removes entries).
+DiffKind   # sorcar-git, sorcar-ui
+Endpoint   # sorcar-rpc, sorcar-terminal
+ErrorCode  # sorcar-core, sorcar-rpc, sorcar-terminal
+Listener   # sorcar-rpc, sorcar-terminal
+Request    # sorcar-rpc, sorcar-terminal
+Response   # sorcar-rpc, sorcar-terminal
+SoError    # sorcar-orchestration, sorcar-so
+SoEvent    # sorcar-orchestration, sorcar-so
+SpawnSpec  # sorcar-orchestration, sorcar-terminal

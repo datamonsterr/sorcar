@@ -9,12 +9,15 @@ use super::{Report, Violation};
 use crate::ci::{Options, STEPS, Step};
 
 /// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
-pub(super) const LINT_STEPS: [Step; 8] = [
+pub(super) const LINT_STEPS: [Step; 11] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -305,7 +308,7 @@ jobs:
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny,dup-types,spawn,allow-attrs
       - if: always()
         run: sccache --show-stats
   test-linux:

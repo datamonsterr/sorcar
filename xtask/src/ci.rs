@@ -13,7 +13,9 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::{build_env, changed, features, layering, lint_size, policy, util};
+use crate::{
+    allow_attrs, build_env, changed, dup_types, features, layering, lint_size, policy, spawn, util,
+};
 
 /// One gate step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +25,9 @@ pub(crate) enum Step {
     Fmt,
     LintSize,
     Layering,
+    DupTypes,
+    Spawn,
+    AllowAttrs,
     Clippy,
     ClippyWindows,
     Deny,
@@ -33,12 +38,15 @@ pub(crate) enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 11] = [
+pub(crate) const STEPS: [Step; 14] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -48,12 +56,15 @@ pub(crate) const STEPS: [Step; 11] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 7] = [
+pub(crate) const FAST_STEPS: [Step; 10] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
     Step::Clippy,
     Step::Test,
 ];
@@ -77,6 +88,9 @@ impl Step {
             Step::Fmt => "fmt",
             Step::LintSize => "lint-size",
             Step::Layering => "layering",
+            Step::DupTypes => "dup-types",
+            Step::Spawn => "spawn",
+            Step::AllowAttrs => "allow-attrs",
             Step::Clippy => "clippy",
             Step::ClippyWindows => "clippy-windows",
             Step::Deny => "deny",
@@ -335,6 +349,9 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Fmt => util::cargo(root, &["fmt", "--all", "--check"]),
         Step::LintSize => lint_size::run(root),
         Step::Layering => layering::run(root),
+        Step::DupTypes => dup_types::run(root),
+        Step::Spawn => spawn::run(root),
+        Step::AllowAttrs => allow_attrs::run(root),
         Step::Clippy => util::cargo(root, &clippy_args(None)),
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
@@ -462,6 +479,9 @@ mod tests {
                 "fmt",
                 "lint-size",
                 "layering",
+                "dup-types",
+                "spawn",
+                "allow-attrs",
                 "clippy",
                 "clippy-windows",
                 "deny",
@@ -501,6 +521,9 @@ mod tests {
                 "fmt",
                 "lint-size",
                 "layering",
+                "dup-types",
+                "spawn",
+                "allow-attrs",
                 "clippy",
                 "test"
             ]
