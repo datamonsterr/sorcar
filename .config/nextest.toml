@@ -30,6 +30,20 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 # Report every failure, not only the first.
 fail-fast = false
 
+[[profile.ci.overrides]]
+# CI runners have the memory to run the SO-backed tests at full parallelism: capped at 2 they
+# ran almost serially (PR #1 run 49009899084: macOS tests 505 s instead of 95 s). They keep
+# the longer timeout from the default override.
+filter = """
+(package(sorcar-so) & (binary(rpc_013) | binary(term_014)))
+| (package(sorcar-agents) & (binary(/^acct_(canary|manage|reserved_status|service_list|signin)$/) | binary(/^chat_service_(life|run)$/)))
+| (package(sorcar-agents-rpc) & kind(test))
+| (package(sorcar-orchestration) & (binary(engine_e2e) | binary(so_backend_e2e)))
+| (package(sorcar-cli) & binary(so_e2e))
+| (package(sorcar-app) & binary(smoke))
+"""
+test-group = "@global"
+
 [profile.ci.junit]
 # Written to target/nextest/ci/junit.xml and uploaded by the CI test jobs.
 path = "junit.xml"
