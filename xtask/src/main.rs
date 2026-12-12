@@ -19,6 +19,7 @@ mod lint_size;
 mod manifest;
 mod policy;
 mod release;
+mod rules;
 mod scan;
 mod spawn;
 mod timer;
@@ -29,7 +30,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
                      ci-policy|features|lint-size|layering|dup-types|spawn|allow-attrs|manifest|\
-                     doc-refs|build-env|install-hooks|\
+                     doc-refs|rules|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
                      release-check [--config] [--tag vX.Y.Z]|\
@@ -49,6 +50,7 @@ fn main() -> ExitCode {
         Some("allow-attrs") => allow_attrs::run(&root),
         Some("manifest") => manifest::run(&root),
         Some("doc-refs") => doc_refs::run(&root),
+        Some("rules") => rules::run(&root),
         Some("build-env") => build_env::run(&root),
         Some("install-hooks") => hooks::install(&root),
         Some("clean-builds") => clean::run(&root, &args[1..]),

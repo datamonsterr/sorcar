@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     allow_attrs, build_env, changed, doc_refs, dup_types, features, layering, lint_size, manifest,
-    policy, spawn, util,
+    policy, rules, spawn, util,
 };
 
 /// One gate step.
@@ -31,6 +31,7 @@ pub(crate) enum Step {
     AllowAttrs,
     Manifest,
     DocRefs,
+    Rules,
     Clippy,
     ClippyWindows,
     Deny,
@@ -41,7 +42,7 @@ pub(crate) enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 16] = [
+pub(crate) const STEPS: [Step; 17] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -52,6 +53,7 @@ pub(crate) const STEPS: [Step; 16] = [
     Step::AllowAttrs,
     Step::Manifest,
     Step::DocRefs,
+    Step::Rules,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -61,7 +63,7 @@ pub(crate) const STEPS: [Step; 16] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 12] = [
+pub(crate) const FAST_STEPS: [Step; 13] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -72,6 +74,7 @@ pub(crate) const FAST_STEPS: [Step; 12] = [
     Step::AllowAttrs,
     Step::Manifest,
     Step::DocRefs,
+    Step::Rules,
     Step::Clippy,
     Step::Test,
 ];
@@ -100,6 +103,7 @@ impl Step {
             Step::AllowAttrs => "allow-attrs",
             Step::Manifest => "manifest",
             Step::DocRefs => "doc-refs",
+            Step::Rules => "rules",
             Step::Clippy => "clippy",
             Step::ClippyWindows => "clippy-windows",
             Step::Deny => "deny",
@@ -363,6 +367,7 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::AllowAttrs => allow_attrs::run(root),
         Step::Manifest => manifest::run(root),
         Step::DocRefs => doc_refs::run(root),
+        Step::Rules => rules::run(root),
         Step::Clippy => util::cargo(root, &clippy_args(None)),
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
@@ -495,6 +500,7 @@ mod tests {
                 "allow-attrs",
                 "manifest",
                 "doc-refs",
+                "rules",
                 "clippy",
                 "clippy-windows",
                 "deny",
@@ -503,6 +509,22 @@ mod tests {
                 "features",
             ]
         );
+    }
+
+    #[test]
+    fn qual_032_readme_lists_gate_steps() {
+        let readme_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("README.md");
+        let text = std::fs::read_to_string(&readme_path).unwrap();
+        let (_, rest) = text.split_once("<!-- gate-steps -->").unwrap();
+        let (block, _) = rest.split_once("<!-- /gate-steps -->").unwrap();
+        let listed: Vec<&str> = block
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert_eq!(listed, names(&STEPS));
     }
 
     #[test]
@@ -539,6 +561,7 @@ mod tests {
                 "allow-attrs",
                 "manifest",
                 "doc-refs",
+                "rules",
                 "clippy",
                 "test"
             ]

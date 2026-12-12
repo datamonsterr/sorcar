@@ -10,7 +10,6 @@ docs/adr/0002-orca-vs-so.md -> OPEN_QUESTIONS.md
 docs/adr/0004-roadmap.md -> SPEC.md
 docs/adr/0005-release-pipeline.md -> CHANGELOG.md
 docs/release.md -> CHANGELOG.md
-docs/rules.toml -> xtask/allow/rules.txt
 features/M0_QUESTIONS.md -> .github/workflows/parity.yml
 features/M0_QUESTIONS.md -> DESIGN.md:31
 features/M0_QUESTIONS.md -> crates/sorcar-ui-kit
