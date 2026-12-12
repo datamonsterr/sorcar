@@ -49,6 +49,7 @@ impl Executor for RuntimeExecutor {
 /// Runs a headless runtime in the foreground until Ctrl-C (`sorcar serve`).
 async fn serve(profile: Profile) -> Result<Value, CliError> {
     let handle = RuntimeBuilder::new(profile)
+        .with_default_modules()
         .start()
         .await
         .map_err(from_rpc)?;

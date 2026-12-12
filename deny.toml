@@ -7,7 +7,11 @@ all-features = true
 # RustSec advisories. Yanked crates are errors. Add an `ignore` entry (with a reason) only for
 # an advisory that cannot be fixed by an update and does not affect us.
 yanked = "deny"
-ignore = []
+ignore = [
+  # chrono unmaintained; reaches us only through SO's so-core public types; SO's own
+  # deny.toml ignores it too; remove when SO drops chrono.
+  "RUSTSEC-2026-0543",
+]
 
 [licenses]
 confidence-threshold = 0.9

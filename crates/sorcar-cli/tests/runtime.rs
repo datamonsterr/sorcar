@@ -170,3 +170,39 @@ fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
     assert_eq!(doc["error"]["data"]["runtimeId"], info.runtime_id.as_str());
     Ok(())
 }
+
+#[test]
+fn chat_018_cli_chat_list_reaches_the_agents_module_of_sorcar_serve() -> TestResult {
+    let home = tempfile::tempdir().expect("tempdir");
+    let profile = Profile::at(home.path());
+    // Point SO at an empty temp config so nothing can reach the user's real daemon.
+    let so_dir = home.path().join("so");
+    let child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("sorcar"))
+        .arg("serve")
+        .env("SORCAR_HOME", home.path())
+        .env("SO_CONFIG_DIR", &so_dir)
+        .env("SO_SOCKET", so_dir.join("s.sock"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn sorcar serve");
+    let _guard = KillOnDrop(child);
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while discovery::read_live(&profile).is_err() {
+        if Instant::now() >= deadline {
+            return Err("runtime never came up".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // `chat list` maps to `chat.list`, served by the agents module; an empty chat store
+    // answers without contacting SO.
+    let out = sorcar(home.path())
+        .args(["chat", "list", "--json"])
+        .output()
+        .expect("chat list");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(json_line(&out)?["result"]["chats"], json!([]));
+    Ok(())
+}
