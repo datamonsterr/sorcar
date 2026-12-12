@@ -19,11 +19,19 @@ Goal: chat feels as good as Orca's native chat, and orchestrating through SO cre
 4. **Agent visualization**: parent/child tree of workspaces and agents (coordinator chat, worker workspaces, SO subagents), replacing WS-019's p2 lineage.
 5. **Timeline tab**: a new tab type next to terminal in the new-tab menu, showing a live timeline of SO runs and subagents; a setting turns it on by default for sessions with multiple SO subagents. Only runs started from sorcar are shown, not other SO clients (user decision). Replaces open question 33's link-out and ORCH-029.
 
-## M2: SSH / remote hosts
-Remote host runs the full sorcar runtime: `sorcar serve`, `sorcar-ptyd` and `so daemon` installed on the host. The desktop connects through an SSH-tunnelled JSON-RPC socket. Terminals, git, agent chats and SO runs execute on the remote host. Reference: Orca `src/main/{ssh,orcad,managed-server}`.
+6. **Machines (SO mesh), user decision 2026-12-12**: where Orca manages each remote machine separately (one SSH host per connection), sorcar uses SO's **mesh of machines** so one engine spreads runs across many machines and scales horizontally. Spec: datamonsterr/so PR #152 (SPEC.md, SO ADRs 0022-0025); stories US-01..US-10 in stacked PRs #153-#162. Sorcar builds the UI and client side on top:
+   - **Add machine**: a Machines settings page and an "Add machine" dialog that wraps `so invite` / `so join`. Sorcar words it as *add a machine / join this machine* and shows the short code (same network), the link (any network) and a QR code; joining one machine connects it to every member (US-01..03).
+   - **Machine list**: every machine with status, caps, running runs and holder of each login; per-machine caps and the routing strategy (`fill_first`, `round_robin`, `agent`, `decider`) live next to the smart router settings (item 3, US-07).
+   - **Accounts across machines**: account definitions sync through the mesh, each login has one holder and moves with `so account move` or automatically (US-04/05). This replaces any credential copying between machines; the accounts page (item 2) shows which machine holds each login and offers *Move here*.
+   - **Remote runs**: spawn a worker on a chosen machine or let routing choose (US-06/07); review and merge happen locally; the timeline (item 5) and agent tree (item 4) show the machine of each run; a run on a lost machine finishes elsewhere with one result (US-08).
+   - **Sorcar cloud (optional)**: a sorcar account that remembers the user's mesh and devices so a new device joins by signing in instead of copying a code, keeps an end-to-end encrypted backup of account definitions (never a live login, so the single-holder rule holds), and provides relay fallback. The same service later serves mobile pairing (M3). Its design gets an ADR before code; M1 works without it.
+   - **Dependency**: SO PRs #152-#162 merged, then sorcar's pinned SO rev bumped. The SO mesh targets Linux first; on Windows sorcar runs it inside WSL.
+
+## M2: Remote workspaces over the mesh
+Open a workspace on another mesh machine: terminals (its `sorcar-ptyd`), files, git and chats run there and render locally, over the mesh transport from M1 instead of an SSH-tunnelled socket. Plain SSH hosts without SO remain a fallback (Orca's model). Reference: Orca `src/main/{ssh,orcad,managed-server}`.
 
 ## M3: Mobile, Android first, then iOS
-Rust core shared through UniFFI (sorcar-rpc client, view-models); native UI in Kotlin/Compose (Android) and SwiftUI (iOS). The phone reaches the desktop or remote host through **our own relay cloud**, redesigned for sorcar (pairing, splice of phone and host connections, end-to-end encryption, push gateway). Reference: Orca `mobile/`, `cloud/`. The relay design gets its own ADR before M3 code.
+Rust core shared through UniFFI (sorcar-rpc client, view-models); native UI in Kotlin/Compose (Android) and SwiftUI (iOS). The phone reaches the desktop or a mesh machine through **sorcar cloud** (introduced in M1 item 6), extended for mobile (pairing, splice of phone and host connections, end-to-end encryption, push gateway). Reference: Orca `mobile/`, `cloud/`. The relay design gets its own ADR before M3 code.
 
 ## M4: Browser pane, artifacts, design canvas
 Embedded native webview (wry: WebKitGTK, WebView2, WKWebView) hosted in a GPUI pane. Artifacts and the design canvas render as web pages inside it; automation via CDP where the platform webview allows it. Reference: Orca `src/main/browser`, `src/main/artifacts`.
