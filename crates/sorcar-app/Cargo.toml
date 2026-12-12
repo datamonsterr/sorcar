@@ -20,3 +20,4 @@ sorcar-runtime.workspace = true
 sorcar-rpc.workspace = true
 sorcar-core.workspace = true
 tempfile.workspace = true
+serde_json.workspace = true

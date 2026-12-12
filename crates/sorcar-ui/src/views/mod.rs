@@ -1,5 +1,7 @@
 //! GPUI views rendering the [`crate::model`] view models.
 
+pub mod board;
+pub mod chat;
 pub mod diff;
 pub mod editor;
 pub mod keys;

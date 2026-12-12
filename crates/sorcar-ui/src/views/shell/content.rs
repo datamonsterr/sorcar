@@ -24,6 +24,10 @@ use crate::views::source_control::{OpenDiff, SourceControlPanel};
 use crate::views::terminal_slot::{RecordingSurface, TerminalPane};
 
 use super::{Shell, tab_kind_key};
+use crate::views::board::BoardView;
+use crate::views::chat::ChatView;
+
+const NO_RUNTIME: &str = "Runtime not connected";
 
 impl Shell {
     /// Returns the display title for a tab, reflecting live dirty markers for editor tabs.
@@ -112,6 +116,22 @@ impl Shell {
                     div().p_4().child("Source Control").into_any_element()
                 }
             }
+            TabKind::Chat { .. } => match self.chats.get(&tab.id) {
+                Some(chat) => div()
+                    .flex_1()
+                    .size_full()
+                    .child(chat.clone())
+                    .into_any_element(),
+                None => div().p_4().child(NO_RUNTIME).into_any_element(),
+            },
+            TabKind::Board { .. } => match self.boards.get(&tab.id) {
+                Some(board) => div()
+                    .flex_1()
+                    .size_full()
+                    .child(board.clone())
+                    .into_any_element(),
+                None => div().p_4().child(NO_RUNTIME).into_any_element(),
+            },
             TabKind::Placeholder => div()
                 .p_4()
                 .text_color(rgb(self.theme.muted_text))
@@ -396,6 +416,24 @@ impl Shell {
                         .unwrap_or_else(|| Box::new(RecordingSurface::new()));
                     let pane = cx.new(|cx| TerminalPane::new(surface, cx));
                     self.terminals.insert(tab.id.clone(), pane);
+                }
+            }
+            TabKind::Chat { chat_id, cwd } => {
+                if !self.chats.contains_key(&tab.id)
+                    && let Some(bridge) = self.bridge.clone()
+                {
+                    let (chat_id, cwd) = (chat_id.clone(), cwd.clone());
+                    let view = cx.new(|cx| ChatView::new(bridge, chat_id, cwd, cx));
+                    self.chats.insert(tab.id.clone(), view);
+                }
+            }
+            TabKind::Board { run_id } => {
+                if !self.boards.contains_key(&tab.id)
+                    && let Some(bridge) = self.bridge.clone()
+                {
+                    let run_id = run_id.clone();
+                    let view = cx.new(|cx| BoardView::new(bridge, run_id, cx));
+                    self.boards.insert(tab.id.clone(), view);
                 }
             }
             TabKind::SourceControl | TabKind::Placeholder => {}
