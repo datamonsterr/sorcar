@@ -1,0 +1,13 @@
+# Shrink-only allowlist for `cargo xtask typed-ids` (QUAL-004).
+crates/sorcar-agents/src/accounts/route.rs # sorcar-agents: SO routing choice ID
+crates/sorcar-agents/src/composer.rs # sorcar-agents: queued card ID
+crates/sorcar-agents/src/history.rs # sorcar-agents: chat history and SO run IDs
+crates/sorcar-agents/src/session.rs # sorcar-agents: session chat and SO run IDs
+crates/sorcar-agents/src/transcript.rs # sorcar-agents: transcript item IDs
+crates/sorcar-orchestration/src/engine/types.rs # sorcar-orchestration: gate resolution input ID
+crates/sorcar-orchestration/src/model.rs # sorcar-orchestration: decision gate ID
+crates/sorcar-rpc/src/discovery.rs # sorcar-rpc: runtime_id in discovery data
+crates/sorcar-rpc/src/proto.rs # sorcar-rpc: runtime_id in the protocol
+crates/sorcar-rpc/src/server.rs # sorcar-rpc: runtime_id in server identity
+crates/sorcar-so/src/runs.rs # sorcar-so: SO event deduplication ID
+crates/sorcar-ui/src/model/chat.rs # sorcar-ui: chat list row ID

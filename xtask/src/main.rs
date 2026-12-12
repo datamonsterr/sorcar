@@ -22,15 +22,17 @@ mod release;
 mod rules;
 mod scan;
 mod spawn;
+mod sql;
 mod timer;
+mod typed_ids;
 mod util;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
-                     ci-policy|features|lint-size|layering|dup-types|spawn|allow-attrs|manifest|\
-                     doc-refs|rules|build-env|install-hooks|\
+                     ci-policy|features|lint-size|layering|dup-types|typed-ids|spawn|sql|\
+                     allow-attrs|manifest|doc-refs|rules|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
                      release-check [--config] [--tag vX.Y.Z]|\
@@ -46,7 +48,9 @@ fn main() -> ExitCode {
         Some("lint-size") => lint_size::run(&root),
         Some("layering") => layering::run(&root),
         Some("dup-types") => dup_types::run(&root),
+        Some("typed-ids") => typed_ids::run(&root),
         Some("spawn") => spawn::run(&root),
+        Some("sql") => sql::run(&root),
         Some("allow-attrs") => allow_attrs::run(&root),
         Some("manifest") => manifest::run(&root),
         Some("doc-refs") => doc_refs::run(&root),

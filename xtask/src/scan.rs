@@ -2,15 +2,22 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use proc_macro2::{TokenStream, TokenTree};
+
 /// Collects every `.rs` file under `dir`, skipping `target/` directories, sorted by path.
 pub(crate) fn rust_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    source_files(dir, &["rs"])
+}
+
+/// Collects files with any of `extensions` under `dir`, skipping `target/`, sorted by path.
+pub(crate) fn source_files(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    collect_rs(dir, &mut files)?;
+    collect_files(dir, extensions, &mut files)?;
     files.sort();
     Ok(files)
 }
 
-fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn collect_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries =
         std::fs::read_dir(dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
     for entry in entries {
@@ -21,9 +28,13 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if file_type.is_dir() {
             if entry.file_name() != "target" {
-                collect_rs(&path, out)?;
+                collect_files(&path, extensions, out)?;
             }
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| extensions.contains(&ext))
+        {
             out.push(path);
         }
     }
@@ -81,4 +92,25 @@ pub(crate) fn rel_path(root: &Path, path: &Path) -> String {
 /// Reads `path` as UTF-8, contextualising any I/O error with the path.
 pub(crate) fn read_to_string(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Tokenizes Rust source so comments and literals cannot be mistaken for code.
+pub(crate) fn rust_tokens(text: &str, rel: &str) -> Result<TokenStream, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let source = if text
+        .strip_prefix("#!")
+        .is_some_and(|rest| !rest.trim_start().starts_with('['))
+    {
+        text.find('\n').map_or("", |newline| &text[newline..])
+    } else {
+        text
+    };
+    source
+        .parse()
+        .map_err(|e| format!("cannot tokenize {rel}: {e}"))
+}
+
+/// True when the Rust token is the given punctuation character.
+pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
+    matches!(token, TokenTree::Punct(punct) if punct.as_char() == ch)
 }
