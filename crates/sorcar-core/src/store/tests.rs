@@ -33,6 +33,7 @@ fn sample_workspace(
         is_main,
         missing: false,
         unread: false,
+        so_owner: None,
     }
 }
 

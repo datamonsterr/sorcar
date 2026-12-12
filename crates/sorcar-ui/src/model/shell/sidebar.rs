@@ -98,12 +98,46 @@ impl SidebarModel {
                     })
                     .collect(),
             })
-            .collect();
+            .collect::<Vec<_>>();
         Self {
             groups,
             active,
             agent_states: states,
         }
+    }
+
+    /// Adds transient SO workspaces under their matching project or a synthetic SO group.
+    pub fn with_so_workspaces(mut self, projects: &[Project], workspaces: &[Workspace]) -> Self {
+        for workspace in workspaces {
+            let project = projects
+                .iter()
+                .find(|p| p.id == workspace.project_id)
+                .cloned()
+                .unwrap_or_else(|| Project {
+                    id: workspace.project_id.clone(),
+                    name: "SO workers".into(),
+                    root: workspace.path.clone(),
+                    kind: sorcar_core::ProjectKind::Folder,
+                    default_base: None,
+                });
+            let row = SidebarRow {
+                workspace: workspace.clone(),
+                status: StatusGlyph::None,
+                unread: false,
+                active: self.active.as_ref() == Some(&workspace.id),
+                branch: workspace.branch.clone(),
+                missing: false,
+            };
+            if let Some(group) = self.groups.iter_mut().find(|g| g.project.id == project.id) {
+                group.rows.push(row);
+            } else {
+                self.groups.push(SidebarGroup {
+                    project,
+                    rows: vec![row],
+                });
+            }
+        }
+        self
     }
     fn ids(&self) -> Vec<WorkspaceId> {
         self.groups
@@ -156,8 +190,15 @@ impl SidebarModel {
     }
     /// Activates a workspace, persists active state, and clears unread.
     pub fn activate(&mut self, store: &Store, id: &WorkspaceId) -> sorcar_core::error::Result<()> {
-        store.set_active_workspace(Some(id))?;
-        store.set_unread(id, false)?;
+        let so_owned = self
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|row| row.workspace.id == *id && row.workspace.is_so_owned());
+        if !so_owned {
+            store.set_active_workspace(Some(id))?;
+            store.set_unread(id, false)?;
+        }
         self.active = Some(id.clone());
         for group in &mut self.groups {
             for row in &mut group.rows {

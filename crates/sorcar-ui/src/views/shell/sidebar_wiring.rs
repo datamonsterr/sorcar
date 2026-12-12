@@ -14,13 +14,24 @@ use super::{Shell, SidebarPrompt};
 impl Shell {
     /// Rebuilds [`SidebarModel`] from the attached [`Store`].
     pub fn refresh_sidebar_from_store(&mut self) {
-        let Some(store) = &self.store else {
-            return;
+        let (projects, workspaces, active) = if let Some(store) = &self.store {
+            (
+                store.list_projects().unwrap_or_default(),
+                store.list_workspaces(None).unwrap_or_default(),
+                store.get_active_workspace_id().ok().flatten(),
+            )
+        } else {
+            (Vec::new(), Vec::new(), None)
         };
-        let projects = store.list_projects().unwrap_or_default();
-        let workspaces = store.list_workspaces(None).unwrap_or_default();
-        let active = store.get_active_workspace_id().ok().flatten();
-        self.sidebar = SidebarModel::new(&projects, &workspaces, active, self.agent_states.clone());
+        self.sidebar = SidebarModel::new(&projects, &workspaces, active, self.agent_states.clone())
+            .with_so_workspaces(&projects, &self.so_workspaces);
+    }
+
+    /// Replaces the transient SO workspaces currently shown in the sidebar.
+    pub fn set_so_workspaces(&mut self, workspaces: Vec<Workspace>, cx: &mut Context<Self>) {
+        self.so_workspaces = workspaces;
+        self.refresh_sidebar_from_store();
+        cx.notify();
     }
 
     /// Updates the displayed agent state for a workspace row in the sidebar.
@@ -148,6 +159,12 @@ impl Shell {
         force: bool,
         cx: &mut Context<Self>,
     ) -> Result<(), WorkspaceActionError> {
+        if self.so_workspaces.iter().any(|ws| ws.id == *id) {
+            return Err(WorkspaceActionError {
+                code: "conflict".into(),
+                message: "SO-owned workspaces are read-only".into(),
+            });
+        }
         let store = self.store.clone().ok_or_else(|| WorkspaceActionError {
             code: "store".into(),
             message: "no store attached".into(),

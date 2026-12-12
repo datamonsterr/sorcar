@@ -224,6 +224,7 @@ fn sample_workspace(id: &str, name: &str) -> sorcar_core::Workspace {
         is_main: false,
         missing: false,
         unread: false,
+        so_owner: None,
     }
 }
 #[test]
