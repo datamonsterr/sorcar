@@ -91,7 +91,18 @@ fn args_is_login(args: &[String]) -> bool {
 /// Resolves the default shell from the current process environment and host platform.
 pub fn resolve_default_shell() -> ShellLaunch {
     let vars: HashMap<String, String> = env::vars().collect();
-    let lookup = |key: &str| vars.get(key).cloned();
+    // Windows variable names are case-insensitive (`ComSpec`).
+    let lookup = |key: &str| {
+        vars.get(key).cloned().or_else(|| {
+            cfg!(windows)
+                .then(|| {
+                    vars.iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                        .map(|(_, v)| v.clone())
+                })
+                .flatten()
+        })
+    };
     let exists = |path: &Path| path.exists();
     let environment = ShellEnvironment {
         platform: if cfg!(windows) {

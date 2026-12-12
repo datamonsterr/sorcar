@@ -235,9 +235,8 @@ fn resolve_program_and_args(
     }
 
     let lookup = |key: &str| {
-        req.env
-            .get(key)
-            .or_else(|| ctx.parent_env.get(key))
+        env_var(&req.env, key, ctx.platform)
+            .or_else(|| env_var(&ctx.parent_env, key, ctx.platform))
             .cloned()
     };
     let exists = |path: &Path| path.exists();
@@ -263,6 +262,22 @@ fn resolve_program_and_args(
         None => (shell.args, shell.login),
     };
     Ok((program, args, login))
+}
+
+/// Looks `key` up in `env`. Windows variable names are case-insensitive (the system sets
+/// `ComSpec`, not `COMSPEC`), so on Windows an exact match wins, then any casing.
+fn env_var<'a>(
+    env: &'a BTreeMap<String, String>,
+    key: &str,
+    platform: ShellPlatform,
+) -> Option<&'a String> {
+    env.get(key).or_else(|| match platform {
+        ShellPlatform::Windows => env
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v),
+        ShellPlatform::Posix => None,
+    })
 }
 
 fn apply_sorcar_cli_dir(
@@ -498,6 +513,24 @@ mod tests {
             cmd.env.get("Path").map(String::as_str),
             Some(r"C:\Sorcar\bin;C:\Windows\System32")
         );
+    }
+
+    #[test]
+    fn term_002_windows_default_shell_reads_comspec_in_any_case() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut ctx = base_context(ShellPlatform::Windows, dir.path().join("integration"));
+        ctx.parent_env.insert(
+            "ComSpec".to_owned(),
+            r"C:\Windows\system32\cmd.exe".to_owned(),
+        );
+        let req = base_request(dir.path().to_path_buf());
+        let spec = build_spawn_spec(&req, &ctx).expect("spec");
+        assert_eq!(spec.program, r"C:\Windows\system32\cmd.exe");
+
+        let posix = base_context(ShellPlatform::Posix, dir.path().join("integration"));
+        let mut env = BTreeMap::new();
+        env.insert("Shell".to_owned(), "/bin/zsh".to_owned());
+        assert_eq!(env_var(&env, "SHELL", posix.platform), None);
     }
 
     #[test]
