@@ -58,7 +58,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
       # Release configuration (release-plz, dist, packager, commit types) stays consistent;
       # the tag check itself runs in release-check.yml on tags.
@@ -86,7 +85,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - run: cargo xtask ci --only test,doctest,features
       - name: Upload JUnit report
         if: always()
@@ -120,7 +118,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       # clippy again: code behind cfg(windows) / cfg(target_os = "macos") is only seen here.
       - run: cargo xtask ci --only clippy,test,doctest
       - name: Upload JUnit report

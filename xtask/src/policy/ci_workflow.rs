@@ -181,9 +181,14 @@ pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
                     format!("job `{name}`: rust-cache needs `cache-on-failure: true`"),
                 );
             }
-            let save_if = with(step, "save-if").and_then(Value::as_str).unwrap_or("");
-            if !(save_if.contains("refs/heads/main") && save_if.contains("merge_group")) {
-                r.at("Swatinem/rust-cache@", "rust-cache", format!("job `{name}`: rust-cache `save-if` must limit saving to main and merge_group"));
+            // Pull requests save too: with main-only saving, a PR whose cache main lacks
+            // rebuilds from scratch on every push (PR #1 run 49009899084: 12 min on Windows).
+            if with(step, "save-if").is_some() {
+                r.at(
+                    "Swatinem/rust-cache@",
+                    "rust-cache",
+                    format!("job `{name}`: rust-cache must not restrict saving with `save-if`"),
+                );
             }
         }
     }
@@ -296,7 +301,6 @@ jobs:
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
-          save-if: ${{{{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}}}
       - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
       - if: always()
         run: sccache --show-stats
@@ -378,7 +382,7 @@ jobs:
         let text = good().replace("  test-os:\n", "  test-os:\n    needs: lint\n");
         assert_eq!(
             one(&text),
-            "ci.yml:28: parallel: job `test-os` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
+            "ci.yml:27: parallel: job `test-os` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
         );
     }
 
@@ -387,7 +391,7 @@ jobs:
         let text = good().replace("      fail-fast: false\n", "");
         assert_eq!(
             one(&text),
-            "ci.yml:28: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
+            "ci.yml:27: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
         );
         let text = good().replace("fail-fast: false", "fail-fast: true");
         assert!(one(&text).contains("fail-fast"));
@@ -398,7 +402,7 @@ jobs:
         let text = good().replace(" || !github.event.pull_request.draft", "");
         assert_eq!(
             one(&text),
-            "ci.yml:28: os-gate: job `test-os` must be skipped on draft pull requests"
+            "ci.yml:27: os-gate: job `test-os` must be skipped on draft pull requests"
         );
     }
 
@@ -419,9 +423,9 @@ jobs:
     #[test]
     fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
         let text = good().replace("[lint, test-linux, test-os]", "[lint, test-linux]");
-        assert_eq!(one(&text), "ci.yml:42: ci-ok: `ci-ok` must need `test-os`");
+        assert_eq!(one(&text), "ci.yml:41: ci-ok: `ci-ok` must need `test-os`");
         let text = good().replace(" || contains(needs.*.result, 'cancelled')", "");
-        assert!(one(&text).starts_with("ci.yml:42: ci-ok: `ci-ok` must run `if: always()`"));
+        assert!(one(&text).starts_with("ci.yml:41: ci-ok: `ci-ok` must run `if: always()`"));
     }
 
     #[test]
@@ -429,19 +433,22 @@ jobs:
         let text = good().replacen("path: target/nextest/ci/junit.xml", "path: other", 1);
         assert_eq!(
             one(&text),
-            "ci.yml:19: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
+            "ci.yml:18: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
         );
     }
 
     #[test]
-    fn qual_052_rust_cache_saves_on_failure_from_main_only() {
+    fn qual_052_rust_cache_saves_on_failure_and_on_every_branch() {
         let text = good().replace("cache-on-failure: true", "cache-on-failure: false");
         assert_eq!(
             one(&text),
             "ci.yml:12: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
         );
-        let text = good().replace(" || github.event_name == 'merge_group'", "");
-        assert!(one(&text).contains("`save-if` must limit saving to main and merge_group"));
+        let text = good().replace(
+            "cache-on-failure: true\n",
+            "cache-on-failure: true\n          save-if: ${{ github.ref == 'refs/heads/main' }}\n",
+        );
+        assert!(one(&text).contains("rust-cache must not restrict saving with `save-if`"));
     }
 
     #[test]

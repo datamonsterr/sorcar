@@ -18,6 +18,8 @@ filter = """
 | (package(sorcar-agents) & (binary(/^acct_(canary|manage|reserved_status|service_list|signin)$/) | binary(/^chat_service_(life|run)$/)))
 | (package(sorcar-agents-rpc) & kind(test))
 | (package(sorcar-orchestration) & (binary(engine_e2e) | binary(so_backend_e2e)))
+| (package(sorcar-cli) & binary(so_e2e))
+| (package(sorcar-app) & binary(smoke))
 """
 test-group = "so-supervisor"
 # Until QUAL-042 removes the fixed waits in the SO-backed suites, some of these tests take
