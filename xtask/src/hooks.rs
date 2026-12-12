@@ -1,4 +1,6 @@
 //! `cargo xtask install-hooks`: points git at the tracked `.githooks/` directory.
+//!
+//! `pre-push` runs the gate; `post-merge` and `post-checkout` start `clean-builds`.
 
 use std::path::Path;
 use std::process::Command;
@@ -6,11 +8,16 @@ use std::process::Command;
 /// Directory holding the tracked hooks, relative to the workspace root.
 pub const HOOKS_DIR: &str = ".githooks";
 
-/// Sets `core.hooksPath` so `.githooks/pre-push` runs the gate before every push.
+/// The hooks `install` requires.
+pub const HOOKS: [&str; 3] = ["pre-push", "post-merge", "post-checkout"];
+
+/// Sets `core.hooksPath` so every hook in [`HOOKS`] runs, in this and every other worktree.
 pub fn install(root: &Path) -> Result<(), String> {
-    let hook = root.join(HOOKS_DIR).join("pre-push");
-    if !hook.is_file() {
-        return Err(format!("missing {}", hook.display()));
+    for name in HOOKS {
+        let hook = root.join(HOOKS_DIR).join(name);
+        if !hook.is_file() {
+            return Err(format!("missing {}", hook.display()));
+        }
     }
     let status = Command::new("git")
         .args(["config", "core.hooksPath", HOOKS_DIR])
@@ -42,6 +49,19 @@ mod tests {
     }
 
     #[test]
+    fn merge_and_checkout_hooks_start_the_cleanup_without_failing_git() {
+        let merge =
+            std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("post-merge")).unwrap();
+        assert!(merge.starts_with("#!/bin/sh"));
+        assert!(merge.contains("sorcar-clean-builds.service"));
+        assert!(merge.contains("cargo xtask clean-builds"));
+        assert!(merge.trim_end().ends_with("exit 0"));
+        let checkout =
+            std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("post-checkout")).unwrap();
+        assert!(checkout.contains("post-merge"));
+    }
+
+    #[test]
     fn install_sets_hooks_path_in_a_fresh_repo() {
         let dir = tempfile::tempdir().unwrap();
         let ok = Command::new("git")
@@ -50,7 +70,9 @@ mod tests {
             .status();
         assert!(ok.unwrap().success());
         std::fs::create_dir_all(dir.path().join(HOOKS_DIR)).unwrap();
-        std::fs::write(dir.path().join(HOOKS_DIR).join("pre-push"), "#!/bin/sh\n").unwrap();
+        for name in HOOKS {
+            std::fs::write(dir.path().join(HOOKS_DIR).join(name), "#!/bin/sh\n").unwrap();
+        }
         install(dir.path()).unwrap();
         let out = Command::new("git")
             .args(["config", "core.hooksPath"])
@@ -64,5 +86,11 @@ mod tests {
     fn install_fails_without_the_hook() {
         let dir = tempfile::tempdir().unwrap();
         assert!(install(dir.path()).is_err());
+        std::fs::create_dir_all(dir.path().join(HOOKS_DIR)).unwrap();
+        std::fs::write(dir.path().join(HOOKS_DIR).join("pre-push"), "#!/bin/sh\n").unwrap();
+        assert!(
+            install(dir.path()).is_err(),
+            "post-merge and post-checkout are required"
+        );
     }
 }
