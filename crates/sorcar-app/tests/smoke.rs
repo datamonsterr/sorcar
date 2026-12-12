@@ -1,3 +1,4 @@
+//! v1 end-to-end smoke test through the runtime (Unix only: it drives a real SO supervisor).
 #![cfg(unix)]
 #![allow(missing_docs)]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
