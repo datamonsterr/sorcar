@@ -1,7 +1,7 @@
 //! [`SoTestEnv`]: an isolated SO config dir with a restartable in-process supervisor.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
 use std::sync::Arc;
 use std::time::Duration;
 

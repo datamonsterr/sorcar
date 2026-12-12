@@ -4,7 +4,6 @@ use super::*;
 mod test_cases {
     use super::*;
     use crate::model::files::TreeWatcher;
-    use std::process::Command;
     use std::time::{Duration, Instant};
     use tempfile::tempdir;
 

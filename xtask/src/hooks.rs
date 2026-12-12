@@ -3,7 +3,6 @@
 //! `pre-push` runs the gate; `post-merge` and `post-checkout` start `clean-builds`.
 
 use std::path::Path;
-use std::process::Command;
 
 /// Directory holding the tracked hooks, relative to the workspace root.
 pub const HOOKS_DIR: &str = ".githooks";

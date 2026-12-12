@@ -4,7 +4,6 @@
 //! working when the worktree it was built in is removed. Re-run after changing the cleanup code.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::clean::{ENV_CAP_GB, ENV_IDLE_HOURS, ENV_SHARED_DIRS};
 
