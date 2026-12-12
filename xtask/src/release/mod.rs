@@ -43,7 +43,7 @@ pub const WORKFLOWS: [&str; 6] = [
 ];
 
 /// Files whose change must trigger release-dry-run.yml (each matched by one of its `paths`).
-pub const DRY_RUN_PATHS: [&str; 9] = [
+pub const DRY_RUN_PATHS: [&str; 10] = [
     "Cargo.toml",
     "dist-workspace.toml",
     "release-plz.toml",
@@ -53,6 +53,7 @@ pub const DRY_RUN_PATHS: [&str; 9] = [
     "crates/sorcar-app/Cargo.toml",
     ".github/scripts/install-dist.sh",
     ".github/workflows/release*.yml",
+    "xtask/src/release/**",
 ];
 
 /// Bundle formats per runner OS in release-bundles.yml.
@@ -118,6 +119,7 @@ pub fn check_config(root: &Path) -> Vec<String> {
             None
         }
     };
+    let cargo = file("Cargo.toml");
     let dist = file("dist-workspace.toml");
     let install = file(".github/scripts/install-dist.sh");
     let plz = file("release-plz.toml");
@@ -136,6 +138,9 @@ pub fn check_config(root: &Path) -> Vec<String> {
 
     if let (Some(dist), Some(install)) = (&dist, &install) {
         problems.extend(dist_problems(dist, install));
+    }
+    if let (Some(_), Some(cargo)) = (&dist, &cargo) {
+        problems.extend(dist_profile_problems(cargo));
     }
     for (package, manifest) in &manifests {
         if let Some(manifest) = manifest {

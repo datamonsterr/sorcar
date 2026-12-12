@@ -7,6 +7,33 @@ use super::yaml::{block_scalar, jobs, list_items};
 use super::{BUNDLE_FORMATS, DRY_RUN_PATHS, TAG_PACKAGE, TARGETS};
 use crate::commit_lint::TYPES;
 
+/// The root Cargo.toml declares `[profile.dist]` inheriting `release`: `dist build` passes
+/// `--profile dist`, and cargo fails with "profile `dist` is not defined" without it (release.yml
+/// run 49015875145: every build-local-artifacts job failed). `dist init` writes it; a hand-made
+/// dist-workspace.toml does not.
+pub fn dist_profile_problems(cargo_toml: &str) -> Vec<String> {
+    let table: toml::Table = match toml::from_str(cargo_toml) {
+        Ok(t) => t,
+        Err(e) => return vec![format!("Cargo.toml: {e}")],
+    };
+    let profile = table
+        .get("profile")
+        .and_then(toml::Value::as_table)
+        .and_then(|p| p.get("dist"))
+        .and_then(toml::Value::as_table);
+    match profile {
+        None => vec![
+            "Cargo.toml: [profile.dist] is missing; dist builds with --profile dist \
+             (add inherits = \"release\", lto = \"thin\" as `dist init` does)"
+                .to_string(),
+        ],
+        Some(p) if p.get("inherits").and_then(toml::Value::as_str) != Some("release") => {
+            vec!["Cargo.toml: [profile.dist] must set inherits = \"release\"".to_string()]
+        }
+        Some(_) => Vec::new(),
+    }
+}
+
 /// dist-workspace.toml: targets, installers, checksums, the hand-off to release-plz's draft, the
 /// bundle and gate jobs, and the same dist version as install-dist.sh.
 pub fn dist_problems(dist_toml: &str, install_script: &str) -> Vec<String> {
@@ -275,6 +302,9 @@ pub fn dry_run_problems(workflow: &str) -> Vec<String> {
         "cargo xtask release-check --config",
         "cargo xtask bundle-config",
         "cargo packager",
+        // A real build of one target, which `dist plan` cannot replace (QUAL-069).
+        "dist build --tag",
+        "--artifacts=local --target=x86_64-unknown-linux-gnu",
     ] {
         if !workflow.contains(step) {
             problems.push(format!("release-dry-run.yml: must run `{step}`"));

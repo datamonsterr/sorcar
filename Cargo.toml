@@ -68,3 +68,9 @@ print_stdout = "deny"
 # several GB per worktree (docs/adr/0003-build-cache-and-cleanup.md). Workspace crates keep it.
 [profile.dev.package."*"]
 debug = false
+
+# The profile dist builds the release archives with (`dist build` passes --profile dist), as
+# `dist init` writes it; `cargo xtask release-check --config` requires it (QUAL-069).
+[profile.dist]
+inherits = "release"
+lto = "thin"

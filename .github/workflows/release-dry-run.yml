@@ -4,6 +4,8 @@ name: Release dry run
 # - `dist plan` for the next tag (archives, installers, checksums for every target);
 # - `release-plz update` on the PR's history (the version bump and CHANGELOG.md the release PR
 #   would get), then `cargo xtask release-check --config` and the tag check on the result;
+# - `dist build` of the x86_64-unknown-linux-gnu archives, the real build release.yml runs per
+#   target (it catches what `dist plan` cannot, such as a missing [profile.dist]);
 # - the cargo-packager config, packaged as a .deb around a stub binary.
 # A full build of every artifact and bundle without publishing: run release.yml with
 # workflow_dispatch on the PR branch.
@@ -19,7 +21,7 @@ on:
       - crates/sorcar-cli/Cargo.toml
       - crates/sorcar-ptyd/Cargo.toml
       - crates/sorcar-app/Cargo.toml
-      - xtask/src/release.rs
+      - xtask/src/release/**
       - xtask/src/commit_lint.rs
       - .github/scripts/install-dist.sh
       - .github/workflows/release*.yml
@@ -60,6 +62,32 @@ jobs:
           jq -e '[.artifacts[] | select(.kind == "executable-zip") | .name] | length == 10' plan.json
           jq -e '[.artifacts[] | select(.kind == "installer") | .name] | length == 4' plan.json
           jq -e '.ci.github.artifacts_matrix.include | length == 5' plan.json
+
+  dist-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: dist
+          cache-on-failure: true
+      - name: Install dist
+        shell: bash
+        run: bash .github/scripts/install-dist.sh
+      - name: dist build (x86_64-unknown-linux-gnu)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sorcar-cli") | .version')
+          dist build --tag "v$version" --artifacts=local --target=x86_64-unknown-linux-gnu
+          ls -l target/distrib
+          # Each archive holds its binary.
+          tar -tJf target/distrib/sorcar-cli-x86_64-unknown-linux-gnu.tar.xz | grep -E '(^|/)sorcar$'
+          tar -tJf target/distrib/sorcar-ptyd-x86_64-unknown-linux-gnu.tar.xz | grep -E '(^|/)sorcar-ptyd$'
 
   release-plz-update:
     runs-on: ubuntu-latest
