@@ -1,0 +1,11 @@
+{
+  "feature": "GIT-001",
+  "units": [
+    {
+      "unit": "src/shared/git/status/git-status-porcelain-parser.ts",
+      "exports": [
+        "parseStatusChar"
+      ]
+    }
+  ]
+}

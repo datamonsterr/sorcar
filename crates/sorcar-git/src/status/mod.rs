@@ -158,6 +158,50 @@ pub fn read_status(git: &Git, limit: usize) -> Result<GitStatus, crate::runner::
     })
 }
 
+/// Parse one Git porcelain status character. Unknown or empty values map to modified, matching Orca.
+pub fn parse_status_char(value: &str) -> FileStatus {
+    match value {
+        "A" => FileStatus::Added,
+        "D" => FileStatus::Deleted,
+        "R" => FileStatus::Renamed,
+        "C" => FileStatus::Copied,
+        _ => FileStatus::Modified,
+    }
+}
+
+/// Normalize a user-provided status limit, using Orca's default for invalid values.
+pub fn resolve_status_limit(value: Option<f64>) -> usize {
+    match value {
+        Some(value)
+            if value.is_finite()
+                && value.fract() == 0.0
+                && value >= 0.0
+                && value <= usize::MAX as f64 =>
+        {
+            value as usize
+        }
+        _ => 1_000,
+    }
+}
+
+/// Apply the display cap while retaining a previous overflow indication.
+pub fn cap_status_entries<T: Clone>(
+    entries: &[T],
+    limit: usize,
+    previous_did_hit_limit: bool,
+    previous_status_length: usize,
+) -> (Vec<T>, Option<usize>) {
+    let exceeded = limit > 0 && entries.len() > limit;
+    if !exceeded && !previous_did_hit_limit {
+        return (entries.to_vec(), None);
+    }
+    let visible = if exceeded { &entries[..limit] } else { entries };
+    (
+        visible.to_vec(),
+        Some(previous_status_length.max(entries.len())),
+    )
+}
+
 /// Status label used by source control rows.
 pub fn status_label(status: FileStatus) -> char {
     match status {

@@ -1,0 +1,15 @@
+{"fn":"parseStatusChar","args":["M"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["A"],"ok":"added","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["D"],"ok":"deleted","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["R"],"ok":"renamed","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["C"],"ok":"copied","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["U"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["."],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["?"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":[""],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["m"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["é"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["😀"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["\n"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["0"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
+{"fn":"parseStatusChar","args":["X"],"ok":"modified","post":true,"from":{"source":"inputs","file":"parity/GIT-001/inputs.jsonl"},"unit":"src/shared/git/status/git-status-porcelain-parser.ts"}
