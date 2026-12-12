@@ -11,6 +11,8 @@ Rules are enforced by CI (`cargo xtask ci`), not by prose. If a rule matters, it
 - **rust-anything**: parity tool (`~/dev/sorcar/refs/rust-anything`). Used for oracle recording of headless pure-logic units ported from Orca.
 - **Feature**: a user-visible behaviour with an ID such as `WS-001`, listed in `features/*.toml`. Every feature needs at least one passing test whose name starts with the lowercase ID (`ws_001_...`). `cargo xtask features` enforces this.
 - **Gate**: `cargo xtask ci`. Same command locally and in CI on Linux, macOS and Windows.
+- **Mesh**: SO's group of machines joined with `so invite` / `so join` (SO PR #152). sorcar calls it *Machines*; runs and account logins move between machines through it.
+- **Sorcar cloud**: optional sorcar service that remembers a user's mesh and devices, backs up account definitions end-to-end encrypted, and relays connections. Planned in M1, extended for mobile in M3.
 
 ## v1 scope
 
@@ -23,7 +25,7 @@ Out of v1: mobile, cloud relay, embedded Chromium browser pane, plugins, bots, a
 
 ## Next milestones
 
-M1 chat and orchestration experience (Orca chat fidelity + SO accounts, router, agent tree, timeline), M2 SSH/remote hosts, M3 mobile (Android, then iOS) with our own relay cloud, M4 browser pane + artifacts + design canvas, M5 bots + automations. See `docs/adr/0004-roadmap.md`.
+M1 chat and orchestration experience (Orca chat fidelity + SO accounts, router, agent tree, timeline, machines via the SO mesh and optional sorcar cloud), M2 remote workspaces over the mesh, M3 mobile (Android, then iOS) through sorcar cloud, M4 browser pane + artifacts + design canvas, M5 bots + automations. See `docs/adr/0004-roadmap.md`.
 
 ## Decisions
 
