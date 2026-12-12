@@ -412,7 +412,7 @@ title = "Workflow policy check"
 source = "audit: .github/workflows/ci.yml has no paths filter and one job; SO enforces this with refs/so/scripts/ci/check-policy.py:46 (timeouts, concurrency, PR path filters)"
 acceptance = [
   "given every .github/workflows/*.yml, when the ci-policy step of `cargo xtask ci` runs, then a job without timeout-minutes, a `uses:` not pinned to a 40-hex SHA, or a pull_request workflow without concurrency cancel-in-progress fails the gate",
-  "given a pull_request trigger, when the ci-policy step runs, then it fails unless paths-ignore covers docs/adr/**, features/*.md and *.md at the root",
+  "given a pull_request trigger, when the ci-policy step runs, then it fails unless paths-ignore covers docs/adr/**, features/*.md and *.md at the root (ci.yml instead skips its build jobs with a `changes` job, QUAL-056)",
   "given the ci-policy unit tests, when a fixture workflow breaks each rule, then each is reported with file:line",
 ]
 headless = true
@@ -482,6 +482,20 @@ acceptance = [
   "given the test steps, when they run, then nextest and cargo test get --no-fail-fast, clippy --keep-going, and .config/nextest.toml sets fail-fast = false in the default and ci profiles (ci-policy rule nextest-fail-fast)",
   "given CI, when the test step fails, then the failing tests from the JUnit report and the failed steps are written to $GITHUB_STEP_SUMMARY (unit test on the JUnit parser)",
   "given ci.yml, when the ci-policy step runs, then it fails if a job other than ci-ok has `needs` or a matrix does not set fail-fast: false",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-056"
+title = "Docs-only pull requests still get a passing ci-ok"
+source = "worker report after PR #1: ci.yml used paths-ignore, so a docs-only PR never ran the workflow and the required ci-ok check (ruleset 29377817) never reported, blocking the merge"
+acceptance = [
+  "given ci.yml, when the ci-policy step runs, then it fails if the pull_request trigger has paths or paths-ignore",
+  "given ci.yml, when the ci-policy step runs, then it fails unless a `changes` job outputs `code` from a step that matches the changed files against the docs-only pattern, and every build job needs `changes` and runs only if needs.changes.outputs.code == 'true'",
+  "given a docs-only pull request, when CI runs, then the build jobs are skipped and ci-ok passes; given a failed or cancelled job, then ci-ok fails",
 ]
 headless = true
 parity = "spec"

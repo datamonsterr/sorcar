@@ -24,7 +24,9 @@ full. On Linux, gpui needs the system libraries listed in [the CI workflow](.git
 CI ([`ci.yml`](.github/workflows/ci.yml)) splits the gate into jobs that start together:
 `lint` and `test (ubuntu)` on every pull request, macOS and Windows tests once a pull request is
 ready for review, all of them again on the merge gate. Failed steps and failing tests are listed
-in each job's summary. `ci-ok` waits for every job and is the one required check on `main`.
+in each job's summary. `ci-ok` waits for every job and is the one required check on `main`; on a
+pull request that only changes prose (`*.md` at the root, `features/*.md`, `docs/adr/`) the
+`changes` job skips the build jobs and `ci-ok` passes.
 
 Run the app with `cargo run -p sorcar-app`.
 
