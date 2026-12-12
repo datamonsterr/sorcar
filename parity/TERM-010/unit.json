@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-010",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordSnapshotRestore"] }
+  ]
+}

@@ -1,0 +1,10 @@
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "/x/apps/desktop"}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "zsh", "defaultTitle": "Terminal 2", "startupCwd": "/Users/dev/code/orca"}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "C:\\Users\\dev\\orca"}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "/x/orca", "customTitle": "runner", "aiVaultTitle": null, "quickCommandLabel": null, "generatedTitle": null}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "/x/orca", "aiVaultTitle": {"title": "Agent task", "kind": "named", "agent": "claude", "sessionId": "s"}, "quickCommandLabel": null, "generatedTitle": null}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "pnpm dev", "defaultTitle": "Terminal 2", "startupCwd": "/x/orca", "aiVaultTitle": null, "quickCommandLabel": null, "generatedTitle": null}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "/x/orca", "aiVaultTitle": null, "quickCommandLabel": null, "generatedTitle": null}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "✳", "defaultTitle": "Terminal 1", "startupCwd": "/x/orca"}, true]}
+{"fn": "resolveTerminalTabTitle", "args": [{"title": "", "defaultTitle": "Terminal 1", "startupCwd": "/"}, true]}
+{"fn": "recordTitleNumbering", "args": [{"tabs": [{"id": "t1", "createdAt": 1, "title": "Terminal 1", "defaultTitle": "Terminal 1", "startupCwd": "/repo/orca"}, {"id": "t2", "createdAt": 2, "title": "Terminal 2", "defaultTitle": "Terminal 2", "startupCwd": "/repo/orca"}, {"id": "t3", "createdAt": 3, "title": "Terminal 3", "defaultTitle": "Terminal 3", "startupCwd": "/repo/orca"}], "closeId": "t2", "generatedTitlesEnabled": true}]}

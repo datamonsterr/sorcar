@@ -1,0 +1,5 @@
+{"fn":"recordTerminalEnvironment","args":[{"env":{},"sessionId":"term-123"}]}
+{"fn":"recordTerminalEnvironment","args":[{"env":{"NO_COLOR":"1"},"sessionId":"pane"}]}
+{"fn":"recordTerminalEnvironment","args":[{"env":{"LANG":"C.UTF-8","CUSTOM":"x"},"sessionId":"pane-雪"}]}
+{"fn":"recordTerminalEnvironment","args":[{"env":{"TERM":"vt100","COLORTERM":"none","TERM_PROGRAM":"other","SORCAR_TERMINAL_HANDLE":"caller","NO_COLOR":""},"sessionId":"h"}]}
+{"fn":"recordTerminalEnvironment","args":[{"env":{"LANG":"","NO_COLOR":"true"},"sessionId":""}]}

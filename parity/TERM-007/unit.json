@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-007",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordOscPayloadChunks"] }
+  ]
+}

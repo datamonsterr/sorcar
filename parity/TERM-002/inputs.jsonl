@@ -1,0 +1,7 @@
+{"fn": "recordShellPath", "args": [{"env": {"SHELL": "/usr/bin/fish "}, "processShell": null}]}
+{"fn": "recordShellPath", "args": [{"env": {}, "defaultShell": "/bin/bash", "processShell": null}]}
+{"fn": "recordShellPath", "args": [{"env": {}, "shellOverride": "/custom/shell", "processShell": null}]}
+{"fn": "recordShellPath", "args": [{"env": {"SHELL": "/bin/zsh"}, "processShell": null}]}
+{"fn": "recordShellPath", "args": [{"env": {}, "processShell": null}]}
+{"fn": "recordShellPath", "args": [{"env": {}, "processShell": "/opt/shell/βsh"}]}
+{"fn": "recordShellPath", "args": [{"env": {"SHELL": "/bin/sh"}, "shellOverride": "/bin/fish", "defaultShell": "/bin/bash", "processShell": null}]}

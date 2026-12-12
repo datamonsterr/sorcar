@@ -1,0 +1,1 @@
+1 Orca's shell-path selector preserves trailing whitespace in SHELL; Sorcar trims SHELL before resolving it.

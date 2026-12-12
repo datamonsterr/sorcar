@@ -1,0 +1,6 @@
+{"fn":"recordOscPayloadChunks","args":[["before😀\u001b]9999;{\"state\":\"working\",\"prompt\":\"漢字\"}","\u0007between\u001b]9999;{\"state\":\"done\"}\u001b","\\after"]]}
+{"fn":"recordOscPayloadChunks","args":[["\u001b]9999;{\"state\":\"working\"}","\u0007"]]}
+{"fn":"recordOscPayloadChunks","args":[["text\u001b", "]9999;{\"state\":\"done\"}\u001b\\"]]}
+{"fn":"recordOscPayloadChunks","args":[["🐳 start \u001b]9999;{\"state\":\"waiting\",\"prompt\":\"next 🐳\"}\u0007 end"]]}
+{"fn":"recordOscPayloadChunks","args":[["\u001b]9999;{\"state\":\"blocked\"}\u001b\\tail"]]}
+{"fn":"recordOscPayloadChunks","args":[["plain text only"]]}

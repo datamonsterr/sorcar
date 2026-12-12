@@ -1,0 +1,7 @@
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"working\",\"prompt\":\"fix bug\"}\u0007","\u001b]9999;{\"state\":\"done\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"working\"}\u0007\u001b]9999;{\"state\":\"done\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"blocked\",\"prompt\":\"auth needed\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"waiting\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"working\",\"prompt\":\"漢字 🐳\"}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{bad json}\u0007"]]}
+{"fn":"recordAgentStatusPayloads","args":[["\u001b]9999;{\"state\":\"done\",\"sessionBoundary\":true}\u0007"]]}
