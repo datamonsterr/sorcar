@@ -1,0 +1,106 @@
+name: Release bundles
+
+# Unsigned sorcar-app desktop bundles, built with cargo-packager from packaging/packager.toml:
+# AppImage and .deb on Linux, .dmg on macOS, .msi on Windows, each with a .sha256 file.
+# Called by release.yml (dist `local-artifacts-jobs`); the `artifacts-bundles-*` upload is
+# collected by dist's `host` job and attached to the GitHub Release. Code signing and
+# notarization come later (ADR-0004 M0 item 6).
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: dist plan manifest (unused)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # .cargo/config.toml routes rustc through sccache; release builds run without it.
+  RUSTC_WRAPPER: ""
+  CARGO_PACKAGER_VERSION: "0.11.8"
+
+jobs:
+  bundle:
+    name: bundle (${{ matrix.formats }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            formats: deb,appimage
+          - runner: macos-15
+            formats: dmg
+          - runner: macos-15-intel
+            formats: dmg
+          - runner: windows-2022
+            formats: wix
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      # System libraries gpui needs on Linux (https://gpui.rs/docs/platforms/linux/), plus FUSE
+      # for the AppImage tools.
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libfontconfig-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev libvulkan1 \
+            libfuse2 desktop-file-utils
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-packager@${{ env.CARGO_PACKAGER_VERSION }}
+      - name: Build sorcar-app
+        run: cargo build --release --locked -p sorcar-app
+      - name: Write the cargo-packager config
+        shell: bash
+        run: cargo xtask bundle-config --binaries-dir target/release --out-dir target/bundles
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=target/bundles/packager.json
+          for format in ${MATRIX_FORMATS//,/ }; do
+            if [ "$format" = appimage ]; then
+              # cargo-packager 0.11.8 caches its AppImage tools with mode 0764; appimagetool
+              # rejects the copied AppRun unless others can execute it.
+              cargo packager --config "$config" --formats appimage \
+                || { chmod -R a+rx "$HOME/.cache/.cargo-packager/AppImage" \
+                     && cargo packager --config "$config" --formats appimage; }
+            else
+              cargo packager --config "$config" --formats "$format"
+            fi
+          done
+        env:
+          MATRIX_FORMATS: ${{ matrix.formats }}
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd target/bundles
+          shopt -s nullglob
+          files=(*.deb *.AppImage *.dmg *.msi)
+          [ ${#files[@]} -gt 0 ] || { echo "no bundles in target/bundles" >&2; exit 1; }
+          for f in "${files[@]}"; do
+            if command -v sha256sum > /dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          done
+          ls -la
+      - name: Upload bundles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artifacts-bundles-${{ matrix.runner }}
+          if-no-files-found: error
+          path: |
+            target/bundles/*.deb
+            target/bundles/*.AppImage
+            target/bundles/*.dmg
+            target/bundles/*.msi
+            target/bundles/*.sha256

@@ -466,3 +466,124 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+
+# ---------------------------------------------------------------------------------------------
+# 6. Release management (ADR-0004 M0 item 6, ADR-0005)
+# ---------------------------------------------------------------------------------------------
+
+[[feature]]
+id = "QUAL-060"
+title = "Commit messages are Conventional Commits"
+source = "ADR-0004 M0 item 6: conventional commits enforced by a commit-message check; release-plz builds the version bump and CHANGELOG.md from commit messages; history had non-conventional messages (`Move selector resolution...`, `merge: ...`)"
+acceptance = [
+  "given a message, when `cargo xtask commit-lint <file>` or `--message <text>` runs, then it fails unless the header is `<type>(<scope>)!: <subject>` with type in commit_lint::TYPES, a lowercase scope, a non-empty subject without a trailing period, at most 100 characters, and a blank line before any body",
+  "given git-generated messages (Merge, Revert \", fixup!, squash!, amend!) or comment and scissors lines, when commit-lint runs, then they are accepted or ignored",
+  "given `cargo xtask install-hooks`, when it runs, then .githooks/commit-msg (which runs `cargo xtask commit-lint \"$1\"`) is required and installed with the other hooks",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-061"
+title = "PR titles are Conventional Commits"
+source = "ADR-0004 M0 item 6: PR-title check; squash merges use the PR title as the commit message"
+acceptance = [
+  "given .github/workflows/pr-title.yml, when `cargo xtask release-check --config` runs, then it fails unless its `types` equal commit_lint::TYPES and the action is pinned to a commit SHA",
+  "given a pull request whose title is not a Conventional Commit, when it is opened, edited or synchronized, then the `Conventional Commit title` job fails",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-062"
+title = "release-plz opens the release PR"
+source = "ADR-0004 M0 item 6: release-plz opens a release PR with the version bump and CHANGELOG; every crate has publish = false and inherits one workspace version"
+acceptance = [
+  "given release-plz.toml, when `cargo xtask release-check --config` runs, then it fails unless [workspace] sets git_only = true, publish = false and release_always = false, and every workspace member has a [[package]] in version_group \"sorcar\" with git_tag_name \"v{{ version }}\"",
+  "given commits since the last vX.Y.Z tag with a feat or fix, when `release-plz update` runs, then only [workspace.package] version and Cargo.lock change, feat bumps the minor and fix the patch version (0.x), and CHANGELOG.md gets a `## [X.Y.Z]` section grouping them (release-dry-run.yml prints this diff)",
+  "given a push to main, when release-plz.yml runs, then its release-pr job opens or updates the release PR and never publishes to crates.io",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-063"
+title = "Release tag gate: tag, version and changelog agree"
+source = "ADR-0004 M0 item 6; SO refs/so/.github/workflows/release-check.yml and scripts/check-release-tag.sh"
+acceptance = [
+  "given a tag, when `cargo xtask release-check --tag <tag>` runs, then it fails unless the tag is v + [workspace.package] version and CHANGELOG.md has a `## [<version>]` heading",
+  "given release.yml on a tag, when release-check.yml (dist global-artifacts-jobs) fails, then the host job does not publish the release",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "QUAL-064"
+title = "Merging the release PR tags vX.Y.Z and drafts the GitHub Release"
+source = "ADR-0004 M0 item 6: merging the release PR tags vX.Y.Z; GITHUB_TOKEN-created tags do not trigger workflows"
+acceptance = [
+  "given release-plz.yml and release-plz.toml, when the unit tests run, then only sorcar-cli carries the tag (git_tag_name v{{ version }}), the release is a draft (git_release_draft), and the release job dispatches release.yml on the tag unless RELEASE_PLZ_TOKEN is set",
+  "given the merged release PR on main, when release-plz.yml runs, then tag vX.Y.Z and a draft GitHub Release with the changelog section exist, and a release.yml run starts on that tag",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-065"
+title = "dist builds sorcar and sorcar-ptyd for Linux, macOS and Windows"
+source = "ADR-0004 M0 item 6: cargo-dist builds Linux, macOS and Windows artifacts and publishes the GitHub Release"
+acceptance = [
+  "given dist-workspace.toml, when `cargo xtask release-check --config` runs, then it fails unless targets include x86_64/aarch64 Linux gnu, x86_64/aarch64 macOS and x86_64 Windows msvc, installers include shell and powershell, checksum is sha256, create-release is false, and sorcar-cli and sorcar-ptyd set [package.metadata.dist] dist = true",
+  "given `dist plan --tag vX.Y.Z`, when release-dry-run.yml runs it, then the plan has 10 executable archives, 4 installers and a 5-entry build matrix",
+  "given a vX.Y.Z tag, when release.yml runs, then each archive and its .sha256, sha256.sum and both installers are attached to the GitHub Release and the release is undrafted",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "QUAL-066"
+title = "Unsigned desktop bundles for sorcar-app"
+source = "ADR-0004 M0 item 6: unsigned desktop bundles (AppImage/.deb, .dmg, .msi or zip); ADR-0005 picks cargo-packager"
+acceptance = [
+  "given packaging/packager.toml and release-bundles.yml, when the unit tests run, then the matrix builds deb+appimage (Linux), dmg (macOS arm64 and x86_64) and wix (Windows), names, the sorcar-app main binary and existing icons are set, and `cargo xtask bundle-config` adds the workspace version and absolute paths",
+  "given a stub sorcar-app binary, when release-dry-run.yml packages it, then a .deb containing usr/bin/sorcar-app is produced",
+  "given a vX.Y.Z tag, when release.yml runs, then the .AppImage, .deb, .dmg (two) and .msi bundles, each with a .sha256, are attached to the GitHub Release",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-067"
+title = "Release dry run in pull requests"
+source = "M0 item 6 brief: broken release config must fail before merge"
+acceptance = [
+  "given release-dry-run.yml, when the unit tests run, then its pull_request paths cover Cargo.toml, dist-workspace.toml, release-plz.toml, packaging/**, the dist packages' and sorcar-app's manifests, install-dist.sh and .github/workflows/release*.yml, and it runs dist plan, release-plz update, release-check and the bundle packaging",
+  "given a PR that breaks the release config, when release-dry-run.yml runs, then a job fails",
+  "given release.yml dispatched on a branch, when it runs, then every archive and bundle is built and nothing is published",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "QUAL-068"
+title = "Release workflows are pinned and time-limited"
+source = "SO refs/so/.github/workflows/release.yml header (GHSA-jxj2-pfqh-ww3v: SHA-pinned actions, sha256-verified dist install, least privilege); QUAL-050 policy"
+acceptance = [
+  "given the release workflows (release, release-bundles, release-check, release-plz, release-dry-run, pr-title), when `cargo xtask release-check --config` runs, then every non-local `uses:` is pinned to a 40-hex SHA and every job with runs-on has timeout-minutes, reported with file:line",
+  "given .github/scripts/install-dist.sh, when release-check runs, then its DIST_VERSION equals cargo-dist-version in dist-workspace.toml, and the script verifies each archive's sha256 before installing",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

@@ -1,0 +1,134 @@
+# release-plz: opens the release PR (version bump + CHANGELOG.md) on every push to main and, when
+# that PR is merged, tags vX.Y.Z and creates a draft GitHub Release. dist (dist-workspace.toml)
+# then uploads the binaries and bundles to the draft and publishes it. See docs/release.md.
+#
+# Every crate has `publish = false` and inherits the single workspace version, so:
+# - git_only: versions come from the vX.Y.Z tags, never from crates.io, and nothing is published;
+# - every package is in one version_group, so the workspace version moves as one;
+# - only sorcar-cli carries the tag, the GitHub Release and the root CHANGELOG.md, which includes
+#   the commits of every other crate.
+
+[workspace]
+git_only = true
+publish = false
+release_always = false
+semver_check = false
+dependencies_update = false
+# feat bumps the minor version while we are on 0.x (fix bumps the patch).
+features_always_increment_minor = true
+changelog_update = false
+git_tag_enable = false
+git_release_enable = false
+# Commits only count when they follow Conventional Commits (cargo xtask commit-lint, pr-title.yml).
+release_commits = "^(feat|fix|perf|refactor|revert)(\\(.+\\))?!?:"
+pr_name = "chore: release v{{ version }}"
+pr_labels = ["release"]
+
+[[package]]
+name = "sorcar-cli"
+version_group = "sorcar"
+git_tag_enable = true
+git_tag_name = "v{{ version }}"
+git_release_enable = true
+git_release_draft = true
+git_release_name = "sorcar v{{ version }}"
+changelog_update = true
+changelog_path = "./CHANGELOG.md"
+changelog_include = [
+  "sorcar-agents",
+  "sorcar-agents-rpc",
+  "sorcar-app",
+  "sorcar-core",
+  "sorcar-git",
+  "sorcar-orchestration",
+  "sorcar-orchestration-rpc",
+  "sorcar-ptyd",
+  "sorcar-rpc",
+  "sorcar-runtime",
+  "sorcar-so",
+  "sorcar-terminal",
+  "sorcar-terminal-rpc",
+  "sorcar-ui",
+  "sorcar-workspace-rpc",
+  "xtask",
+]
+
+[[package]]
+name = "sorcar-agents"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-agents-rpc"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-app"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-core"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-git"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-orchestration"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-orchestration-rpc"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-ptyd"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-rpc"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-runtime"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-so"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-terminal"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-terminal-rpc"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-ui"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-workspace-rpc"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "xtask"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"

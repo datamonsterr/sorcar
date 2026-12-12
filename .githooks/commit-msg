@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects commit messages that are not Conventional Commits: release-plz builds the version bump
+# and CHANGELOG.md from them. Install with `cargo xtask install-hooks`.
+exec cargo xtask commit-lint "$1"

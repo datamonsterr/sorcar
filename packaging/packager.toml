@@ -1,0 +1,16 @@
+# cargo-packager config for the unsigned sorcar-app desktop bundles, built by
+# .github/workflows/release-bundles.yml: AppImage and .deb (Linux), .dmg (macOS), .msi (Windows).
+# The workflow passes the workspace version (`--config` ignores Cargo.toml) and the directory of
+# the release build. Signing and notarization come later (ADR-0004 M0 item 6).
+# `name` is required: cargo-packager 0.11.8 fails to infer it when --config is a file.
+name = "sorcar-app"
+product-name = "sorcar"
+identifier = "dev.sorcar.app"
+description = "Rust + GPUI multi-agent IDE that delegates agent work through SO."
+homepage = "https://github.com/datamonsterr/sorcar"
+publisher = "sorcar"
+authors = ["sorcar contributors"]
+category = "DeveloperTool"
+binaries = [{ path = "sorcar-app", main = true }]
+# Placeholder icons (generated); replace when the app has real artwork. AppImage needs a square one.
+icons = ["icons/32x32.png", "icons/128x128.png", "icons/256x256.png", "icons/512x512.png"]
