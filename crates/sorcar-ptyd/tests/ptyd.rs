@@ -266,3 +266,21 @@ async fn term_008_daemon_startup_command_runs_once_after_shell_ready() {
     }
     client.shutdown(true).await.expect("shutdown");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn qual_041_ptyd_exits_when_its_endpoint_dir_is_removed() {
+    let (fixture, client) = Fixture::start().await;
+    let daemon_pid = client.daemon_pid();
+    drop(client);
+    std::fs::remove_dir_all(fixture.dir.path()).expect("remove endpoint directory");
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while alive(daemon_pid) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(
+        !alive(daemon_pid),
+        "ptyd pid {daemon_pid} outlived its endpoint"
+    );
+}

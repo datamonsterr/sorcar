@@ -180,15 +180,57 @@ impl TestRuntime {
 impl Drop for TestRuntime {
     fn drop(&mut self) {
         if let Some(pid) = self.daemon_pid {
-            #[cfg(unix)]
-            let _ = StdCommand::new("kill")
-                .args(["-9", &pid.to_string()])
-                .status();
-            #[cfg(windows)]
-            let _ = StdCommand::new("taskkill")
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .status();
+            let endpoint = ptyd_endpoint(&self.home);
+            let _ = std::thread::spawn(move || {
+                if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    runtime.block_on(async move {
+                        if let Ok(client) = PtydClient::connect(&endpoint).await {
+                            let _ = client.shutdown(true).await;
+                        }
+                    });
+                }
+            })
+            .join();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while pid_alive(pid) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            if pid_alive(pid) {
+                #[cfg(unix)]
+                let _ = StdCommand::new("kill")
+                    .args(["-9", &pid.to_string()])
+                    .status();
+                #[cfg(windows)]
+                let _ = StdCommand::new("taskkill")
+                    .args(["/T", "/F", "/PID", &pid.to_string()])
+                    .status();
+            }
         }
+    }
+}
+
+fn pid_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        StdCommand::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .map(|out| {
+                let stat = String::from_utf8_lossy(&out.stdout);
+                !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        StdCommand::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
+            .unwrap_or(false)
     }
 }
 

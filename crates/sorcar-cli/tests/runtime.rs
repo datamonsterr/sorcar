@@ -1,7 +1,8 @@
 //! End-to-end tests: the `sorcar` binary against a real runtime on a temporary profile.
 
 use std::error::Error;
-use std::process::{Child, Stdio};
+use std::path::PathBuf;
+use std::process::{Child, Command as StdCommand, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,8 @@ use assert_cmd::Command;
 use serde_json::{Value, json};
 use sorcar_rpc::{ErrorCode, Profile, Registry, RpcError, RpcModule, discovery};
 use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
+use sorcar_terminal::client::PtydClient;
+use sorcar_terminal_rpc::ptyd_endpoint;
 
 /// Stands in for modules other crates will register (workspaces, chats).
 struct FakeModule;
@@ -115,13 +118,74 @@ async fn cli_008_chat_wait_timeout_exits_2() -> TestResult {
     Ok(())
 }
 
-struct KillOnDrop(Child);
+struct KillOnDrop {
+    child: Child,
+    home: PathBuf,
+}
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let endpoint = ptyd_endpoint(&self.home);
+        let pid = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            runtime.block_on(async move {
+                let client = PtydClient::connect(&endpoint).await.ok()?;
+                let pid = client.daemon_pid();
+                let _ = client.shutdown(true).await;
+                Some(pid)
+            })
+        })
+        .join()
+        .ok()
+        .flatten();
+        if let Some(pid) = pid {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while process_alive(pid) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            if process_alive(pid) {
+                kill_process(pid);
+            }
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
+}
+
+fn process_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        StdCommand::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .map(|out| {
+                let stat = String::from_utf8_lossy(&out.stdout);
+                !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        StdCommand::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
+            .unwrap_or(false)
+    }
+}
+
+fn kill_process(pid: u32) {
+    #[cfg(unix)]
+    let _ = StdCommand::new("kill")
+        .args(["-9", &pid.to_string()])
+        .status();
+    #[cfg(windows)]
+    let _ = StdCommand::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .status();
 }
 
 #[test]
@@ -135,7 +199,10 @@ fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn sorcar serve");
-    let _guard = KillOnDrop(child);
+    let _guard = KillOnDrop {
+        child,
+        home: home.path().to_path_buf(),
+    };
 
     let deadline = Instant::now() + Duration::from_secs(30);
     let info = loop {
@@ -186,7 +253,10 @@ fn chat_018_cli_chat_list_reaches_the_agents_module_of_sorcar_serve() -> TestRes
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn sorcar serve");
-    let _guard = KillOnDrop(child);
+    let _guard = KillOnDrop {
+        child,
+        home: home.path().to_path_buf(),
+    };
 
     let deadline = Instant::now() + Duration::from_secs(30);
     while discovery::read_live(&profile).is_err() {

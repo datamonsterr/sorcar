@@ -8,6 +8,8 @@ mod so_support;
 use serde_json::json;
 use so_support::{Fx, reply_script, stderr, stdout, write_resumable};
 use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script};
+use sorcar_terminal::client::PtydClient;
+use sorcar_terminal_rpc::ptyd_endpoint;
 
 const CLAUDE: &str = "claude-a";
 
@@ -307,4 +309,37 @@ async fn cli_016_status_prints_versions_ids_and_counts() {
     assert!(text.contains("active runs 0"), "{text}");
     assert_eq!(doc["so"]["state"], json!("connected"));
     assert!(doc["so"]["version"].is_string(), "{doc}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn qual_041_so_e2e_fixture_stops_its_ptyd() {
+    let fx = one_account(&finishing_script()).await;
+    let out = fx.cli(&["status"]).await;
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let client = PtydClient::connect(&ptyd_endpoint(fx.home.path()))
+        .await
+        .expect("status started ptyd");
+    let daemon_pid = client.daemon_pid();
+    drop(client);
+    drop(fx);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while daemon_alive(daemon_pid) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        !daemon_alive(daemon_pid),
+        "ptyd pid {daemon_pid} outlived Fx"
+    );
+}
+
+fn daemon_alive(pid: u32) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .map(|out| {
+            let stat = String::from_utf8_lossy(&out.stdout);
+            !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+        })
+        .unwrap_or(false)
 }

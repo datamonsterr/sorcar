@@ -7,6 +7,8 @@ mod registry;
 
 use std::io;
 #[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+#[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -39,14 +41,20 @@ impl Daemon {
     }
 }
 
-/// Serves `endpoint` until a shutdown request stops the daemon.
+/// Serves `endpoint` until a shutdown request or (on Unix) removal of its socket stops the daemon.
 pub async fn serve(endpoint: &Endpoint, builder: Box<SpecBuilder>) -> io::Result<()> {
     let mut listener = Listener::bind(endpoint).await?;
+    #[cfg(unix)]
+    let bound_socket_identity = socket_identity(endpoint)?;
     let daemon = Arc::new(Daemon {
         registry: Mutex::new(Registry::default()),
         builder,
         stop: Notify::new(),
     });
+    let mut endpoint_check = tokio::time::interval_at(
+        tokio::time::Instant::now() + std::time::Duration::from_secs(1),
+        std::time::Duration::from_secs(1),
+    );
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -54,13 +62,29 @@ pub async fn serve(endpoint: &Endpoint, builder: Box<SpecBuilder>) -> io::Result
                 tokio::spawn(conn::serve(Arc::clone(&daemon), reader, writer));
             }
             () = daemon.stop.notified() => break,
+            _ = endpoint_check.tick() => {
+                #[cfg(unix)]
+                {
+                    if socket_identity(endpoint).ok() != Some(bound_socket_identity) {
+                        break;
+                    }
+                }
+            }
         }
     }
     #[cfg(unix)]
     {
-        let _ = std::fs::remove_file(endpoint.path());
+        if socket_identity(endpoint).ok() == Some(bound_socket_identity) {
+            let _ = std::fs::remove_file(endpoint.path());
+        }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn socket_identity(endpoint: &Endpoint) -> io::Result<(u64, u64)> {
+    let metadata = std::fs::metadata(endpoint.path())?;
+    Ok((metadata.dev(), metadata.ino()))
 }
 
 /// Spawns through [`launch::build_spawn_spec`]: the request's program or the user's default

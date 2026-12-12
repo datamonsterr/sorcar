@@ -54,6 +54,24 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
+        let endpoint = self.endpoint.clone();
+        let _ = std::thread::spawn(move || {
+            if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                runtime.block_on(async move {
+                    if let Ok(client) = PtydClient::connect(&endpoint).await {
+                        let _ = client.shutdown(true).await;
+                    }
+                });
+            }
+        })
+        .join();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while alive(self.daemon_pid) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         if alive(self.daemon_pid) {
             kill(self.daemon_pid);
         }
