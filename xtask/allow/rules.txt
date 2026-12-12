@@ -1,0 +1,6 @@
+# Shrink-only allowlist for `cargo xtask rules` (QUAL-030).
+# Rules with `check = ""` in docs/rules.toml are listed here until a gate step or test enforces them.
+RULE-007  # SO account source-of-truth check not yet implemented
+RULE-009  # clean-builds --dry-run non-mutating check not yet implemented
+RULE-011  # single-cleanup lock check not yet implemented
+RULE-018  # store lock across SO call check not yet implemented
