@@ -97,7 +97,7 @@ id = "TERM-008"
 title = "Startup command waits for shell readiness"
 source = "orca: src/main/daemon/sessions/session-shell-ready-barrier.test.ts"
 acceptance = [
-  "given a terminal created with startup command 'claude', when the shell prints its first prompt, then exactly 'claude\\n' is written after the prompt and not before",
+  "given a terminal created with startup command 'claude', when the shell prints its first prompt, then exactly 'claude\\r' is written after the prompt and not before",
   "given the shell never signals readiness within the timeout, when the timeout fires, then the command is written once without a preceding Ctrl-U",
 ]
 headless = true

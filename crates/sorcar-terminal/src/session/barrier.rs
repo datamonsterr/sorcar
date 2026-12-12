@@ -25,10 +25,19 @@ pub const SHELL_READY_MARKER_PREFIX: &[u8] = MARKER;
 const MARKER: &[u8] = b"\x1b]777;sorcar-shell-ready";
 
 impl ShellReadyBarrier {
-    /// Create a barrier that writes `command` followed by LF once ready.
+    /// Create a barrier that submits `command` with CR once ready.
+    ///
+    /// As Orca's `buildStartupCommandSubmission`: a trailing terminator is replaced and
+    /// interior newlines become CR, because LF is Ctrl+J, which Windows consoles (`cmd.exe`
+    /// under ConPTY) do not treat as Enter, while a Unix pty maps CR to Enter as well.
     pub fn new(command: String) -> Self {
-        let mut command = command.into_bytes();
-        command.push(b'\n');
+        let body = command
+            .strip_suffix("\r\n")
+            .or_else(|| command.strip_suffix('\r'))
+            .or_else(|| command.strip_suffix('\n'))
+            .unwrap_or(&command);
+        let mut command = body.replace("\r\n", "\r").replace('\n', "\r").into_bytes();
+        command.push(b'\r');
         Self {
             command,
             held: Vec::new(),

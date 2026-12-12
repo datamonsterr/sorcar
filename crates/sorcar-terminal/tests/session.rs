@@ -126,7 +126,7 @@ fn term_008_barrier_scans_split_marker_and_releases_command_once() {
     assert!(!partial.ready);
     let ready = barrier.ingest(&marker[10..]);
     assert!(ready.ready);
-    assert_eq!(ready.startup_input, Some(b"claude\n".to_vec()));
+    assert_eq!(ready.startup_input, Some(b"claude\r".to_vec()));
     assert_eq!(ready.output, b"");
     assert_eq!(barrier.ingest(b"tail").output, b"tail");
     assert_eq!(barrier.timeout(), None);
@@ -139,7 +139,7 @@ fn term_008_timeout_releases_once_without_control_bytes() {
     assert!(prefix.output.is_empty());
     let timeout = barrier.timeout_decision();
     assert_eq!(timeout.output, b"\x1b]777;sorcar");
-    assert_eq!(timeout.startup_input, Some(b"claude\n".to_vec()));
+    assert_eq!(timeout.startup_input, Some(b"claude\r".to_vec()));
     assert_eq!(barrier.timeout(), None);
 }
 
@@ -310,4 +310,22 @@ fn windows_process_exists(pid: u32) -> bool {
         return false;
     };
     String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
+}
+
+#[test]
+fn term_008_startup_command_is_submitted_with_cr() {
+    // LF is Ctrl+J, which cmd.exe under ConPTY does not take as Enter; CR submits on every OS.
+    for (command, expected) in [
+        ("exit 3", b"exit 3\r".to_vec()),
+        ("exit 3\n", b"exit 3\r".to_vec()),
+        ("exit 3\r\n", b"exit 3\r".to_vec()),
+        ("echo a\necho b", b"echo a\recho b\r".to_vec()),
+    ] {
+        let mut barrier = ShellReadyBarrier::new(command.to_owned());
+        assert_eq!(
+            barrier.timeout_decision().startup_input,
+            Some(expected),
+            "{command:?}"
+        );
+    }
 }
