@@ -1,0 +1,11 @@
+# Orca worktree hooks (docs/adr/0003-build-cache-and-cleanup.md).
+setupAgentStartupPolicy: start-immediately
+scripts:
+  # New worktree: enable the repo's git hooks (gate on push, build cleanup on merge/checkout) and
+  # warn when sccache, which .cargo/config.toml requires, is missing.
+  setup: |
+    git -C "$ORCA_WORKTREE_PATH" config core.hooksPath .githooks
+    command -v sccache >/dev/null 2>&1 || echo 'warning: sccache missing: run `mise use -g sccache`'
+  # Archived worktree: drop its build output now instead of waiting for the idle timer.
+  archive: |
+    command -v disk-clean >/dev/null 2>&1 && disk-clean worktree "$ORCA_WORKTREE_PATH" || true

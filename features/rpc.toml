@@ -1,0 +1,174 @@
+# JSON-RPC 2.0 runtime served by the sorcar app (and `sorcar serve`), consumed by the CLI and UI.
+
+[[feature]]
+id = "RPC-001"
+title = "Runtime discovery file"
+source = "orca: src/shared/remote-runtime/bootstrap/runtime-bootstrap.ts"
+acceptance = [
+  "given a running runtime, when started, then <data dir>/runtime.json exists with {runtimeId, pid, endpoint, authToken, startedAt} and permissions 0600 on POSIX",
+  "given the runtime exits cleanly, when stopped, then runtime.json is removed",
+  "given a stale runtime.json whose pid is dead, when the CLI reads it, then it reports 'sorcar is not running' instead of a connection error",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-002"
+title = "Transport: local socket or named pipe"
+source = "orca: src/shared/remote-runtime/bootstrap/runtime-bootstrap.ts"
+acceptance = [
+  "given Linux or macOS, when the runtime starts, then it listens on a unix socket in a directory with mode 0700 owned by the user",
+  "given Windows, when the runtime starts, then it listens on a named pipe restricted to the current user",
+  "given a socket directory readable by group or other, when starting, then the runtime refuses to start and names the directory",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-003"
+title = "JSON-RPC 2.0 framing"
+source = "orca: src/cli/runtime/connection/transport-framing.test.ts; ADR-0001"
+acceptance = [
+  "given newline-delimited request {jsonrpc:'2.0', id:1, method:'status.get', params:{}}, when sent, then the reply has jsonrpc '2.0', id 1 and a result",
+  "given invalid JSON, when sent, then the reply is error -32700 and the connection keeps serving the next line",
+  "given an unknown method, when sent, then error -32601 'Unknown method: <name>'",
+  "given a line over 1 MiB, when sent, then an error request_too_large is returned and the connection stays usable",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-004"
+title = "Authentication token"
+source = "orca: src/shared/remote-runtime/bootstrap/runtime-bootstrap.ts (authToken)"
+acceptance = [
+  "given a request without the auth token, when sent, then error unauthorized 'Missing auth token'",
+  "given a wrong token, when sent, then error unauthorized 'Invalid auth token' and no method is run",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-005"
+title = "Structured error codes"
+source = "orca: src/cli/output/cli-error.ts; so: crates/so-core/src/proto.rs"
+acceptance = [
+  "given each domain error (not_found, invalid_argument, conflict, unavailable, timeout, request_mismatch), when returned, then error.data.code is that string, error.code is a stable integer, and error.message is human-readable",
+  "given an SO error forwarded by the runtime, when returned, then error.data.so_code carries the SO code (e.g. -32004)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-006"
+title = "Capability and version negotiation"
+source = "orca: src/cli/runtime/connection/transport-framing.test.ts (status.get capabilities)"
+acceptance = [
+  "given status.get, when called, then the result includes runtimeId, version, protocol version and a capabilities list",
+  "given a CLI whose required capability 'orchestration.v1' is absent, when it would run an orchestration mutation, then it fails before sending with a message that no effects were applied",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-007"
+title = "Runtime change detection"
+source = "orca: src/cli/runtime/connection/transport-framing.test.ts"
+acceptance = [
+  "given a request in flight when the runtime restarts with a new runtimeId, when the reply arrives from the new runtime, then the client fails with 'The sorcar runtime changed while the request was in flight.'",
+  "given the connection closes before the reply, when detected, then the client fails with runtime_unavailable",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "RPC-008"
+title = "Timeouts and keepalive for long calls"
+source = "orca: src/cli/runtime/connection/transport-framing.test.ts; src/cli/orchestration/messages/check-keepalive.ts"
+acceptance = [
+  "given a default call timeout of 60 s and a method that never replies, when called, then the client fails with runtime_timeout after 60 s with data.requestSent=true",
+  "given a long-poll method that sends keepalive notifications every 15 s, when it runs 90 s, then the client does not time out and returns the final result",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "RPC-009"
+title = "Event subscriptions"
+source = "orca: src/main/runtime (event streams); so: SPEC.md §12"
+acceptance = [
+  "given a client subscribed to 'terminal.output' for handle h, when h prints 'x', then the client receives a notification with handle h and data 'x'",
+  "given a subscription to 'workspace.changed', when a workspace is created via another client, then the subscriber is notified with its id",
+  "given a client that unsubscribes, when events occur, then it receives none",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-010"
+title = "Request cancellation"
+source = "so: crates/so-supervisor/tests/supervisor.rs (cancellation_uses_exact_ids...)"
+acceptance = [
+  "given an in-flight long call with id 2, when '$/cancel_request {id:2}' is sent, then the reply to id 2 is a cancelled error and the server stops the work",
+  "given a new request reusing an id that is still active, when sent, then it is refused with invalid request",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "RPC-011"
+title = "UI and CLI share one runtime API"
+source = "orca: src/main/runtime/rpc/methods"
+acceptance = [
+  "given a workspace created via the RPC method used by the CLI, when the UI state is read, then the workspace is present without restart (the UI observes the same runtime state)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-012"
+title = "Single runtime instance per user profile"
+source = "orca: src/shared/remote-runtime/bootstrap/runtime-bootstrap.ts; so: crates/so-supervisor/tests/supervisor.rs (second_supervisor_fails...)"
+acceptance = [
+  "given a running runtime, when a second sorcar app starts with the same profile, then it focuses or connects to the existing one and does not start a second runtime",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "RPC-013"
+title = "SO daemon connection is managed by the runtime"
+source = "so: crates/so-supervisor/src/client.rs (connect_or_spawn); tests/supervisor.rs (hello_required_first, idle_exit...)"
+acceptance = [
+  "given no SO daemon running, when the runtime first needs SO, then it calls connect_or_spawn and completes hello within 5 s",
+  "given the SO daemon restarts, when the connection drops, then the runtime reconnects, sends hello again and resumes waits for active runs",
+  "given the runtime holds an SO connection, when idle for over 10 minutes, then the SO daemon does not idle-exit",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

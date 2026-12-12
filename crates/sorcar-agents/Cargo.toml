@@ -1,0 +1,33 @@
+[package]
+name = "sorcar-agents"
+description = "Provider chat model and the SO harness bridge."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+so-core.workspace = true
+so-accounts.workspace = true
+sorcar-so = { path = "../sorcar-so" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+unicode-segmentation.workspace = true
+rusqlite.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+so-supervisor.workspace = true
+tempfile.workspace = true
+
+# so-testkit uses std::os::unix, so the Unix-only integration tests get it only on Unix.
+[target.'cfg(unix)'.dev-dependencies]
+so-testkit.workspace = true

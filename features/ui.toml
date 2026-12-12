@@ -1,0 +1,225 @@
+# GPUI-specific behaviour: layout, splits, tabs, keybindings, palette. Layout model logic is headless
+# (sorcar-ui view models); only rendering/input checks are headless = false.
+
+[[feature]]
+id = "UI-001"
+title = "Main window layout"
+source = "orca: docs/site/content/docs/model/tabs-panes-splits.mdx"
+acceptance = [
+  "given the app opened with one project, when rendered, then the window shows the left sidebar (projects/workspaces), the centre pane area with a tab bar, the right sidebar (explorer/source control) and the status bar",
+  "given Mod+B, when pressed, then the left sidebar toggles; given Mod+L, then the right sidebar toggles",
+]
+headless = false
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "UI-002"
+title = "Split panes"
+source = "orca: docs/site/content/docs/model/tabs-panes-splits.mdx; src/shared/workspace-layout/tab-groups/tab-group-layout-tree.test.ts"
+acceptance = [
+  "given one pane, when split right then split down on the right pane, then the layout tree is A | (B / C)",
+  "given layout [A|N|B] with B focused, when B is closed, then focus moves to N",
+  "given layout ((A|N)/C)|B with B focused, when B is closed, then focus moves to N",
+]
+headless = true
+parity = "oracle"
+status = "done"
+priority = "p0"
+
+[[feature]]
+id = "UI-003"
+title = "Drag tab to an edge creates a split"
+source = "orca: docs/site/content/docs/model/tabs-panes-splits.mdx"
+acceptance = [
+  "given two tabs in one pane, when the second tab is dragged to the right edge and dropped, then there are two panes side by side each with one tab",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "UI-004"
+title = "Tab operations are atomic and ordered"
+source = "orca: src/shared/workspace-layout/commands/workspace-layout-move-tabs.test.ts"
+acceptance = [
+  "given tabs [a,b,c], when moved to [c,a,b], then the order is applied as one change",
+  "given a reorder where one move is refused, when applied, then no tab moves",
+  "given Mod+Shift+T after closing a terminal tab, when pressed, then a tab with the same title and cwd is reopened",
+]
+headless = true
+parity = "oracle"
+status = "done"
+priority = "p1"
+
+[[feature]]
+id = "UI-005"
+title = "Pane layout per workspace persists"
+source = "orca: src/shared/workspace-layout/workspace-layout-round-trip.test.ts; docs model/session-restore.mdx"
+acceptance = [
+  "given a layout with nested splits, tab order and focused tab, when serialised and deserialised twice, then the second round trip produces an identical layout",
+  "given workspace A with 2 panes and B with 1, when switching A -> B -> A, then A's 2-pane layout and focus are restored",
+]
+headless = true
+parity = "oracle"
+status = "done"
+priority = "p0"
+
+[[feature]]
+id = "UI-006"
+title = "Default keybindings"
+source = "orca: src/shared/keybindings/definitions-core-1.ts..definitions-core-4.ts"
+acceptance = [
+  "given the default keymap on Linux, when looked up, then Ctrl+T new terminal, Ctrl+W close tab, Ctrl+P go to file, Ctrl+K command palette, Ctrl+S save, Ctrl+N new workspace, Ctrl+1..9 select workspace, Ctrl+D split right, Ctrl+Shift+D split down, Ctrl+]/[ focus next/previous pane",
+  "given macOS, when looked up, then the same actions use Cmd instead of Ctrl",
+  "given the default keymap, when checked for conflicts within one context, then no chord maps to two actions",
+]
+headless = true
+parity = "spec"
+status = "done"
+priority = "p0"
+
+[[feature]]
+id = "UI-007"
+title = "User keybinding overrides"
+source = "orca: src/main/keybindings/keybinding-file-bom.test.ts; src/shared/keybindings/normalization.test.ts"
+acceptance = [
+  "given keybindings.json with a UTF-8 BOM binding 'ctrl+alt+t' to new terminal, when loaded, then that chord triggers new terminal",
+  "given a binding with an empty command, when loaded, then the default chord for that action is unbound",
+  "given 'Mod++K' and literal '+' or ',' keys, when parsed, then they load; an ambiguous trailing comma is rejected with an error naming the line",
+]
+headless = true
+parity = "oracle"
+status = "done"
+priority = "p1"
+
+[[feature]]
+id = "UI-008"
+title = "Terminal keys are passed through"
+source = "orca: tests/e2e/golden-journeys/golden-agent-tui-launch.spec.ts"
+acceptance = [
+  "given a focused terminal, when Ctrl+C, Ctrl+D, Alt+B and arrow keys are pressed, then the PTY receives \\x03, \\x04, ESC b and the arrow escape sequences and no app action fires",
+  "given Shift+Enter in a terminal running an agent TUI, when pressed, then the newline-without-submit sequence is sent",
+]
+headless = false
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "UI-009"
+title = "Command palette / search everything"
+source = "orca: docs/site/content/docs/model/quick-open.mdx"
+acceptance = [
+  "given the palette opened with empty query, when listed, then recent workspaces and commands are shown",
+  "given query 'new term', when ranked, then 'New Terminal' is the first command",
+  "given a query matching no workspace, when listed, then a 'Create workspace \"<query>\"' row is offered",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "UI-010"
+title = "Workspace sidebar shows status"
+source = "orca: docs/site/content/docs/notifications.mdx; model/agents-sessions.mdx"
+acceptance = [
+  "given workspaces with agent states working, waiting, done and failed, when the sidebar model is built, then each row carries a status glyph kind (spinner, question, done, error) and an unread dot where unread",
+  "given Mod+Shift+Down, when pressed, then the next workspace becomes active",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "UI-011"
+title = "Orchestration board view"
+source = "orca: docs/site/content/docs/model/agents-sessions.mdx; so: SPEC.md §14 runs"
+acceptance = [
+  "given a run with tasks in pending, ready, dispatched, pending review and completed, when the board model is built, then tasks are grouped by those columns with their worker's harness/account and latest note",
+  "given a task in pending review, when its card is opened, then accept and reject actions and the diff are available",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "UI-012"
+title = "Toasts and notification centre"
+source = "orca: src/renderer/src/store/slices/diff-comments/clear-notes-failed-toast.test.ts; docs notifications.mdx"
+acceptance = [
+  "given the same failure reported three times, when toasts are shown, then one toast is reused (same id) and it is dismissed on the next success",
+  "given an agent finishing while the window is unfocused, when processed, then an OS notification is posted unless the workspace is muted",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "UI-013"
+title = "Settings with search"
+source = "orca: src/renderer/src/components/settings/search/settings-search.test.ts"
+acceptance = [
+  "given query 'term font', when searching settings, then only entries matching both words are returned, ranked after whole-phrase matches",
+  "given query 'thème', when searching, then diacritics are folded and 'Theme' matches",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "UI-014"
+title = "Theme: light, dark, follow system"
+source = "orca: src/shared/theme/theme-color-value-policy.test.ts; docs settings.mdx"
+acceptance = [
+  "given theme 'system' and the OS switches to dark, when observed, then the app and terminal palettes switch to dark",
+  "given a custom theme with an invalid colour value, when loaded, then that value is rejected and the default is used",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "UI-015"
+title = "Zoom and font size"
+source = "orca: src/shared/keybindings/definitions-core-*.ts (zoom)"
+acceptance = [
+  "given Mod+= twice then Mod+0, when applied, then the UI scale goes up two steps then back to 100% and terminals reflow their cols/rows accordingly",
+]
+headless = false
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "UI-016"
+title = "Terminal rendering and selection"
+source = "orca: src/main/daemon/emulation"
+acceptance = [
+  "given a terminal grid fixture with colours and wide glyphs, when rendered by GPUI, then the laid-out element tree has one text run per style span with the fixture's foreground and background colours, every cell sits at column x cell width, and each wide glyph spans exactly two cell widths (layout-tree assertion; gpui 0.3 TestPlatform has no screen capture, so no pixel snapshot)",
+  "given a mouse drag over two lines, when copied, then the clipboard contains exactly those lines' text without trailing padding",
+]
+headless = false
+parity = "spec"
+status = "done"
+priority = "p0"
+
+[[feature]]
+id = "UI-017"
+title = "Onboarding when SO or accounts are missing"
+source = "so: SPEC.md §15 setup; orca: docs/site/content/docs/first-session.mdx"
+acceptance = [
+  "given no SO binary on PATH, when the app starts, then an onboarding panel explains how to install SO and chat/orchestration actions are disabled with that reason",
+  "given SO with zero signed-in accounts, when the app starts, then the panel offers import scan and add account",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

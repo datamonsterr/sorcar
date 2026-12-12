@@ -1,0 +1,12 @@
+#!/bin/sh
+# Prunes idle build output after a merge or checkout (worktree creation included).
+# Installed with `cargo xtask install-hooks`; never blocks or fails the git command.
+# Prefers the systemd unit from `cargo xtask install-cleanup-timer`; otherwise runs
+# `cargo xtask clean-builds` in the background, niced, when xtask is already built here.
+if command -v systemctl >/dev/null 2>&1 &&
+    systemctl --user cat sorcar-clean-builds.service >/dev/null 2>&1; then
+    systemctl --user start --no-block sorcar-clean-builds.service >/dev/null 2>&1
+elif [ -x target/debug/xtask ] || [ -x target/debug/xtask.exe ]; then
+    (nice -n 19 cargo xtask clean-builds >/dev/null 2>&1 &)
+fi
+exit 0

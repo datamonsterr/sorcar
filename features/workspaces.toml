@@ -1,0 +1,295 @@
+# Workspaces: git worktrees and folder workspaces registered in sorcar.
+# Schema: see task brief / CONTEXT.md. IDs are stable; never renumber.
+
+[[feature]]
+id = "WS-001"
+title = "Register a git repository as a project"
+source = "orca: docs/site/content/docs/cli/reference.mdx; src/main/git/repositories/discovery/repo-detection.test.ts"
+acceptance = [
+  "given a path to a git repository, when it is added as a project, then the project list contains it with its main worktree listed as a workspace",
+  "given a path that is not a git repository, when it is added with kind=folder, then it is registered as a folder workspace with an id of the form folder:<id>",
+  "given a repository git refuses for ownership reasons, when it is added, then the error names the repository and includes a safe.directory hint and nothing is registered as a repo",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-002"
+title = "Create a worktree workspace from a base ref"
+source = "orca: tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts; docs/site/content/docs/model/worktrees.mdx"
+acceptance = [
+  "given a project with default base origin/main, when a workspace named task-a is created, then a git worktree exists on a new branch task-a whose start commit equals origin/main",
+  "given --base-branch feature-x, when a workspace is created, then its branch starts at feature-x",
+  "given --branch DAT-111-fix, when a workspace is created, then the branch is exactly DAT-111-fix and no configured branch prefix is applied",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-003"
+title = "Workspace name sanitising and branch derivation"
+source = "orca: src/main/ipc/worktrees/paths/worktree-logic.test.ts"
+acceptance = [
+  "given display name '日本語 テスト', when sanitised, then the branch/folder name is '日本語-テスト'",
+  "given 'Rene\\u0301e', when sanitised, then the result is NFC 'Renée'",
+  "given a display name containing a bidi override (U+202E), when stored, then the override is stripped",
+  "given a display name longer than 120 characters ending in an emoji, when stored, then it is capped at 120 characters without splitting the emoji",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-004"
+title = "Generated name for a blank workspace name"
+source = "orca: docs/site/content/docs/first-session.mdx"
+acceptance = [
+  "given an empty name, when a workspace is created, then it gets a non-empty generated name that is a valid branch name and unique in the project",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-005"
+title = "Name collisions get a numeric suffix"
+source = "orca: src/main/runtime/workspaces/creation/runtime-branch-reuse-real-git.test.ts"
+acceptance = [
+  "given branch 'exact' already exists and is checked out elsewhere, when a workspace with --branch exact is created, then the branch and folder are 'exact-2'",
+  "given branch 'a/b' is requested, when created, then the branch keeps 'a/b' while the folder name is flat (no '/')",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-006"
+title = "Refuse a branch already checked out in another worktree"
+source = "orca: src/main/runtime/workspaces/creation/runtime-branch-reuse-real-git.test.ts"
+acceptance = [
+  "given branch 'feat' is checked out in worktree W1, when a workspace reusing branch 'feat' (or a case alias 'Feat' on a case-insensitive FS) is requested without suffixing, then create fails with an error naming W1 and no worktree is added",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-007"
+title = "Failed create rolls back"
+source = "orca: src/main/git/worktrees/creation/worktree-add-missing-registration.test.ts"
+acceptance = [
+  "given git worktree add fails after creating the branch, when create returns, then the new branch, the checkout folder and the worktree registration are all removed",
+  "given the target directory existed before the call, when create fails, then that directory and its contents are left untouched",
+  "given a stale unlocked worktree registration at the target path whose folder is missing, when create runs, then the stale registration is pruned and create succeeds",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-008"
+title = "Default base lookup failure is explicit"
+source = "orca: src/main/workspaces/creation/worktree-create-base.test.ts"
+acceptance = [
+  "given the default-base lookup errors, when create runs without --base-branch, then it fails with a message containing 'Could not look up the default base branch' and suggesting --base-branch",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-009"
+title = "Idempotent create by client mutation id"
+source = "orca: src/main/runtime/workspaces/creation/worktree-create-idempotency.test.ts; src/cli/workspaces/worktree-create-idempotency.test.ts"
+acceptance = [
+  "given two concurrent create requests with the same clientMutationId and params, when both complete, then exactly one worktree is created and both receive the same result",
+  "given a completed create and a retry with the same id within 20 minutes, when retried, then the stored result is replayed and no new worktree is created",
+  "given the same id with a different name or repo, when sent, then it fails with code request_mismatch and data.effectsApplied=false",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "WS-010"
+title = "List, show and resolve workspace selectors"
+source = "orca: docs/site/content/docs/cli/reference.mdx; src/cli/workspace-selection"
+acceptance = [
+  "given two projects with three workspaces, when workspaces are listed for project P, then only P's workspaces are returned with id, name, branch, path",
+  "given selectors 'active', 'path:/abs', 'branch:name' and 'id:X', when resolved, then each resolves to exactly one workspace or fails with a not_found / ambiguous error",
+  "given cwd inside a workspace, when 'current' is resolved, then it returns that workspace",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-011"
+title = "Rename workspace (pinned display name)"
+source = "orca: src/main/runtime/rpc/methods/workspaces/worktree-set-method.test.ts; src/cli/workspaces/folder-workspace-mutations.test.ts"
+acceptance = [
+  "given display name '  spaced  ', when set, then the stored name is 'spaced' and pinned=true",
+  "given a pinned name, when the branch is renamed in git, then the display name is unchanged",
+  "given display name '' or '   ', when set, then it fails with invalid_argument and nothing is changed",
+  "given a pinned name, when the name is cleared, then the display name follows the branch again",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-012"
+title = "Switch active workspace preserves each workspace's terminals"
+source = "orca: tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts"
+acceptance = [
+  "given workspace A with live terminal PTY P0, when workspace B is created and activated and a terminal opened, then B's terminal PTY differs from P0 and its cwd is B's path",
+  "given B is active, when A is activated again, then A's terminal is P0 and still alive with its scrollback",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-013"
+title = "Remove a workspace safely"
+source = "orca: src/main/git/worktrees/removal/worktree-removal-real-git.test.ts; src/main/workspaces/removal/worktree-removal-safety.test.ts"
+acceptance = [
+  "given a workspace with an uncommitted change in file 'é.txt', when removed without force, then removal is refused and the error names 'é.txt'",
+  "given the same workspace, when removed with force, then the worktree folder and registration are gone",
+  "given a worktree that contains another registered worktree, when removal is requested, then it is refused",
+  "given the main worktree of a project, when removal is requested, then it is refused",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-014"
+title = "Branch deletion on removal keeps unmerged work"
+source = "orca: src/main/git/worktrees/removal/worktree-branch-removal-real-git.test.ts; detached-worktree-removal-real-git.test.ts"
+acceptance = [
+  "given a branch merged into the base, when its workspace is removed, then the branch is deleted",
+  "given a branch with unmerged commits, when its workspace is removed, then the branch is kept and a warning 'local branch \"<name>\" was kept' is reported",
+  "given a detached worktree with commits no ref holds, when removed, then a branch detached-scratch-<sha7> is created pointing at them and reported",
+  "given the default/base branch, when any workspace is removed, then that branch is never deleted",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "WS-015"
+title = "Removal refused from a terminal inside the target"
+source = "orca: src/cli/workspaces/worktree-removal-caller-terminal-refusal.test.ts"
+acceptance = [
+  "given SORCAR_TERMINAL_HANDLE names a terminal in workspace W, when 'workspace rm W' is run from it, then it fails with code caller_terminal_in_target_workspace and W is not removed",
+  "given the same command run from a terminal in another workspace, when executed, then removal proceeds",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "WS-016"
+title = "Missing checkout folder is unregistered cleanly"
+source = "orca: src/main/git/worktrees/removal/worktree-removal-real-git.test.ts"
+acceptance = [
+  "given a workspace whose folder was deleted outside sorcar, when it is removed, then its git registration is pruned, other registrations are untouched and the branch can be reused",
+  "given the folder is deleted outside sorcar, when the workspace list is refreshed, then the workspace is marked missing rather than silently dropped",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-017"
+title = "Per-workspace lifecycle operations are serialised"
+source = "orca: src/main/runtime/workspaces/lifecycle/workspace-lifecycle-queue.test.ts"
+acceptance = [
+  "given two operations queued for the same workspace, when run, then the second starts only after the first finished, in arrival order",
+  "given operations for two different workspaces, when run, then they run concurrently",
+  "given a delete while other work is queued and not started, when processed, then the queued work is cancelled and the delete runs after any in-flight operation",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "WS-018"
+title = "Setup script runs on create with trust approval"
+source = "orca: src/main/workspace-hooks/effective-hook-config.test.ts; docs/site/content/docs/orca-yaml.mdx"
+acceptance = [
+  "given a repo setup script that has never been approved, when a workspace is created with setup=inherit, then setup is skipped and a warning mentions '--setup run'",
+  "given setup=run, when created, then the script runs with cwd = the worktree and env SORCAR_ROOT_PATH, SORCAR_WORKTREE_PATH, SORCAR_WORKSPACE_NAME set, and its content hash is recorded as approved",
+  "given an approved script whose content changed, when a workspace is created, then setup is skipped with a 'changed since last approval' warning",
+  "given a setup script exiting 3, when it runs, then the result reports success=false, exitCode=3 and the workspace still exists",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "WS-019"
+title = "Parent/child workspace lineage"
+source = "orca: src/main/ipc/worktrees/metadata/worktree-lineage-revision.test.ts; docs/site/content/docs/cli/reference.mdx"
+acceptance = [
+  "given a workspace created with --parent-worktree P, when listed, then it reports parent P and P reports one child",
+  "given --no-parent from inside a workspace, when created, then no parent is recorded",
+  "given lineage that would form a cycle, when set, then it is rejected",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "WS-020"
+title = "Copy or link gitignored files into new worktrees"
+source = "orca: src/main/ipc/worktrees/linked-paths/worktree-symlinks.test.ts"
+acceptance = [
+  "given .worktreeinclude listing '.env', when a workspace is created, then .env is copied from the primary checkout and editing the copy leaves the primary unchanged",
+  "given a path escaping the repo ('../x'), when processed, then it is rejected and nothing is written outside the worktree",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "WS-021"
+title = "Workspace unread marker"
+source = "orca: docs/site/content/docs/cli/reference.mdx; docs/site/content/docs/notifications.mdx"
+acceptance = [
+  "given workspace W, when marked unread, then listing W reports unread=true; when marked read, unread=false",
+  "given an agent in W finishes while W is not active, when the finish event is processed, then W is marked unread",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "WS-022"
+title = "Workspaces and layout persist across restart"
+source = "orca: docs/site/content/docs/model/session-restore.mdx"
+acceptance = [
+  "given three registered workspaces and active workspace W2, when the app state is saved and reloaded from SQLite, then the same workspaces exist and W2 is active",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"

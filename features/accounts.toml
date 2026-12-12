@@ -1,0 +1,184 @@
+# Accounts and providers: SO is the source of truth for accounts; sorcar surfaces and drives them.
+
+[[feature]]
+id = "ACCT-001"
+title = "List SO accounts with sign-in, load and headroom"
+source = "so: crates/so-supervisor/tests/supervisor.rs (list_harnesses_brief...); crates/so/tests/accounts.rs"
+acceptance = [
+  "given SO accounts codex-a (1/1 active), codex-b (reserved), claude-a (disabled), when the accounts view model is built from list_harnesses, then it has 3 rows with load '1/1', reserved=true and disabled=true respectively",
+  "given headroom 'exhausted 5h80 wk60' for oc-a, when rendered as data, then five_hour_remaining=80, weekly_remaining=60, status exhausted",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-002"
+title = "Add an account through SO"
+source = "so: SPEC.md §5.4, §15 (account add); crates/so/tests/accounts.rs"
+acceptance = [
+  "given harness codex and no name, when an account is added, then sorcar invokes SO's account add and the new account appears in the list as codex-<n> with the lowest free n",
+  "given name 'Codex_1' (invalid), when added, then the error cites the rule ^[a-z][a-z0-9-]{1,31}$ and nothing is created",
+  "given name 'claude' (shadows a binary), when added, then it is refused",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-003"
+title = "Sign in to an account"
+source = "so: SPEC.md §5.4 account login; crates/so/tests/accounts.rs (login_*)"
+acceptance = [
+  "given a signed-out codex account, when Sign in is chosen, then a terminal opens running the SO login command for that account and, after it exits 0, the account shows signed_in",
+  "given a signed-out claude account, when Sign in is chosen, then sorcar opens a terminal running the account's wrapper and polls sign-in state every 2 s until signed_in or the terminal closes",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-004"
+title = "Credentials are never read or displayed by sorcar"
+source = "so: SPEC.md §5.4, §20; crates/so-supervisor/tests/runs.rs (join_command_has_no_secret_values)"
+acceptance = [
+  "given any account, when sorcar logs, persists or renders account data, then no file content from the credential home and no token appears (checked by scanning sorcar's DB and logs for a planted canary token)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-005"
+title = "Enable, disable and remove accounts"
+source = "so: SPEC.md §5.4; crates/so-supervisor/tests/runs.rs (queued_run_of_a_disabled_account_fails...)"
+acceptance = [
+  "given an enabled account, when disabled from sorcar, then SO reports enabled=false and auto routing no longer picks it",
+  "given remove without purge, when confirmed by typing the account name, then the account is gone from SO and its credential home still exists",
+  "given remove where the typed name does not match, when confirmed, then nothing is removed",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-006"
+title = "Manual cooldown flag"
+source = "so: crates/so/tests/accounts.rs (flag_hours_until_and_clear)"
+acceptance = [
+  "given account codex-acc1, when flagged for 2 hours, then its row shows 'cooldown until <t>' with t about now+2h and routing skips it",
+  "given a flagged account, when the flag is cleared, then the cooldown disappears",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-007"
+title = "Reset countdown labels"
+source = "orca: src/shared/agent-usage/rate-limits/rate-limit-window-label.test.ts"
+acceptance = [
+  "given a reset 3.5 h in the future, when labelled, then the label is '3h 30m'",
+  "given a reset in the past or epoch 0, when labelled, then the label is 'now'",
+  "given an invalid reset and a 300-minute window, when labelled, then '5h'; for a 10080-minute window, 'wk'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-008"
+title = "Low-headroom warning"
+source = "so: SPEC.md §6.2 (low_pct 15); orca: docs agents/usage-tracking.mdx"
+acceptance = [
+  "given an account whose 5h remaining is 12% and low_pct 15, when the status bar is computed, then the account shows status low and a warning marker",
+  "given every account of a harness exhausted, when the status bar is computed, then the harness shows exhausted with the earliest reset time",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-009"
+title = "Pin an account for a chat or terminal"
+source = "so: crates/so-supervisor/tests/routing.rs (a_named_account_does_not_fail_over); orca: docs agents"
+acceptance = [
+  "given account codex-acc2 chosen in the chat header, when the chat starts, then the spawn pins account codex-acc2 and the run's account is codex-acc2",
+  "given a pinned account that hits quota, when processed, then the chat fails with error_kind quota and does not move to another account",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-010"
+title = "Reserved accounts are not offered for auto work"
+source = "so: crates/so-supervisor/tests/routing.rs (a_reserved_account_is_routed_only_when_pinned)"
+acceptance = [
+  "given reserved_accounts=['claude-a'] as the only account, when a worker is dispatched with harness auto, then SO returns UNAVAILABLE and sorcar shows 'only reserved accounts available' and no run starts",
+  "given the same, when the user pins claude-a explicitly, then the run starts on claude-a",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-011"
+title = "Route preview before dispatch"
+source = "so: crates/so-supervisor/tests/route.rs"
+acceptance = [
+  "given a task prompt, when a route preview is requested, then sorcar shows harness, account, model, rationale and alternatives from SO route, and no run is created",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+status = "done"
+
+[[feature]]
+id = "ACCT-012"
+title = "Agent CLI detection"
+source = "orca: src/main/agent-launch/preflight/agent-cli-version-probe.test.ts; so: doctor"
+acceptance = [
+  "given PATH without 'codex', when harness availability is computed, then codex is reported missing without a warning toast",
+  "given an absolute agent command path configured in settings, when computed, then that agent is reported installed",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "ACCT-013"
+title = "SO daemon health in the status bar"
+source = "so: crates/so-supervisor/tests/supervisor.rs (status_returns_counts, replaced_executable_marks_...stale)"
+acceptance = [
+  "given SO status returns {version, active_runs: 2, stale: false}, when the status bar is computed, then it shows SO connected and 2 active runs",
+  "given status.stale=true, when computed, then a 'restart SO daemon' warning is shown with stale_reason",
+  "given no daemon and connect_or_spawn fails within 5 s, when computed, then the status is 'SO unavailable'",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "ACCT-014"
+title = "Account import scan"
+source = "so: SPEC.md §5.4 account import --scan"
+acceptance = [
+  "given ~/.codex and ~/.claude exist and no SO accounts, when onboarding runs the import scan, then two importable logins are offered and accepting creates SO accounts linked to those homes without copying credentials",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"

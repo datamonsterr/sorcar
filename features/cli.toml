@@ -1,0 +1,241 @@
+# The `sorcar` CLI: thin client over the JSON-RPC runtime.
+
+[[feature]]
+id = "CLI-001"
+title = "Command tree and help"
+source = "orca: src/cli/cli-main.ts; docs/site/content/docs/cli"
+acceptance = [
+  "given 'sorcar --help', when run, then it exits 0 and lists the groups workspace, terminal, chat, orchestration, account, git, status",
+  "given 'sorcar help terminal send', when run, then the help for that command is printed; for an unknown path it exits 1",
+  "given 'sorcar workspace' with no subcommand and no flags, when run, then the group help is printed",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-002"
+title = "Version"
+source = "orca: src/cli/cli-main.ts"
+acceptance = [
+  "given 'sorcar --version' or 'sorcar -v', when run, then it prints the package version and exits 0",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-003"
+title = "Unknown command and flag errors with suggestions"
+source = "orca: src/cli/arguments/args.ts; args.test.ts"
+acceptance = [
+  "given 'sorcar workspce list', when run, then it exits 1 with 'Unknown command: workspce list' and a 'Did you mean: workspace list' next step",
+  "given 'sorcar workspace list --bogus', when run, then it fails with 'Unknown flag --bogus for command: workspace list'",
+  "given any argument error, when run, then no runtime connection is attempted",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-004"
+title = "Flag parsing rules"
+source = "orca: src/cli/arguments/args.test.ts"
+acceptance = [
+  "given '--json --json=false', when parsed, then json output is off (last wins)",
+  "given '--text=--not-a-flag', when parsed, then text is '--not-a-flag'",
+  "given 'terminal send --enter=true', when parsed, then it fails with '--enter does not take a value.'",
+  "given an argument passed both positionally and as a flag, when parsed, then it fails with 'Pass --x either positionally or as a flag, not both.'",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-005"
+title = "Empty flag values are rejected"
+source = "orca: src/cli/terminals/terminal-send.test.ts; src/cli/orchestration/messages/message-send-handler.test.ts"
+acceptance = [
+  "given '--text \"\"' or '--to=', when parsed, then it fails with 'Missing value for --text' / '--to' and no RPC is sent",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-006"
+title = "JSON output mode"
+source = "orca: src/cli/output/cli-error.ts"
+acceptance = [
+  "given '--json' on a successful command, when run, then stdout is a single JSON document {ok:true, result} and stderr is empty",
+  "given '--json' on a failing command, when run, then stdout is {ok:false, error:{code, message, data}} and the exit code is 1",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-007"
+title = "Text error output with next steps"
+source = "orca: src/cli/output/cli-error.ts"
+acceptance = [
+  "given an error whose data.nextSteps is ['run sorcar status'], when printed in text mode, then stderr has the message followed by 'Next step: run sorcar status' and stdout is empty",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-008"
+title = "Exit codes"
+source = "orca: src/cli/output/cli-exit-code.ts"
+acceptance = [
+  "given a successful command, then exit 0; given any error, then exit 1",
+  "given 'sorcar status' when the app is not running, then exit 1 in text mode with 'sorcar is not running'",
+  "given 'chat wait' that times out, then exit 2",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-009"
+title = "Workspace selectors"
+source = "orca: src/cli/workspaces/worktree-selector-recovery.ts"
+acceptance = [
+  "given selector 'foo' that matches nothing, when resolved, then it fails selector_not_found with suggestions 'name:foo' and 'branch:foo'",
+  "given selector '/x/y', when not found, then the suggestion is 'path:/x/y'",
+  "given selectors id:, path:, name:, branch:, current, active, when each matches one workspace, then that workspace is used",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-010"
+title = "workspace commands"
+source = "orca: docs/site/content/docs/cli/reference.mdx; src/cli/workspaces"
+acceptance = [
+  "given 'sorcar workspace create --project P --name task-a', when run, then a workspace is created and its id and path are printed",
+  "given 'sorcar workspace list --json', when run, then the result is an array of {id, name, branch, path, project}",
+  "given 'sorcar workspace rm --workspace id:X' where the workspace is kept (dirty), when run, then it exits 1 and prints why",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-011"
+title = "terminal commands"
+source = "orca: docs/site/content/docs/cli/reference.mdx; src/cli/terminals"
+acceptance = [
+  "given 'sorcar terminal create --workspace active --command \"npm test\"', when run, then a terminal handle term_<id> is printed and the command runs in it",
+  "given 'sorcar terminal list', when run, then each terminal shows handle, workspace, title and alive/exited",
+  "given 'sorcar terminal send --terminal h --text ls --enter' then 'sorcar terminal read --terminal h', when run, then the read output contains the ls listing",
+  "given no --terminal and SORCAR_TERMINAL_HANDLE set, when 'terminal read' runs, then the current terminal is used",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-012"
+title = "terminal wait for output or exit"
+source = "orca: src/cli/output/cli-exit-code.ts (terminal wait)"
+acceptance = [
+  "given 'sorcar terminal wait --terminal h --for-text READY --timeout-ms 5000' and the terminal prints READY after 1 s, when run, then it exits 0",
+  "given the same with no READY printed, when the timeout passes, then it exits 1",
+  "given '--for-exit', when the terminal process exits with 3, then the command prints exitCode 3 and exits 0",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "CLI-013"
+title = "chat commands"
+source = "orca: src/cli/agents/agent-conversations.test.ts; agent-send-compatibility.test.ts"
+acceptance = [
+  "given 'sorcar chat start --workspace active --harness codex --prompt hi', when run, then a chat id and SO run id are printed",
+  "given 'sorcar chat list', when run, then each row shows id, title, state and the last reply cut at 200 code units without splitting an emoji",
+  "given 'sorcar chat send --chat C --text more' and 'sorcar chat wait --chat C', when the run finishes, then wait prints the final reply and exits 0",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-014"
+title = "orchestration commands"
+source = "orca: src/cli/specs/orchestration.ts; orchestration-worker-specs.ts; orchestration-send-spec.ts"
+acceptance = [
+  "given the subcommands run-create, task-create, task-list, task-update, worker-start, worker-list, send, ask, reply, check, inbox, review, accept, reject, when '--help' is run for each, then each is documented and exits 0",
+  "given a coordinator and worker using only the CLI, when the worker sends worker_done, then the coordinator's 'check' returns it",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-015"
+title = "Concise orchestration output"
+source = "orca: src/cli/orchestration/agent-view.ts"
+acceptance = [
+  "given an orchestration success without --full, when printed, then it is one line '{\"ok\":true,\"result\":{...,\"next\":...}}' with next as the last key",
+  "given an orchestration failure, when printed, then stdout has '{\"ok\":false,\"error\":...}' and stderr has 'error: <code>: <first line>'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+
+[[feature]]
+id = "CLI-016"
+title = "account and status commands"
+source = "so: SPEC.md §15; orca: src/cli/accounts"
+acceptance = [
+  "given 'sorcar account list --json', when run, then rows match SO's account list (name, harness, signed_in, enabled, load, headroom)",
+  "given 'sorcar status', when the app is running, then it prints app version, runtime id, SO daemon version and connection state, and the counts of workspaces, terminals and active runs",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "CLI-017"
+title = "git commands"
+source = "orca: docs/site/content/docs/review/commit-push.mdx"
+acceptance = [
+  "given 'sorcar git status --workspace active --json', when run, then the result lists entries {path, status, area}",
+  "given 'sorcar git diff --workspace active --path a.rs', when run, then the unified diff for a.rs is printed",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+status = "done"
+
+[[feature]]
+id = "CLI-018"
+title = "CLI works without the GUI for headless runtime"
+source = "orca: docs/site/content/docs/ways-to-run.mdx"
+acceptance = [
+  "given 'sorcar serve' (headless runtime) running and no window, when 'sorcar workspace list' runs, then it succeeds against that runtime",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"

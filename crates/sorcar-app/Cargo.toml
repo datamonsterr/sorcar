@@ -1,0 +1,36 @@
+[package]
+name = "sorcar-app"
+description = "The sorcar desktop application."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+sorcar-ui = { path = "../sorcar-ui" }
+sorcar-terminal.workspace = true
+tokio.workspace = true
+sorcar-runtime.workspace = true
+sorcar-rpc.workspace = true
+sorcar-core.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+so-supervisor.workspace = true
+so-testkit.workspace = true
+sorcar-agents-rpc = { path = "../sorcar-agents-rpc" }
+sorcar-runtime.workspace = true
+sorcar-rpc.workspace = true
+sorcar-terminal = { path = "../sorcar-terminal" }
+sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
+tokio.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

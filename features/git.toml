@@ -1,0 +1,255 @@
+# Git / source control and diff viewer, per workspace.
+
+[[feature]]
+id = "GIT-001"
+title = "Parse porcelain v2 status records"
+source = "orca: src/shared/git/status/git-status-porcelain-parser.test.ts"
+acceptance = [
+  "given '2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\\told.ts', when parsed, then one entry {path:'new.ts', status:renamed, area:staged, oldPath:'old.ts'}",
+  "given '1 MM ... aaaa bbbb dir/file name.ts', when parsed, then a staged and an unstaged modified entry for 'dir/file name.ts'",
+  "given the input split as '? partial' + '-name.txt\\n', when parsed incrementally, then one untracked entry 'partial-name.txt'",
+  "given untracked before.ts, a 'u UU' conflict.ts, untracked after.ts, when parsed, then record order is kept and conflict.ts is unmerged",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-002"
+title = "Status entry cap"
+source = "orca: src/shared/git/status/git-status-limit.ts; src/main/git/source-control/status/status-read-limit.test.ts"
+acceptance = [
+  "given 1002 changed files, when status is read with limit 1000, then the result is marked huge with limit 1000",
+  "given more than limit unstaged changes plus staged files and conflicts, when read, then all staged files and conflicts are still included",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "GIT-003"
+title = "Conflict kinds from index stages"
+source = "orca: src/shared/git/status/git-status-conflict-entries.test.ts"
+acceptance = [
+  "given stage sets [1],[2],[1,2],[3],[1,3],[2,3],[1,2,3], when mapped, then the kinds are DD, AU, UD, UA, DU, AA, UU",
+  "given an ls-files -u record with stage 0 or without a tab, when parsed, then it is rejected",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "GIT-004"
+title = "Status labels and sort order"
+source = "orca: src/shared/git/status/git-status-labels.ts; git-status-sort.ts"
+acceptance = [
+  "given statuses modified, added, deleted, renamed, untracked, copied, when labelled, then M, A, D, R, U, C",
+  "given paths 'f10', 'f9', a conflict 'z' and a resolved conflict 'y', when sorted, then 'z', 'y', 'f9', 'f10'",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "GIT-005"
+title = "Stage and unstage files"
+source = "orca: tests/e2e/golden-journeys/golden-source-control-commit.spec.ts; src/main/git/source-control/mutations/staging-discard-index-safety.test.ts"
+acceptance = [
+  "given src/index.ts modified, when staged, then git diff --cached --name-only lists src/index.ts and status shows it staged only",
+  "given an unborn repo with selected.txt and keep.txt staged, when selected.txt is unstaged, then ls-files shows only keep.txt and selected.txt is still on disk",
+  "given an unresolved conflict entry, when stage is requested for it, then it is refused and the index is unchanged",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-006"
+title = "Discard changes safely"
+source = "orca: src/main/git/source-control/mutations/staging-discard-index-safety.test.ts; src/shared/git/paths/git-discard-path-safety.test.ts"
+acceptance = [
+  "given committed 'committed', staged 'staged', working 'working' for file.txt, when the unstaged change is discarded, then the file and the index both contain 'staged'",
+  "given an intent-to-add file, when discarded, then the file is deleted and status is clean",
+  "given a discard target that is empty, the repo root, or reached through a symlinked parent, when requested, then it is refused",
+  "given a path 'a[1].txt', when discarded, then only that literal path is affected (no glob expansion)",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-007"
+title = "Commit staged changes"
+source = "orca: tests/e2e/golden-journeys/golden-source-control-commit.spec.ts"
+acceptance = [
+  "given staged changes and message 'test: golden daily loop', when committed, then HEAD has that subject, the repo's configured author, git status --porcelain is empty, and the pre-commit hook ran",
+  "given an empty message, when commit is requested, then it is refused without calling git",
+  "given a pre-commit hook that exits 1 printing 'lint failed', when committed, then the commit fails, the error contains 'lint failed' and the index is unchanged",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-008"
+title = "Branch, upstream and ahead/behind"
+source = "orca: src/shared/git/refs/branch-ref-label.test.ts; src/main/git/source-control/upstream/effective-upstream-status-cache.test.ts"
+acceptance = [
+  "given refs/heads/main, refs/remotes/origin/feature, refs/tags/v1, when labelled, then 'main', 'origin/feature', 'refs/tags/v1'",
+  "given a branch 2 commits ahead and 1 behind its upstream, when status is read, then ahead=2 behind=1",
+  "given a branch pushed without -u where origin/<branch> exists, when fetched, then origin/<branch> is used as its effective upstream",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-009"
+title = "Primary source-control action"
+source = "orca: src/shared/source-control/decisions/source-control-primary-action-decision.test.ts"
+acceptance = [
+  "given unstaged changes, when the primary action is decided, then it is stage",
+  "given staged changes, then commit; given a clean tree ahead 2, then push; given clean, ahead 0, behind 3, then pull",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "GIT-010"
+title = "Push, pull and fetch"
+source = "orca: docs/site/content/docs/review/commit-push.mdx"
+acceptance = [
+  "given a branch with no upstream, when pushed, then it is pushed to origin with upstream set and ahead becomes 0",
+  "given a rejected non-fast-forward push, when pushed, then the error is shown and no force push is attempted",
+  "given force push is chosen explicitly, when run, then git push uses --force-with-lease",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "GIT-011"
+title = "Push target URL validation"
+source = "orca: src/shared/git/remotes/git-push-target-validation.test.ts"
+acceptance = [
+  "given 'https://github.com/fork/app.git' or 'git@ghe.example.com:fork/app.git', when validated, then accepted",
+  "given 'ext::sh', 'file:///x', 'http://h/x', 'https://u:p@h/x', '-oProxyCommand=x', or a trailing newline, when validated, then rejected with 'Invalid PR push target remote URL.'",
+]
+headless = true
+parity = "oracle"
+priority = "p2"
+
+[[feature]]
+id = "GIT-012"
+title = "Changed-file list parsing (diff name-status)"
+source = "orca: src/shared/git/diff/git-change-list.test.ts"
+acceptance = [
+  "given NUL-separated records 'M', 'R100 old new', 'C080 src copy', 'T', when parsed, then modified, renamed(oldPath), copied(oldPath), modified",
+  "given truncated input, when parsed, then it fails with an 'Incomplete' error; given an unknown status, 'Invalid'",
+  "given paths containing tab, newline, quotes and Unicode, when parsed, then they are preserved byte for byte",
+]
+headless = true
+parity = "oracle"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-013"
+title = "File diff content (text, binary, textconv)"
+source = "orca: src/main/git/source-control/diffs/file-diff.test.ts"
+acceptance = [
+  "given f.txt removed from the index with 'git rm --cached', when its unstaged diff is read, then original='' and modified='line one\\n'",
+  "given a .bin file containing NUL, when diffed, then kind=binary",
+  "given .gitattributes '*.bin diff=nul' with diff.nul.textconv configured, when diffed, then kind=text with the converted content",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-014"
+title = "Diff line stats"
+source = "orca: src/renderer/src/components/editor/diff/sections/diff-line-stats.test.ts"
+acceptance = [
+  "given an added file 'first\\nsecond\\n', when counted, then {added:2, removed:0}",
+  "given an LF index version and a CRLF working version with one line edited, when counted, then {added:1, removed:1}",
+]
+headless = true
+parity = "oracle"
+priority = "p1"
+status = "done"
+
+[[feature]]
+id = "GIT-015"
+title = "Side-by-side and inline diff view model"
+source = "orca: tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts; docs review/diff-viewer.mdx"
+acceptance = [
+  "given a changed file, when its diff is opened, then the view model has original 'export const hello = \"world\"' and modified 'export const hello = \"golden daily loop\"' aligned as one changed hunk, titled '<path> (diff)'",
+  "given the diff, when next-change is invoked twice, then the cursor moves to the first then the second hunk",
+  "given ignore-whitespace on, when a line differs only in trailing spaces, then it is not shown as changed",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+status = "done"
+
+[[feature]]
+id = "GIT-016"
+title = "Branch compare (all changes vs merge base)"
+source = "orca: src/renderer/src/store/slices/editor/git/open-combined-diff-scope.test.ts"
+acceptance = [
+  "given a workspace branch with 2 commits and 1 uncommitted change against base main, when 'all changes' is opened, then it lists the files changed since merge-base(main, HEAD) plus the uncommitted file",
+  "given the merge base cannot be found, when 'all changes' is requested, then it fails with an explicit error and only 'uncommitted' is offered",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "GIT-017"
+title = "Resolve conflicts"
+source = "orca: src/main/git/source-control/mutations/resolve-conflict-real-git.test.ts"
+acceptance = [
+  "given a UU file present on disk, when actions are offered, then only mark_resolved is offered; after it, git ls-files --unmerged is empty",
+  "given a UU file deleted from disk, when actions are offered, then only keep_deletion is offered",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "GIT-018"
+title = "Merge and rebase in progress"
+source = "orca: src/main/git/source-control/mutations/continue-rebase-real-git.test.ts; source-control-dropdown-items.test.ts"
+acceptance = [
+  "given a paused rebase, when actions are listed, then abort_rebase is offered and continue_rebase only once no conflicts remain",
+  "given a merge with conflicts, when actions are listed, then abort_merge is offered",
+  "given continue after the rebase completed, when invoked, then it reports 'not rebasing' and changes nothing",
+]
+headless = true
+parity = "spec"
+priority = "p2"
+
+[[feature]]
+id = "GIT-019"
+title = "Status refresh on file system changes"
+source = "orca: src/renderer/src/store/slices/editor/git/git-remote-mutation-upstream-refresh.test.ts"
+acceptance = [
+  "given an open workspace, when a file is modified outside sorcar, then the status reflects it within 2 s without a manual refresh",
+  "given a status poll that started before a push and finished after it, when applied, then it does not overwrite the post-push ahead count",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+status = "done"

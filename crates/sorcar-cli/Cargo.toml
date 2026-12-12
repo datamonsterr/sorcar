@@ -1,0 +1,40 @@
+[package]
+name = "sorcar-cli"
+description = "The sorcar command-line interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# Released as a binary by dist (dist-workspace.toml) although it is not published to crates.io.
+[package.metadata.dist]
+dist = true
+
+[[bin]]
+name = "sorcar"
+path = "src/main.rs"
+
+[dependencies]
+sorcar-rpc = { path = "../sorcar-rpc" }
+sorcar-runtime = { path = "../sorcar-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+sorcar-git.workspace = true
+assert_cmd.workspace = true
+predicates.workspace = true
+sorcar-terminal = { path = "../sorcar-terminal" }
+sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
+tempfile.workspace = true
+
+# so-testkit uses std::os::unix, so the fake-SO end-to-end tests are Unix-only.
+[target.'cfg(unix)'.dev-dependencies]
+so-testkit.workspace = true
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
