@@ -7,7 +7,7 @@
 //! ("unless the whole operation is one serialised mutation").
 //!
 //! Lock order: store, then sessions, then operator. Never take the store lock while holding a
-//! session lock. `OrderedMutex` checks this order for Tokio tasks in debug builds.
+//! session lock. `OrderedMutex` checks this order in debug builds.
 
 mod board;
 mod events;

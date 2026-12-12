@@ -1,8 +1,8 @@
-//! Tokio mutexes with debug-only lock ordering for spawned tasks.
+//! Tokio mutexes with debug-only lock ordering.
 //!
-//! Task IDs follow futures across threads and distinguish spawned subtasks. Each guard remembers
-//! the acquiring task so it can remove its level on drop. Tokio's `block_on` root future has no
-//! task ID, so acquisitions there are untracked.
+//! Spawned tasks use Tokio task IDs that follow them across threads. Tokio polls a `block_on`
+//! root future on its calling thread, so it uses that thread's ID. Guards retain the acquisition
+//! key so they can remove their level even when dropped in a different context.
 
 use tokio::sync::{Mutex, MutexGuard};
 
@@ -17,7 +17,16 @@ use std::pin::pin;
 #[cfg(debug_assertions)]
 use std::sync::{LazyLock, Mutex as StdMutex, MutexGuard as StdMutexGuard, PoisonError};
 #[cfg(debug_assertions)]
+use std::thread::{self, ThreadId};
+#[cfg(debug_assertions)]
 use tokio::task::{self, Id};
+
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum LockOwner {
+    Task(Id),
+    Thread(ThreadId),
+}
 
 /// Lock levels in acquisition order.
 #[cfg_attr(
@@ -53,18 +62,17 @@ impl<T> OrderedMutex<T> {
     pub(super) async fn lock(&self) -> Guard<'_, T> {
         let mut lock = pin!(self.inner.lock());
         poll_fn(|cx| {
-            let task = task::try_id();
-            if let Some(id) = task {
-                // Recheck each poll in case another branch of this task acquired a lock.
-                check_order(id, self.level);
-            }
+            let owner = task::try_id().map_or_else(
+                || LockOwner::Thread(thread::current().id()),
+                LockOwner::Task,
+            );
+            // Recheck each poll in case another branch acquired a lock.
+            check_order(owner, self.level);
             lock.as_mut().poll(cx).map(|inner| {
-                if let Some(id) = task {
-                    held_locks().entry(id).or_default().push(self.level);
-                }
+                held_locks().entry(owner).or_default().push(self.level);
                 Guard {
                     inner,
-                    task,
+                    owner,
                     level: self.level,
                 }
             })
@@ -80,8 +88,9 @@ impl<T> OrderedMutex<T> {
 }
 
 #[cfg(debug_assertions)]
-fn held_locks() -> StdMutexGuard<'static, HashMap<Id, Vec<Level>>> {
-    static HELD: LazyLock<StdMutex<HashMap<Id, Vec<Level>>>> = LazyLock::new(StdMutex::default);
+fn held_locks() -> StdMutexGuard<'static, HashMap<LockOwner, Vec<Level>>> {
+    static HELD: LazyLock<StdMutex<HashMap<LockOwner, Vec<Level>>>> =
+        LazyLock::new(StdMutex::default);
     HELD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -90,9 +99,9 @@ fn held_locks() -> StdMutexGuard<'static, HashMap<Id, Vec<Level>>> {
     clippy::panic,
     reason = "debug lock-order violations fail before waiting"
 )]
-fn check_order(task: Id, requested: Level) {
+fn check_order(owner: LockOwner, requested: Level) {
     let highest = held_locks()
-        .get(&task)
+        .get(&owner)
         .and_then(|levels| levels.last())
         .copied();
     if let Some(held) = highest
@@ -102,11 +111,11 @@ fn check_order(task: Id, requested: Level) {
     }
 }
 
-/// Tokio mutex guard registered with the acquiring task.
+/// Tokio mutex guard registered under the acquisition key.
 #[cfg(debug_assertions)]
 pub(super) struct Guard<'a, T> {
     inner: MutexGuard<'a, T>,
-    task: Option<Id>,
+    owner: LockOwner,
     level: Level,
 }
 
@@ -129,9 +138,7 @@ impl<T> DerefMut for Guard<'_, T> {
 #[cfg(debug_assertions)]
 impl<T> Drop for Guard<'_, T> {
     fn drop(&mut self) {
-        if let Some(id) = self.task
-            && let Entry::Occupied(mut entry) = held_locks().entry(id)
-        {
+        if let Entry::Occupied(mut entry) = held_locks().entry(self.owner) {
             let levels = entry.get_mut();
             levels.retain(|level| *level != self.level);
             if levels.is_empty() {

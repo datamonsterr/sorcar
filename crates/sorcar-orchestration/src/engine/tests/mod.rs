@@ -39,6 +39,16 @@ async fn qual_014_sessions_then_store_panics() {
     }
 }
 
+#[cfg(debug_assertions)]
+#[tokio::test]
+#[should_panic(expected = "cannot acquire Store while holding Sessions")]
+async fn qual_014_root_future_inversion_panics() {
+    let (orchestrator, _) = setup();
+    let _sessions = orchestrator.sessions.lock().await;
+    tokio::task::yield_now().await;
+    let _store = orchestrator.store.lock().await;
+}
+
 #[test]
 fn qual_001_rpc_error_keeps_so_message_and_code() {
     let err = so_error(SoError::Rpc {
