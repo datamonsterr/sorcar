@@ -33,6 +33,6 @@ See [ADR-0003](docs/adr/0003-build-cache-and-cleanup.md).
 
 ## Reference clones (read-only)
 
-- Orca: `/home/dat/dev/sorcar/refs/orca`
-- SO: `/home/dat/dev/sorcar/refs/so`
-- rust-anything: `/home/dat/dev/sorcar/refs/rust-anything`
+- Orca: `~/dev/sorcar/refs/orca`
+- SO: `~/dev/sorcar/refs/so`
+- rust-anything: `~/dev/sorcar/refs/rust-anything`
