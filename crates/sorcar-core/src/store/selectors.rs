@@ -1,12 +1,96 @@
-//! Workspace selector parsing and resolution against [`Store`].
+//! Project and workspace selector parsing and resolution against [`Store`].
 
-use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
-use crate::types::{Workspace, WorkspaceSelector};
+use crate::paths::{lexical_normalize, normalize_path};
+use crate::types::{Project, Workspace, WorkspaceSelector};
 use crate::{CoreError, ErrorCode, error::Result};
 
 use super::Store;
+
+/// Returns suggested prefixed selectors for a failed workspace selector lookup (WS-010).
+///
+/// - Bare non-empty selector `"foo"` -> `["name:foo", "branch:foo"]`
+/// - Bare absolute path `"/x/y"` -> `["path:/x/y"]`
+/// - Empty, `"active"`, `"current"`, or already-prefixed (`id:`, `path:`, `branch:`, `name:`) -> `[]`
+pub fn selector_suggestions(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    let is_prefixed_or_keyword = trimmed == "active"
+        || trimmed == "current"
+        || trimmed.starts_with("id:")
+        || trimmed.starts_with("path:")
+        || trimmed.starts_with("branch:")
+        || trimmed.starts_with("name:");
+
+    if is_prefixed_or_keyword || trimmed.is_empty() {
+        return Vec::new();
+    }
+
+    if Path::new(trimmed).is_absolute() {
+        return vec![format!("path:{trimmed}")];
+    }
+
+    vec![format!("name:{trimmed}"), format!("branch:{trimmed}")]
+}
+
+/// Resolves a project selector by exact id, absolute root path, or exact name (WS-010).
+pub(super) fn resolve_project(store: &Store, raw: &str) -> Result<Project> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CoreError::new(
+            ErrorCode::InvalidArgument,
+            "project selector must not be empty",
+        ));
+    }
+
+    let projects = store.list_projects()?;
+
+    // 1. Exact project id match.
+    if let Some(found) = projects.iter().find(|p| p.id.as_str() == trimmed) {
+        return Ok(found.clone());
+    }
+
+    // 2. Absolute root path match.
+    let raw_path = Path::new(trimmed);
+    if raw_path.is_absolute() {
+        let norm_target = normalize_path(raw_path);
+        let lex_target = lexical_normalize(raw_path);
+        let matches: Vec<Project> = projects
+            .iter()
+            .filter(|p| {
+                let norm_root = normalize_path(&p.root);
+                let lex_root = lexical_normalize(&p.root);
+                paths_equal(&norm_root, &norm_target) || paths_equal(&lex_root, &lex_target)
+            })
+            .cloned()
+            .collect();
+        if let Some(project) = exactly_one_project(matches, trimmed)? {
+            return Ok(project);
+        }
+    }
+
+    // 3. Exact project name match.
+    let matches: Vec<Project> = projects.into_iter().filter(|p| p.name == trimmed).collect();
+    if let Some(project) = exactly_one_project(matches, trimmed)? {
+        return Ok(project);
+    }
+
+    Err(CoreError::new(
+        ErrorCode::NotFound,
+        format!("no project matched selector '{trimmed}'"),
+    ))
+}
+
+fn exactly_one_project(mut matches: Vec<Project>, label: &str) -> Result<Option<Project>> {
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches.remove(0))),
+        n => Err(CoreError::new(
+            ErrorCode::Ambiguous,
+            format!("project selector '{label}' matched {n} projects"),
+        )),
+    }
+}
 
 /// Parses and resolves `raw_selector` against `store`, using `cwd` for `"current"`.
 pub(super) fn resolve(store: &Store, raw_selector: &str, cwd: Option<&Path>) -> Result<Workspace> {
@@ -48,6 +132,14 @@ pub(super) fn resolve_parsed(
                 .collect();
             exactly_one(matches, &format!("branch:{branch}"))
         }
+        WorkspaceSelector::Name(name) => {
+            let matches: Vec<Workspace> = store
+                .list_workspaces(None)?
+                .into_iter()
+                .filter(|ws| ws.name == *name)
+                .collect();
+            exactly_one(matches, &format!("name:{name}"))
+        }
         WorkspaceSelector::Bare(name_or_id) => {
             let matches: Vec<Workspace> = store
                 .list_workspaces(None)?
@@ -60,12 +152,12 @@ pub(super) fn resolve_parsed(
 }
 
 fn resolve_current(store: &Store, cwd: &Path) -> Result<Workspace> {
-    let norm_cwd = normalize_for_comparison(cwd);
+    let norm_cwd = normalize_path(cwd);
     let lex_cwd = lexical_normalize(cwd);
 
     let mut enclosing: Vec<(usize, Workspace)> = Vec::new();
     for ws in store.list_workspaces(None)? {
-        let norm_ws = normalize_for_comparison(&ws.path);
+        let norm_ws = normalize_path(&ws.path);
         let lex_ws = lexical_normalize(&ws.path);
 
         if path_contains(&norm_ws, &norm_cwd) {
@@ -92,14 +184,14 @@ fn resolve_current(store: &Store, cwd: &Path) -> Result<Workspace> {
 }
 
 fn resolve_by_path(store: &Store, target: &Path) -> Result<Workspace> {
-    let norm_target = normalize_for_comparison(target);
+    let norm_target = normalize_path(target);
     let lex_target = lexical_normalize(target);
 
     let matches: Vec<Workspace> = store
         .list_workspaces(None)?
         .into_iter()
         .filter(|ws| {
-            let norm_ws = normalize_for_comparison(&ws.path);
+            let norm_ws = normalize_path(&ws.path);
             let lex_ws = lexical_normalize(&ws.path);
             paths_equal(&norm_ws, &norm_target) || paths_equal(&lex_ws, &lex_target)
         })
@@ -120,64 +212,6 @@ fn exactly_one(mut matches: Vec<Workspace>, label: &str) -> Result<Workspace> {
             format!("selector '{label}' matched {n} workspaces"),
         )),
     }
-}
-
-/// Normalizes a path by canonicalizing its deepest existing ancestor (stripping `\\?\` on Windows)
-/// and lexically resolving any non-existent trailing segments.
-pub(crate) fn normalize_for_comparison(path: &Path) -> PathBuf {
-    let mut existing = Some(path);
-    let mut tail: Vec<Component<'_>> = Vec::new();
-
-    while let Some(cur) = existing {
-        if let Ok(canon) = fs::canonicalize(cur) {
-            let mut base = strip_verbatim_prefix(canon);
-            for comp in tail.into_iter().rev() {
-                if let Component::Normal(part) = comp {
-                    base.push(part);
-                }
-            }
-            return lexical_normalize(&base);
-        }
-        match (cur.parent(), cur.components().next_back()) {
-            (Some(parent), Some(comp @ Component::Normal(_))) => {
-                tail.push(comp);
-                existing = Some(parent);
-            }
-            (Some(parent), Some(Component::CurDir)) => {
-                existing = Some(parent);
-            }
-            _ => break,
-        }
-    }
-
-    lexical_normalize(path)
-}
-
-fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
-    let s = path.to_string_lossy();
-    match s.strip_prefix(r"\\?\") {
-        Some(rest) => PathBuf::from(rest),
-        None => path,
-    }
-}
-
-fn lexical_normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let can_pop = matches!(out.components().next_back(), Some(Component::Normal(_)));
-                if can_pop {
-                    out.pop();
-                } else {
-                    out.push(comp);
-                }
-            }
-            _ => out.push(comp),
-        }
-    }
-    out
 }
 
 fn path_contains(container: &Path, candidate: &Path) -> bool {

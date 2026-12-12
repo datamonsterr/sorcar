@@ -12,4 +12,5 @@ pub mod store;
 pub mod types;
 
 pub use error::{CoreError, ErrorCode};
-pub use types::{Project, ProjectId, ProjectKind, Workspace, WorkspaceId};
+pub use store::selector_suggestions;
+pub use types::{Project, ProjectId, ProjectKind, Workspace, WorkspaceId, WorkspaceSelector};

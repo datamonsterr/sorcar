@@ -21,6 +21,10 @@ Rules are enforced by CI (`cargo xtask ci`), not by prose. If a rule matters, it
 
 Out of v1: mobile, cloud relay, embedded Chromium browser pane, plugins, bots, automations, computer use, emulators, Google/Slack/Linear/Jira integrations.
 
+## Next milestones
+
+M1 SSH/remote hosts, M2 mobile (Android, then iOS) with our own relay cloud, M3 browser pane + artifacts + design canvas, M4 bots + automations. See `docs/adr/0004-roadmap.md`.
+
 ## Decisions
 
 See `docs/adr/`.

@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use crate::{features, layering, lint_size, util};
+use crate::{build_env, features, layering, lint_size, util};
 
 /// One gate step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    BuildEnv,
     Fmt,
     Clippy,
     Deny,
@@ -17,7 +18,8 @@ pub enum Step {
 }
 
 /// The gate, in execution order. Cheap checks run first.
-pub const STEPS: [Step; 7] = [
+pub const STEPS: [Step; 8] = [
+    Step::BuildEnv,
     Step::Fmt,
     Step::Clippy,
     Step::Deny,
@@ -31,6 +33,7 @@ impl Step {
     /// Short name printed in the progress line.
     pub fn name(self) -> &'static str {
         match self {
+            Step::BuildEnv => "build-env",
             Step::Fmt => "fmt",
             Step::Clippy => "clippy",
             Step::Deny => "deny",
@@ -54,6 +57,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 
 fn run_step(root: &Path, step: Step) -> Result<(), String> {
     match step {
+        Step::BuildEnv => build_env::run(root),
         Step::Fmt => util::cargo(root, &["fmt", "--all", "--check"]),
         Step::Clippy => util::cargo(
             root,
@@ -113,6 +117,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "build-env",
                 "fmt",
                 "clippy",
                 "deny",

@@ -13,6 +13,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-002"
@@ -27,6 +28,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-003"
@@ -39,6 +41,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-004"
@@ -52,6 +55,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-005"
@@ -65,6 +69,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-006"
@@ -76,6 +81,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-007"
@@ -89,6 +95,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-008"
@@ -115,6 +122,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-010"
@@ -127,6 +135,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-011"
@@ -140,6 +149,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-012"
@@ -165,6 +175,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-014"
@@ -177,6 +188,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-015"
@@ -189,6 +201,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-016"
@@ -202,6 +215,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-017"
@@ -215,6 +229,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-018"
@@ -227,6 +242,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-019"
@@ -239,6 +255,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-020"
@@ -252,6 +269,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-021"
@@ -264,6 +282,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-022"
@@ -276,6 +295,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-023"
@@ -288,6 +308,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-024"
@@ -301,6 +322,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-025"
@@ -312,6 +334,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-026"
@@ -325,6 +348,7 @@ acceptance = [
 headless = true
 parity = "oracle"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-027"
@@ -337,6 +361,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "ORCH-028"
@@ -349,6 +374,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "ORCH-029"
@@ -371,3 +397,4 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"

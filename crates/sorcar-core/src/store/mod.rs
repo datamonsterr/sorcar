@@ -16,6 +16,8 @@ use crate::naming;
 use crate::types::{Project, ProjectId, ProjectKind, Workspace, WorkspaceId, WorkspaceSelector};
 use crate::{CoreError, ErrorCode, error::Result};
 
+pub use selectors::selector_suggestions;
+
 const ACTIVE_WORKSPACE_KEY: &str = "active_workspace_id";
 
 /// SQLite-backed persistence for sorcar projects, workspaces and app state.
@@ -50,6 +52,12 @@ impl Store {
         configure_connection(&conn, false)?;
         migrations::migrate(&mut conn)?;
         Ok(Self { conn })
+    }
+
+    /// The underlying connection, for crates that own tables added through [`migrations`]
+    /// (orchestration). Callers must not change the schema.
+    pub fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     /// Returns the current SQLite `PRAGMA user_version` schema version.
@@ -381,6 +389,11 @@ impl Store {
             )
         })?;
         self.set_app_state(key, &json)
+    }
+
+    /// Resolves a project selector by exact id, absolute root path, or exact name (WS-010).
+    pub fn resolve_project(&self, raw: &str) -> Result<Project> {
+        selectors::resolve_project(self, raw)
     }
 
     /// Parses and resolves a workspace selector string (WS-010).

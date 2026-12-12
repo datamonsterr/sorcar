@@ -41,7 +41,22 @@ impl Executor for RuntimeExecutor {
                 format!("Command `{}` has no runtime method", spec.path.join(" ")),
             ));
         };
-        let params = params_from_flags(parsed);
+        let mut params = params_from_flags(parsed);
+        // For `terminal` subcommands (except create/list), fall back to SORCAR_TERMINAL_HANDLE.
+        if spec.path.first().copied() == Some("terminal")
+            && !matches!(spec.path.get(1).copied(), Some("create") | Some("list"))
+            && let Some(obj) = params.as_object_mut()
+            && !obj.contains_key("terminal")
+            && let Ok(handle) = std::env::var("SORCAR_TERMINAL_HANDLE")
+            && !handle.is_empty()
+        {
+            obj.insert("terminal".to_string(), Value::String(handle));
+        }
+        // Lets the runtime resolve the `current` workspace selector.
+        if let (Some(obj), Ok(cwd)) = (params.as_object_mut(), std::env::current_dir()) {
+            obj.entry("cwd")
+                .or_insert_with(|| Value::String(cwd.to_string_lossy().into_owned()));
+        }
         self.rt.block_on(call(&profile, method, params))
     }
 }
@@ -50,6 +65,7 @@ impl Executor for RuntimeExecutor {
 async fn serve(profile: Profile) -> Result<Value, CliError> {
     let handle = RuntimeBuilder::new(profile)
         .with_default_modules()
+        .map_err(from_rpc)?
         .start()
         .await
         .map_err(from_rpc)?;

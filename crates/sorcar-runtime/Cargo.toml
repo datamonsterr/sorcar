@@ -11,8 +11,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+sorcar-orchestration-rpc = { path = "../sorcar-orchestration-rpc" }
 sorcar-rpc = { path = "../sorcar-rpc" }
 sorcar-agents-rpc = { path = "../sorcar-agents-rpc" }
+sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
+sorcar-workspace-rpc = { path = "../sorcar-workspace-rpc" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

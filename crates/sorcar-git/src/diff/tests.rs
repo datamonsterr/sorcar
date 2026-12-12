@@ -127,3 +127,41 @@ fn git_015_ignore_whitespace_hides_trailing_space_changes() {
     let shown = build_diff_model("f", "word  \n", "word\n", DiffOptions::default());
     assert_eq!(shown.hunks.len(), 1);
 }
+
+#[test]
+fn git_013_unified_diff_text_has_headers_and_hunks() {
+    let content = DiffContent {
+        original: "old line\nkeep\n".to_string(),
+        modified: "new line\nkeep\n".to_string(),
+        kind: DiffKind::Text,
+    };
+    let out = unified_diff("src/lib.rs", &content);
+    assert!(
+        out.starts_with("--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ "),
+        "{out}"
+    );
+    assert!(out.contains("-old line\n"), "{out}");
+    assert!(out.contains("+new line\n"), "{out}");
+}
+
+#[test]
+fn git_013_unified_diff_binary() {
+    let content = DiffContent {
+        original: "a\0b".to_string(),
+        modified: "c\0d".to_string(),
+        kind: DiffKind::Binary,
+    };
+    assert_eq!(unified_diff("img.bin", &content), "Binary files differ");
+}
+
+#[test]
+fn git_013_unified_diff_added_file() {
+    let content = DiffContent {
+        original: String::new(),
+        modified: "first\nsecond\n".to_string(),
+        kind: DiffKind::Text,
+    };
+    let out = unified_diff("new.txt", &content);
+    assert!(out.contains("--- a/new.txt\n+++ b/new.txt\n"), "{out}");
+    assert!(out.contains("+first\n+second\n"), "{out}");
+}

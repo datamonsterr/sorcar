@@ -17,5 +17,10 @@ tokio.workspace = true
 uuid.workspace = true
 dirs.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+interprocess.workspace = true
+widestring.workspace = true
+win-security-identifier.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

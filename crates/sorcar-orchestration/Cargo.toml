@@ -10,4 +10,25 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Exposes `fake::FakeBackend` for other crates' tests.
+test-fake = []
+
 [dependencies]
+sorcar-core.workspace = true
+so-core.workspace = true
+so-supervisor.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+so-testkit.workspace = true
+so-accounts.workspace = true
+so-harness = { workspace = true, features = ["test-support"] }

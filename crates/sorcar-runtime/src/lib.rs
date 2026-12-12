@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
+use sorcar_orchestration_rpc::OrchestrationModule;
 use sorcar_rpc::discovery::{self, RuntimeInfo};
 use sorcar_rpc::events::{EventBus, register_event_methods};
 use sorcar_rpc::lock::ProfileLock;
@@ -38,11 +39,29 @@ impl RuntimeBuilder {
         self
     }
 
-    /// Adds the modules every real runtime serves: the agents module (`chat.*`, `account.*`,
-    /// `so.status`) with its chat database at `<profile dir>/chats.db`. It contacts SO lazily.
-    pub fn with_default_modules(self) -> Self {
+    /// Adds the workspace, project and git module, storing its data in the profile directory.
+    pub fn with_workspaces(self) -> Result<Self, RpcError> {
+        let module = sorcar_workspace_rpc::WorkspaceModule::open(self.profile.dir())?;
+        Ok(self.module(Arc::new(module)))
+    }
+
+    /// Adds the terminal module, storing its mapping in the profile directory and connecting lazily to `sorcar-ptyd`.
+    pub fn with_terminals(self) -> Result<Self, RpcError> {
+        let module = sorcar_terminal_rpc::TerminalModule::open(self.profile.dir(), None)?;
+        Ok(self.module(Arc::new(module)))
+    }
+
+    /// Adds the agents module (`chat.*`, `account.*`, `so.status`) with its chat database at
+    /// `<profile dir>/chats.db`. It contacts SO lazily, on the first chat or account call.
+    pub fn with_agents(self) -> Self {
         let chat_db = self.profile.dir().join("chats.db");
         self.module(Arc::new(sorcar_agents_rpc::AgentsModule::from_env(chat_db)))
+    }
+
+    /// Adds every module a real runtime serves (`sorcar serve`, the app, [`serve_headless`]):
+    /// workspaces, terminals and agents.
+    pub fn with_default_modules(self) -> Result<Self, RpcError> {
+        Ok(self.with_workspaces()?.with_terminals()?.with_agents())
     }
 
     /// Sets the `$/keepalive` interval used by the JSON-RPC server.
@@ -66,6 +85,7 @@ impl RuntimeBuilder {
 
         let mut registry = Registry::new();
         register_event_methods(&mut registry)?;
+        registry.add_module(Arc::new(OrchestrationModule::new(self.profile.dir.clone())))?;
         for module in self.modules {
             registry.add_module(module)?;
         }
@@ -241,10 +261,10 @@ impl Drop for RuntimeHandle {
     }
 }
 
-/// Starts a headless runtime with the agents module, serves until Ctrl-C, and shuts down cleanly.
+/// Starts a headless runtime with the default modules, serves until Ctrl-C, and shuts down cleanly.
 pub async fn serve_headless(profile: Profile) -> Result<(), RpcError> {
     let handle = RuntimeBuilder::new(profile)
-        .with_default_modules()
+        .with_default_modules()?
         .start()
         .await?;
     if let Err(err) = tokio::signal::ctrl_c().await {

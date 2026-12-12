@@ -16,18 +16,18 @@ pub type BoxedStream = Box<dyn AsyncStream>;
 
 /// Platform-native IPC listener bound for a [`Profile`].
 ///
-/// On Windows, the named pipe uses the default DACL without unsafe security descriptor APIs;
-/// the default pipe DACL only grants other users read access and every RPC request requires the
-/// runtime authentication token.
+/// On Windows, the named pipe uses a protected DACL granting `GENERIC_ALL` only to the current
+/// user's SID and rejects remote clients.
 pub struct Listener {
     #[cfg(unix)]
     inner: tokio::net::UnixListener,
     #[cfg(unix)]
     socket_path: std::path::PathBuf,
     #[cfg(windows)]
-    server: tokio::net::windows::named_pipe::NamedPipeServer,
-    #[cfg(windows)]
-    pipe_name: String,
+    server: interprocess::os::windows::named_pipe::tokio::PipeListener<
+        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
+        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
+    >,
 }
 
 impl Listener {
@@ -37,9 +37,9 @@ impl Listener {
     /// socket directory is accessible by group or other (`mode & 0o077 != 0`), removes any stale
     /// socket file, binds `<dir>/run/sorcar.sock`, and sets socket permissions to `0600`.
     ///
-    /// On Windows, binds `\\.\pipe\sorcar-<runtime_id>` with `first_pipe_instance(true)` and
-    /// `reject_remote_clients(true)`. The default pipe DACL only grants other users read access
-    /// and every request needs the auth token.
+    /// On Windows, binds `\\.\pipe\sorcar-<runtime_id>` with `FILE_FLAG_FIRST_PIPE_INSTANCE`,
+    /// `PIPE_REJECT_REMOTE_CLIENTS`, and a protected DACL granting `GENERIC_ALL` only to the
+    /// current user's SID.
     pub fn bind(profile: &Profile, runtime_id: &str) -> Result<(Self, Endpoint), RpcError> {
         #[cfg(unix)]
         {
@@ -64,27 +64,13 @@ impl Listener {
         }
         #[cfg(windows)]
         {
-            use tokio::net::windows::named_pipe::ServerOptions;
-            self.server.connect().await.map_err(|e| {
+            let stream = self.server.accept().await.map_err(|e| {
                 RpcError::new(
                     ErrorCode::Internal,
                     format!("named pipe accept failed: {e}"),
                 )
             })?;
-            let next = ServerOptions::new()
-                .reject_remote_clients(true)
-                .create(&self.pipe_name)
-                .map_err(|e| {
-                    RpcError::new(
-                        ErrorCode::Internal,
-                        format!(
-                            "failed to create next pipe instance {}: {e}",
-                            self.pipe_name
-                        ),
-                    )
-                })?;
-            let connected = std::mem::replace(&mut self.server, next);
-            Ok(Box::new(connected))
+            Ok(Box::new(stream))
         }
     }
 }
@@ -201,16 +187,44 @@ fn bind_unix(profile: &Profile) -> Result<(Listener, Endpoint), RpcError> {
 }
 
 #[cfg(windows)]
+fn owner_only_security_descriptor()
+-> Result<interprocess::os::windows::security_descriptor::SecurityDescriptor, RpcError> {
+    use interprocess::os::windows::security_descriptor::SecurityDescriptor;
+    use widestring::U16CString;
+    use win_security_identifier::{GetCurrentSid, SecurityIdentifier};
+
+    let sid = SecurityIdentifier::get_current_user_sid().map_err(|e| {
+        RpcError::new(
+            ErrorCode::Internal,
+            format!("failed to determine current user SID for named pipe DACL: {e}"),
+        )
+    })?;
+    let sddl = format!("D:P(A;;GA;;;{sid})");
+    let sddl_wide = U16CString::from_str(&sddl).map_err(|e| {
+        RpcError::new(
+            ErrorCode::Internal,
+            format!("failed to encode named pipe SDDL: {e}"),
+        )
+    })?;
+    SecurityDescriptor::deserialize(&sddl_wide).map_err(|e| {
+        RpcError::new(
+            ErrorCode::Internal,
+            format!("failed to deserialize named pipe security descriptor: {e}"),
+        )
+    })
+}
+
+#[cfg(windows)]
 fn bind_windows(runtime_id: &str) -> Result<(Listener, Endpoint), RpcError> {
-    use tokio::net::windows::named_pipe::ServerOptions;
+    use interprocess::os::windows::named_pipe::{PipeListenerOptions, pipe_mode};
 
     let pipe_name = format!(r"\\.\pipe\sorcar-{runtime_id}");
-    // No unsafe custom security descriptor: default pipe DACL only grants other users read access,
-    // and every request must carry the runtime auth token.
-    let server = ServerOptions::new()
-        .first_pipe_instance(true)
-        .reject_remote_clients(true)
-        .create(&pipe_name)
+    let sd = owner_only_security_descriptor()?;
+    let server = PipeListenerOptions::new()
+        .path(pipe_name.as_str())
+        .accept_remote(false)
+        .security_descriptor(Some(sd))
+        .create_tokio_duplex::<pipe_mode::Bytes>()
         .map_err(|e| {
             RpcError::new(
                 ErrorCode::Internal,
@@ -218,8 +232,8 @@ fn bind_windows(runtime_id: &str) -> Result<(Listener, Endpoint), RpcError> {
             )
         })?;
 
-    let endpoint = Endpoint::named_pipe(pipe_name.clone());
-    Ok((Listener { server, pipe_name }, endpoint))
+    let endpoint = Endpoint::named_pipe(pipe_name);
+    Ok((Listener { server }, endpoint))
 }
 
 /// Connects to a running runtime's IPC [`Endpoint`].

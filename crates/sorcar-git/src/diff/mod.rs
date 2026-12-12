@@ -3,6 +3,7 @@
 mod content;
 mod model;
 mod stats;
+mod unified;
 
 pub use content::{DiffContent, DiffKind, DiffScope, read_diff_content};
 pub use model::{
@@ -10,6 +11,7 @@ pub use model::{
     NavigationCursor, build_diff_model,
 };
 pub use stats::{DiffLineStats, compute_line_stats};
+pub use unified::unified_diff;
 
 #[cfg(test)]
 mod tests;
