@@ -193,6 +193,14 @@ impl ChatSession {
             // reload from SO) ends this.
             return Vec::new();
         }
+        if state == RunState::Running
+            && self.status == ChatStatus::Waiting
+            && self.transcript.open_question().is_some()
+        {
+            // A `running` state change that SO emits after the question (the run's own
+            // bookkeeping) does not answer it: the chat keeps waiting for the user.
+            return Vec::new();
+        }
         self.status = ChatStatus::from_run_state(state);
         if state == RunState::Succeeded {
             return self.flush_queue();

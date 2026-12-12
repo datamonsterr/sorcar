@@ -4,7 +4,7 @@ use chrono::Utc;
 use so_core::proto::GetRunParams;
 use sorcar_so::SoError;
 
-use super::{ChangeKind, ChatId, ChatService, Slot};
+use super::{ChangeKind, ChatError, ChatId, ChatService, Slot};
 use crate::history::ChatRecord;
 use crate::naming::chat_title;
 use crate::session::ChatSession;
@@ -39,6 +39,27 @@ pub fn start_failure_view(req: &ChatStartRequest, failure: StartFailure) -> Chat
 }
 
 impl ChatService {
+    /// The start request of `/new` in chat `chat_id` (CHAT-016): the same workspace and the
+    /// same harness, with `prompt` as the first message. Nothing is sent to the old run; start
+    /// the returned request with [`ChatService::start`].
+    pub fn new_chat_request(
+        &self,
+        chat_id: &str,
+        prompt: &str,
+    ) -> Result<ChatStartRequest, ChatError> {
+        let chats = self.inner.lock();
+        let slot = chats
+            .get(chat_id)
+            .ok_or_else(|| ChatError::UnknownChat(chat_id.to_string()))?;
+        let harness = slot.session.header.harness.or(slot.record.harness);
+        Ok(ChatStartRequest {
+            workspace_path: slot.session.workspace.clone(),
+            harness: harness.map(|h| h.to_string()),
+            prompt: prompt.to_string(),
+            ..ChatStartRequest::default()
+        })
+    }
+
     /// Starts a chat: SO spawns a run with cwd = the workspace, isolation none and prose
     /// result on; harness, account and model are pinned when the request names them and left
     /// to SO routing otherwise. The run id is recorded only when SO spawned the run.

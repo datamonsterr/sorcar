@@ -7,12 +7,13 @@
 mod import;
 mod labels;
 mod names;
+mod route;
 mod rows;
 mod service;
 mod signin;
 mod statusbar;
 
-pub use import::{ImportDuplicate, ImportScan, ImportableLogin};
+pub use import::{ImportDuplicate, ImportScan, ImportableLogin, scan_homes};
 pub use labels::{
     format_reset_duration, reset_chip_label, reset_label, valid_reset_at, window_label,
 };
@@ -20,12 +21,18 @@ pub use names::{
     CliProbe, CliStatus, NAME_RULE, check_account_name, detect_cli, next_account_name,
     shadows_command,
 };
+pub use route::{RouteChoice, RoutePreview};
 pub use rows::{
     AccountRow, AccountsView, DEFAULT_LOW_PCT, HeadroomSummary, build_accounts_view,
     choices_for_harness, cooldown_label,
 };
-pub use service::{AccountError, AccountService, AccountServiceOptions, explain_unavailable};
-pub use signin::{SignIn, SignInOutcome, SignInProgress, TerminalRequest};
+pub use service::{
+    AccountError, AccountService, AccountServiceOptions, check_remove_confirmation,
+    explain_unavailable,
+};
+pub use signin::{
+    SignIn, SignInOutcome, SignInProgress, TerminalRequest, sign_in_outcome, terminal_request_for,
+};
 pub use statusbar::{
     AccountWarning, DaemonStatus, HarnessExhausted, StatusBar, daemon_status,
     earliest_reset_for_harness, flags_label, status_bar,

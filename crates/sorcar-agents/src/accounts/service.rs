@@ -222,11 +222,7 @@ impl AccountService {
         typed_confirmation: &str,
         purge: bool,
     ) -> Result<bool, AccountError> {
-        if typed_confirmation != name {
-            return Err(AccountError::ConfirmationMismatch {
-                expected: name.to_string(),
-            });
-        }
+        check_remove_confirmation(name, typed_confirmation)?;
         Ok(self.conn.account_remove(name, purge).await?.removed)
     }
 
@@ -275,6 +271,18 @@ impl AccountService {
 
     fn row(&self, v: &so_core::proto::AccountView) -> AccountRow {
         AccountRow::from_view(v, Utc::now(), self.options.low_pct)
+    }
+}
+
+/// The typed-confirmation check of a removal: only the exact account name passes (ACCT-005).
+/// Pure; [`AccountService::remove`] runs it before any SO call.
+pub fn check_remove_confirmation(name: &str, typed: &str) -> Result<(), AccountError> {
+    if typed == name {
+        Ok(())
+    } else {
+        Err(AccountError::ConfirmationMismatch {
+            expected: name.to_string(),
+        })
     }
 }
 

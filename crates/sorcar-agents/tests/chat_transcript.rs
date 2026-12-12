@@ -386,3 +386,25 @@ fn chat_006_late_state_changes_after_stop_keep_the_chat_idle() {
     s.apply_event(&state(2, "cancelled"));
     assert_eq!(s.status, ChatStatus::Idle);
 }
+
+#[test]
+fn chat_007_late_running_state_change_keeps_waiting_while_a_question_is_open() {
+    let mut s = running_session();
+    s.apply_event(&ev(
+        1,
+        EventType::QuestionAsked,
+        json!({"question": "which database?", "options": ["sqlite"], "to": null}),
+    ));
+    assert_eq!(s.status, ChatStatus::Waiting);
+    // SO's own `running` bookkeeping can arrive after the question: it is not an answer.
+    s.apply_event(&state(2, "running"));
+    assert_eq!(s.status, ChatStatus::Waiting);
+    assert!(ChatViewModel::from_session(&s, now()).question.is_some());
+    // Answering is what puts the chat back to working.
+    s.apply_event(&ev(
+        3,
+        EventType::QuestionAnswered,
+        json!({"answer": "sqlite"}),
+    ));
+    assert_eq!(s.status, ChatStatus::Working);
+}
