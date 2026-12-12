@@ -21,8 +21,19 @@ impl Counts {
     }
 }
 
+/// Counts for done `parity = "oracle"` features.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(super) struct OracleSummary {
+    /// Done features with `parity = "oracle"`.
+    pub done: usize,
+    /// Done oracle features with a non-empty `parity/<ID>/cases.jsonl`.
+    pub with_recordings: usize,
+    /// Entries in `xtask/allow/oracle-parity.txt`.
+    pub allowlisted: usize,
+}
+
 /// Renders the report. Planned features appear only in the counts.
-pub(super) fn render(features: &[Feature], outcome: &Outcome) -> String {
+pub(super) fn render(features: &[Feature], outcome: &Outcome, oracle: OracleSummary) -> String {
     let mut out = String::new();
     let tests: BTreeMap<&str, usize> = outcome
         .tests
@@ -80,11 +91,15 @@ pub(super) fn render(features: &[Feature], outcome: &Outcome) -> String {
     }
     let _ = write!(
         out,
-        "\n{} features: {} done ({} covered), {} planned",
+        "\n{} features: {} done ({} covered), {} planned\n\
+         oracle parity: {} done ({} with recordings, {} allowlisted)",
         features.len(),
         total.done,
         total.done - outcome.missing.len(),
-        total.planned
+        total.planned,
+        oracle.done,
+        oracle.with_recordings,
+        oracle.allowlisted
     );
     out
 }
@@ -107,7 +122,12 @@ mod tests {
         ];
         let features = parse_all(&sources).unwrap();
         let outcome = evaluate(&features, &["t::ws_001_x".to_string()], &[]);
-        let text = render(&features, &outcome);
+        let oracle = OracleSummary {
+            done: 3,
+            with_recordings: 1,
+            allowlisted: 2,
+        };
+        let text = render(&features, &outcome, oracle);
         assert!(text.contains("WS-001      1  ok"), "{text}");
         assert!(
             !text.contains("UI-002      "),
@@ -119,7 +139,11 @@ mod tests {
         assert!(text.contains("  p1           0        0"), "{text}");
         assert!(text.contains("  p2           0        1"), "{text}");
         assert!(
-            text.ends_with("2 features: 1 done (1 covered), 1 planned"),
+            text.contains("2 features: 1 done (1 covered), 1 planned"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with("oracle parity: 3 done (1 with recordings, 2 allowlisted)"),
             "{text}"
         );
     }
