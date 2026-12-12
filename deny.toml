@@ -8,8 +8,8 @@ all-features = true
 # an advisory that cannot be fixed by an update and does not affect us.
 yanked = "deny"
 ignore = [
-  # chrono unmaintained; reaches us only through SO's so-core public types; SO's own
-  # deny.toml ignores it too; remove when SO drops chrono.
+  # chrono unmaintained; used directly by sorcar-agents and sorcar-ui and through SO's
+  # so-core public types; SO's own deny.toml ignores it too; remove when both drop chrono.
   "RUSTSEC-2026-0543",
 ]
 

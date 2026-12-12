@@ -11,7 +11,7 @@ use std::path::Path;
 /// One violation found by a check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Violation {
-    /// The stable key an allowlist entry matches, e.g. `ErrorCode` or `crates/a/src/b.rs`.
+    /// The stable key an allowlist entry matches, e.g. `ErrorCode` or `crates/sorcar-core/src/lib.rs`.
     /// Keys carry no line numbers, so unrelated edits do not make entries stale.
     pub key: String,
     /// What to print: locations and the reason.
