@@ -14,6 +14,13 @@ fn cargo() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 
+fn target_dir_from_executable(executable: &Path) -> Option<PathBuf> {
+    executable
+        .ancestors()
+        .find(|ancestor| ancestor.join(".rustc_info.json").is_file())
+        .map(Path::to_path_buf)
+}
+
 /// Locate our workspace target directory without invoking cargo on the cache-hit path.
 fn target_dir() -> PathBuf {
     if let Some(target) = std::env::var_os("CARGO_TARGET_DIR") {
@@ -28,28 +35,8 @@ fn target_dir() -> PathBuf {
     }
 
     let exe = std::env::current_exe().expect("current test executable");
-    let ancestors: Vec<_> = exe.ancestors().collect();
-    if let Some(deps) = ancestors
-        .iter()
-        .position(|path| path.file_name().is_some_and(|n| n == "deps"))
-        && let Some(profile) = ancestors.get(deps + 1)
-        && let Some(target) = profile.parent()
-    {
-        // `target/<triple>/debug/deps` has one extra level compared with
-        // `target/debug/deps`.
-        if target
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().contains('-'))
-            && target
-                .parent()
-                .is_some_and(|p| p.file_name().is_some_and(|n| n == "target"))
-        {
-            return target
-                .parent()
-                .expect("checked target parent")
-                .to_path_buf();
-        }
-        return target.to_path_buf();
+    if let Some(target) = target_dir_from_executable(&exe) {
+        return target;
     }
 
     metadata_layout().1
@@ -203,6 +190,33 @@ pub fn so_binary() -> PathBuf {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn target_dir_search_finds_both_cargo_test_executable_layouts() {
+        let root = target_dir().join(format!("qual-042-target-search-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let marker = root.join(".rustc_info.json");
+        let deps_executable = root.join("debug/deps/test-binary");
+        let build_executable = root.join("debug/build/package/hash/out/test-binary");
+        fs::create_dir_all(deps_executable.parent().expect("deps executable parent"))
+            .expect("create deps layout");
+        fs::create_dir_all(build_executable.parent().expect("build executable parent"))
+            .expect("create build layout");
+        fs::write(&marker, "{}").expect("write target root marker");
+        fs::write(&deps_executable, "").expect("create deps executable");
+        fs::write(&build_executable, "").expect("create build executable");
+
+        assert_eq!(
+            target_dir_from_executable(&deps_executable),
+            Some(root.clone())
+        );
+        assert_eq!(
+            target_dir_from_executable(&build_executable),
+            Some(root.clone())
+        );
+
+        fs::remove_dir_all(root).expect("remove target search fixture");
+    }
 
     #[test]
     fn qual_042_so_test_binaries_are_built_once() {
