@@ -1,0 +1,115 @@
+name: Release dry run
+
+# Runs when a PR touches the release configuration, so a broken config fails before merge:
+# - `dist plan` for the next tag (archives, installers, checksums for every target);
+# - `release-plz update` on the PR's history (the version bump and CHANGELOG.md the release PR
+#   would get), then `cargo xtask release-check --config` and the tag check on the result;
+# - the cargo-packager config, packaged as a .deb around a stub binary.
+# A full build of every artifact and bundle without publishing: run release.yml with
+# workflow_dispatch on the PR branch.
+
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - dist-workspace.toml
+      - release-plz.toml
+      - packaging/**
+      - crates/sorcar-cli/Cargo.toml
+      - crates/sorcar-ptyd/Cargo.toml
+      - crates/sorcar-app/Cargo.toml
+      - xtask/src/release.rs
+      - xtask/src/commit_lint.rs
+      - .github/scripts/install-dist.sh
+      - .github/workflows/release*.yml
+      - .github/workflows/pr-title.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTC_WRAPPER: ""
+
+jobs:
+  dist-plan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Install dist
+        shell: bash
+        run: bash .github/scripts/install-dist.sh
+      - name: dist plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sorcar-cli") | .version')
+          dist plan --tag "v$version"
+          dist plan --tag "v$version" --output-format=json > plan.json
+          # Every target builds sorcar and sorcar-ptyd, with both installers and checksums.
+          jq -e '[.artifacts[] | select(.kind == "executable-zip") | .name] | length == 10' plan.json
+          jq -e '[.artifacts[] | select(.kind == "installer") | .name] | length == 4' plan.json
+          jq -e '.ci.github.artifacts_matrix.include | length == 5' plan.json
+
+  release-plz-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: release-plz@0.5.0
+      - name: release-plz update (what the release PR would contain)
+        shell: bash
+        run: |
+          set -euo pipefail
+          release-plz update --allow-dirty
+          git diff --stat
+          git diff -- Cargo.toml
+          if [ -f CHANGELOG.md ]; then sed -n '1,60p' CHANGELOG.md; fi
+      - name: Release config and tag check on the updated tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sorcar-cli") | .version')
+          if [ -f CHANGELOG.md ]; then
+            cargo xtask release-check --config --tag "v$version"
+          else
+            cargo xtask release-check --config
+          fi
+
+  bundle-config:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-packager@0.11.8
+      - name: Package a stub sorcar-app as a .deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/stub
+          cp /bin/true target/stub/sorcar-app
+          cargo xtask bundle-config --binaries-dir target/stub --out-dir target/bundles
+          cargo packager --config target/bundles/packager.json --formats deb
+          dpkg-deb --info target/bundles/*.deb
+          dpkg-deb --contents target/bundles/*.deb | grep -q './usr/bin/sorcar-app'

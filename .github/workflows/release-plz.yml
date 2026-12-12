@@ -1,0 +1,85 @@
+name: Release-plz
+
+# On every push to main:
+# - release-pr opens or updates the release PR (workspace version bump + CHANGELOG.md, from the
+#   Conventional Commits since the last vX.Y.Z tag; config in release-plz.toml);
+# - release, when the pushed commit is the merged release PR, tags vX.Y.Z, creates the draft
+#   GitHub Release and starts release.yml on that tag. Tags and PRs created with GITHUB_TOKEN do
+#   not trigger workflows, hence the explicit `gh workflow run`. If a RELEASE_PLZ_TOKEN secret
+#   (fine-grained PAT or GitHub App token: contents and pull-requests write) is set, it is used
+#   instead, so CI runs on the release PR and the tag push itself starts release.yml.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTC_WRAPPER: ""
+
+jobs:
+  release:
+    name: Tag and draft release
+    if: github.repository == 'datamonsterr/sorcar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Run release-plz release
+        id: release-plz
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Start release.yml on the new tag
+        if: steps.release-plz.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: ${{ steps.release-plz.outputs.releases }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -r '.[] | select(.package_name == "sorcar-cli") | .tag' <<< "$RELEASES")
+          echo "released $tag"
+          if [ "$HAS_RELEASE_TOKEN" = true ]; then
+            echo "the tag push starts release.yml"
+          else
+            gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          fi
+
+  release-pr:
+    name: Release PR
+    if: github.repository == 'datamonsterr/sorcar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: release-plz-pr-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Run release-plz release-pr
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}

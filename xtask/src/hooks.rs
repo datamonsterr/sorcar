@@ -1,6 +1,7 @@
 //! `cargo xtask install-hooks`: points git at the tracked `.githooks/` directory.
 //!
-//! `pre-push` runs the gate; `post-merge` and `post-checkout` start `clean-builds`.
+//! `pre-push` runs the gate; `commit-msg` runs `commit-lint`; `post-merge` and `post-checkout`
+//! start `clean-builds`.
 
 use std::path::Path;
 use std::process::Command;
@@ -9,7 +10,7 @@ use std::process::Command;
 pub const HOOKS_DIR: &str = ".githooks";
 
 /// The hooks `install` requires.
-pub const HOOKS: [&str; 3] = ["pre-push", "post-merge", "post-checkout"];
+pub const HOOKS: [&str; 4] = ["pre-push", "commit-msg", "post-merge", "post-checkout"];
 
 /// Sets `core.hooksPath` so every hook in [`HOOKS`] runs, in this and every other worktree.
 pub fn install(root: &Path) -> Result<(), String> {
@@ -46,6 +47,14 @@ mod tests {
         let hook = std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("pre-push")).unwrap();
         assert!(hook.starts_with("#!/bin/sh"));
         assert!(hook.contains("cargo xtask ci"));
+    }
+
+    #[test]
+    fn qual_060_commit_msg_hook_runs_commit_lint() {
+        let hook = std::fs::read_to_string(repo_root().join(HOOKS_DIR).join("commit-msg")).unwrap();
+        assert!(hook.starts_with("#!/bin/sh"));
+        assert!(hook.contains("cargo xtask commit-lint \"$1\""));
+        assert!(HOOKS.contains(&"commit-msg"));
     }
 
     #[test]
@@ -90,7 +99,7 @@ mod tests {
         std::fs::write(dir.path().join(HOOKS_DIR).join("pre-push"), "#!/bin/sh\n").unwrap();
         assert!(
             install(dir.path()).is_err(),
-            "post-merge and post-checkout are required"
+            "commit-msg, post-merge and post-checkout are required"
         );
     }
 }

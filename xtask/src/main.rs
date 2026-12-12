@@ -4,10 +4,12 @@
 mod build_env;
 mod ci;
 mod clean;
+mod commit_lint;
 mod features;
 mod hooks;
 mod layering;
 mod lint_size;
+mod release;
 mod timer;
 mod util;
 
@@ -16,7 +18,9 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci|features|lint-size|layering|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
-                     install-cleanup-timer>";
+                     install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
+                     release-check [--config] [--tag vX.Y.Z]|\
+                     bundle-config --binaries-dir DIR --out-dir DIR>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,6 +34,9 @@ fn main() -> ExitCode {
         Some("install-hooks") => hooks::install(&root),
         Some("clean-builds") => clean::run(&root, &args[1..]),
         Some("install-cleanup-timer") => timer::install(&root),
+        Some("commit-lint") => commit_lint::run(&args[1..]),
+        Some("release-check") => release::run(&root, &args[1..]),
+        Some("bundle-config") => release::bundle_config(&root, &args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
