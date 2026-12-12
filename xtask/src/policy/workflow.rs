@@ -5,7 +5,12 @@ use serde_norway::Value;
 use super::{Report, Violation};
 
 /// Pull-request workflows that run without `paths-ignore`, with the reason.
-pub(super) const PR_PATHS_ALLOWLIST: [(&str, &str); 2] = [
+pub(super) const PR_PATHS_ALLOWLIST: [(&str, &str); 3] = [
+    (
+        ".github/workflows/ci.yml",
+        "its required `ci-ok` check must report on every PR; a `changes` job skips the build \
+         jobs for docs-only PRs instead (ci_workflow.rs, QUAL-056)",
+    ),
     (
         ".github/workflows/pr-title.yml",
         "checks the PR title, which every PR has whatever files it touches",

@@ -1,4 +1,4 @@
-//! Rules for the gate workflow `ci.yml` (QUAL-040, 051, 052, 053, 054).
+//! Rules for the gate workflow `ci.yml` (QUAL-040, 051, 052, 053, 054, 055, 056).
 
 use std::collections::BTreeSet;
 
@@ -28,6 +28,16 @@ pub(super) const LINT_STEPS: [Step; 14] = [
 
 /// The aggregate job branch protection requires.
 pub(super) const CI_OK: &str = "ci-ok";
+
+/// The job that decides whether a pull request touches more than prose (output `code`).
+pub const CHANGES: &str = "changes";
+
+/// Files of a docs-only pull request, as the `grep -E` pattern of the `changes` job: the paths
+/// the other pull-request workflows ignore (`workflow::PR_PATHS_IGNORE`).
+pub const DOCS_ONLY_PATTERN: &str = r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$";
+
+/// The condition a build job needs so a docs-only pull request skips it.
+pub const CODE_CHANGED: &str = "needs.changes.outputs.code == 'true'";
 
 /// Every OS a job runs on (`runs-on`, expanded through `matrix.os`).
 fn oses(job: &Value) -> Vec<String> {
@@ -160,15 +170,28 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
                 );
             }
         }
-        // One round reports every failure: jobs start together and none waits on another.
-        if name != CI_OK && !strings(job.get("needs")).is_empty() {
+        // One round reports every failure: jobs start together and none waits on another
+        // build job; they wait only for the few-second `changes` job.
+        let needs = strings(job.get("needs"));
+        if name != CI_OK && needs.iter().any(|n| n != CHANGES) {
             r.at(
                 &anchor,
                 "parallel",
                 format!(
-                    "job `{name}` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
+                    "job `{name}` may only need `{CHANGES}`; only `ci-ok` aggregates other jobs"
                 ),
             );
+        }
+        // Docs-only pull requests skip the build jobs; ci-ok still reports.
+        if name != CI_OK && name != CHANGES {
+            let cond = job.get("if").and_then(Value::as_str).unwrap_or("");
+            if !needs.iter().any(|n| n == CHANGES) || !cond.contains(CODE_CHANGED) {
+                r.at(
+                    &anchor,
+                    "changes-job",
+                    format!("job `{name}` must need `{CHANGES}` and run `if: {CODE_CHANGED}`"),
+                );
+            }
         }
         if let Some(strategy) = job.get("strategy")
             && strategy.get("matrix").is_some()
@@ -247,6 +270,39 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
     }
 
     let pr = triggers(&doc).and_then(|t| t.get("pull_request"));
+    if pr.is_some_and(|p| p.get("paths").is_some() || p.get("paths-ignore").is_some()) {
+        r.at(
+            "pull_request",
+            "changes-job",
+            "pull_request must not filter paths: a skipped workflow never reports `ci-ok`; \
+             the `changes` job skips the build jobs instead",
+        );
+    }
+    match all.iter().find(|(n, _)| n == CHANGES) {
+        None => r.at(
+            "jobs:",
+            "changes-job",
+            "a `changes` job must output `code` (false for docs-only pull requests)",
+        ),
+        Some((_, changes)) => {
+            let run = run_text(changes);
+            let output = changes
+                .get("outputs")
+                .and_then(|o| o.get("code"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if !output.contains("steps.")
+                || !run.contains(DOCS_ONLY_PATTERN)
+                || !run.contains("GITHUB_OUTPUT")
+            {
+                r.at(
+                    "  changes:",
+                    "changes-job",
+                    format!("the `changes` job must output `code` from a step that matches changed files against `{DOCS_ONLY_PATTERN}`"),
+                );
+            }
+        }
+    }
     if !strings(pr.and_then(|p| p.get("types")))
         .iter()
         .any(|t| t == "ready_for_review")
@@ -306,6 +362,8 @@ env:
   SCCACHE_GHA_ENABLED: "true"
 jobs:
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: Swatinem/rust-cache@{SHA}
@@ -315,6 +373,8 @@ jobs:
       - if: always()
         run: sccache --show-stats
   test-linux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - run: cargo xtask ci --only test,doctest,features
@@ -324,7 +384,8 @@ jobs:
       - if: always()
         run: sccache --show-stats
   test-os:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{{{ matrix.os }}}}
     strategy:
       fail-fast: false
@@ -339,10 +400,18 @@ jobs:
         run: sccache --show-stats
   ci-ok:
     if: always()
-    needs: [lint, test-linux, test-os]
+    needs: [changes, lint, test-linux, test-os]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{{{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}}}" != true
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{{{ steps.filter.outputs.code }}}}
+    steps:
+      - id: filter
+        run: |
+          git diff --name-only HEAD^1 HEAD | grep -Evq '{DOCS_ONLY_PATTERN}' && echo code=true >> "$GITHUB_OUTPUT"
 "#
         )
     }
@@ -389,10 +458,64 @@ jobs:
 
     #[test]
     fn qual_055_jobs_start_in_parallel() {
-        let text = good().replace("  test-os:\n", "  test-os:\n    needs: lint\n");
+        let text = good().replace(
+            "  test-os:\n    needs: changes\n",
+            "  test-os:\n    needs: [changes, lint]\n",
+        );
         assert_eq!(
             one(&text),
-            "ci.yml:27: parallel: job `test-os` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
+            "ci.yml:31: parallel: job `test-os` may only need `changes`; only `ci-ok` aggregates other jobs"
+        );
+    }
+
+    #[test]
+    fn qual_056_pull_requests_are_not_path_filtered() {
+        let text = good().replace(
+            "  merge_group:\n",
+            "    paths-ignore: [\"*.md\"]\n  merge_group:\n",
+        );
+        assert!(one(&text).starts_with(
+            "ci.yml:3: changes-job: pull_request must not filter paths: a skipped workflow never reports `ci-ok`"
+        ));
+    }
+
+    #[test]
+    fn qual_056_build_jobs_skip_when_only_docs_changed() {
+        let text = good().replacen("    needs: changes\n", "", 1);
+        assert_eq!(
+            one(&text),
+            "ci.yml:9: changes-job: job `lint` must need `changes` and run `if: needs.changes.outputs.code == 'true'`"
+        );
+        let text = good().replace(
+            "    if: needs.changes.outputs.code == 'true'\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test",
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test",
+        );
+        assert_eq!(
+            one(&text),
+            "ci.yml:20: changes-job: job `test-linux` must need `changes` and run `if: needs.changes.outputs.code == 'true'`"
+        );
+    }
+
+    #[test]
+    fn qual_056_changes_job_classifies_docs_only_files() {
+        let text = good().replace(DOCS_ONLY_PATTERN, "^docs/");
+        assert!(
+            one(&text).starts_with("ci.yml:52: changes-job: the `changes` job must output `code`")
+        );
+        let text = good().replace(
+            "    outputs:\n      code: ${{ steps.filter.outputs.code }}\n",
+            "",
+        );
+        assert!(one(&text).contains("must output `code`"));
+        let text = good().replace("  changes:\n", "  changed:\n");
+        assert!(
+            rules(&text)
+                .iter()
+                .any(|r| r.contains("a `changes` job must output `code`"))
+        );
+        assert_eq!(
+            DOCS_ONLY_PATTERN,
+            r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$"
         );
     }
 
@@ -401,7 +524,7 @@ jobs:
         let text = good().replace("      fail-fast: false\n", "");
         assert_eq!(
             one(&text),
-            "ci.yml:27: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
+            "ci.yml:31: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
         );
         let text = good().replace("fail-fast: false", "fail-fast: true");
         assert!(one(&text).contains("fail-fast"));
@@ -412,7 +535,7 @@ jobs:
         let text = good().replace(" || !github.event.pull_request.draft", "");
         assert_eq!(
             one(&text),
-            "ci.yml:27: os-gate: job `test-os` must be skipped on draft pull requests"
+            "ci.yml:31: os-gate: job `test-os` must be skipped on draft pull requests"
         );
     }
 
@@ -432,10 +555,13 @@ jobs:
 
     #[test]
     fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
-        let text = good().replace("[lint, test-linux, test-os]", "[lint, test-linux]");
-        assert_eq!(one(&text), "ci.yml:41: ci-ok: `ci-ok` must need `test-os`");
+        let text = good().replace(
+            "[changes, lint, test-linux, test-os]",
+            "[changes, lint, test-linux]",
+        );
+        assert_eq!(one(&text), "ci.yml:46: ci-ok: `ci-ok` must need `test-os`");
         let text = good().replace(" || contains(needs.*.result, 'cancelled')", "");
-        assert!(one(&text).starts_with("ci.yml:41: ci-ok: `ci-ok` must run `if: always()`"));
+        assert!(one(&text).starts_with("ci.yml:46: ci-ok: `ci-ok` must run `if: always()`"));
     }
 
     #[test]
@@ -443,7 +569,7 @@ jobs:
         let text = good().replacen("path: target/nextest/ci/junit.xml", "path: other", 1);
         assert_eq!(
             one(&text),
-            "ci.yml:18: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
+            "ci.yml:20: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
         );
     }
 
@@ -452,7 +578,7 @@ jobs:
         let text = good().replace("cache-on-failure: true", "cache-on-failure: false");
         assert_eq!(
             one(&text),
-            "ci.yml:12: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
+            "ci.yml:14: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
         );
         let text = good().replace(
             "cache-on-failure: true\n",

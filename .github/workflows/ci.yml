@@ -1,20 +1,19 @@
 name: CI
 
-# Gates (features/quality.toml QUAL-050..055, checked by `cargo xtask ci-policy`):
+# Gates (features/quality.toml QUAL-050..056, checked by `cargo xtask ci-policy`):
 # - draft PR: lint + test-linux;
 # - ready PR (ready_for_review, later pushes): adds macOS and Windows;
 # - merge gate (merge_group, push to main): everything again.
 # One run reports every failure (ADR-0004 item 5): all jobs start at once, no matrix fails
 # fast, and `cargo xtask ci` runs every step and tests with --no-fail-fast. `ci-ok` waits
 # for every job and is the single required check on main.
+# No path filter on the trigger: a skipped workflow never reports `ci-ok`. Instead the
+# `changes` job sets `code=false` for docs-only pull requests, the build jobs skip, and
+# `ci-ok` passes (skipped counts as success).
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/adr/**"
-      - "features/*.md"
-      - "*.md"
   merge_group:
   push:
     branches: [main]
@@ -33,8 +32,42 @@ env:
   SCCACHE_GHA_ENABLED: "true"
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # The pull_request checkout is the merge commit; its first parent is the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: filter
+        name: Classify changed files
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Prose only (the paths the other PR workflows ignore) -> code=false. Every other
+          # event (merge queue, push to main, manual) runs the whole gate.
+          if [ "$EVENT" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$changed"
+          if grep -Evq '^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs-only pull request: the build jobs skip"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
     name: lint (fmt, clippy, deny, static checks)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -68,6 +101,8 @@ jobs:
 
   test-linux:
     name: test (ubuntu-latest)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -101,7 +136,8 @@ jobs:
   test-os:
     name: test (${{ matrix.os }})
     # Skipped on draft pull requests; runs from ready_for_review on, and on the merge gate.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -135,11 +171,12 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [lint, test-linux, test-os]
+    needs: [changes, lint, test-linux, test-os]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A skipped job (test-os on a draft) is fine; a failed or cancelled one is not.
+      # A skipped job (test-os on a draft, the build jobs on a docs-only PR) is fine; a failed
+      # or cancelled one is not.
       - name: Every required job passed
         run: |
           echo '${{ toJSON(needs) }}'
