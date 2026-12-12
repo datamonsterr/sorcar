@@ -22,6 +22,23 @@ use crate::store::OrchStore;
 
 type Orch = Arc<Orchestrator<FakeBackend>>;
 
+#[cfg(debug_assertions)]
+#[tokio::test]
+#[should_panic(expected = "cannot acquire Store while holding Sessions")]
+async fn qual_014_sessions_then_store_panics() {
+    let (orchestrator, _) = setup();
+    // The block_on future has no Tokio task ID. Exercise the check in a spawned task.
+    if let Err(error) = tokio::spawn(async move {
+        let _sessions = orchestrator.sessions.lock().await;
+        tokio::task::yield_now().await;
+        let _store = orchestrator.store.lock().await;
+    })
+    .await
+    {
+        std::panic::resume_unwind(error.into_panic());
+    }
+}
+
 #[test]
 fn qual_001_rpc_error_keeps_so_message_and_code() {
     let err = so_error(SoError::Rpc {
@@ -32,6 +49,30 @@ fn qual_001_rpc_error_keeps_so_message_and_code() {
     assert_eq!(err.code, codes::SO_ERROR);
     assert_eq!(err.message, "too deep");
     assert_eq!(err.data, Some(json!({ "soCode": SO_DEPTH_LIMIT })));
+}
+
+#[tokio::test]
+async fn qual_014_store_then_sessions_ok() {
+    let (orchestrator, _) = setup();
+    tokio::spawn(async move {
+        let store = orchestrator.store.lock().await;
+        let sessions = orchestrator.sessions.lock().await;
+        let operator = orchestrator.operator.lock().await;
+        drop(store);
+
+        let child = Arc::clone(&orchestrator);
+        tokio::spawn(async move {
+            let _store = child.store.lock().await;
+        })
+        .await
+        .unwrap();
+
+        drop(operator);
+        drop(sessions);
+        let _store = orchestrator.store.lock().await;
+    })
+    .await
+    .unwrap();
 }
 
 fn setup() -> (Orch, FakeBackend) {
