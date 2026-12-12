@@ -5,7 +5,8 @@ use rusqlite::Connection;
 use crate::{CoreError, ErrorCode, error::Result};
 
 /// Ordered list of SQL migrations. Version N corresponds to `MIGRATIONS[N - 1]`.
-pub const MIGRATIONS: &[&str] = &[r#"
+pub const MIGRATIONS: &[&str] = &[
+    r#"
     CREATE TABLE projects (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -33,7 +34,9 @@ pub const MIGRATIONS: &[&str] = &[r#"
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
-    "#];
+    "#,
+    include_str!("migrations/0002_orchestration.sql"),
+];
 
 /// Applies any pending migrations up to `MIGRATIONS.len()`, updating `PRAGMA user_version`.
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {

@@ -54,6 +54,12 @@ impl Store {
         Ok(Self { conn })
     }
 
+    /// The underlying connection, for crates that own tables added through [`migrations`]
+    /// (orchestration). Callers must not change the schema.
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
     /// Returns the current SQLite `PRAGMA user_version` schema version.
     pub fn schema_version(&self) -> Result<u32> {
         Ok(self.conn.pragma_query_one::<u32>(None, "user_version")?)
