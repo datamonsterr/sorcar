@@ -170,6 +170,15 @@ pub async fn wait_view(
     svc: &ChatService,
     chat: &str,
     what: &str,
+    pred: impl FnMut(&ChatViewModel) -> bool,
+) -> ChatViewModel {
+    wait_until_async(svc, chat, what, pred).await
+}
+
+pub async fn wait_until_async(
+    svc: &ChatService,
+    chat: &str,
+    what: &str,
     mut pred: impl FnMut(&ChatViewModel) -> bool,
 ) -> ChatViewModel {
     let deadline = tokio::time::Instant::now() + WAIT_TIMEOUT;

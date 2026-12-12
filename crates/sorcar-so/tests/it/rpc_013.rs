@@ -168,7 +168,7 @@ async fn rpc_013_held_connection_prevents_idle_exit() {
 
     drop(conn);
     assert!(
-        env.wait_supervisor_exit(Duration::from_secs(15)).await,
+        env.wait_supervisor_exit(Duration::from_secs(10)).await,
         "daemon did not idle-exit after the connection was dropped"
     );
     env.stop_supervisor().await;

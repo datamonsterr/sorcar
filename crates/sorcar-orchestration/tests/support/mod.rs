@@ -260,7 +260,7 @@ pub async fn wait_state_event(
 }
 
 /// Polls `session.get_run(run_id, false)` until `pred` returns `true`.
-pub async fn wait_run_info<F>(
+pub async fn eventually<F>(
     session: &SupervisorSession,
     run_id: &str,
     desc: &str,

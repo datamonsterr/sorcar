@@ -89,7 +89,7 @@ impl LiveSession {
             .map(str::to_owned)
     }
 
-    fn wait_for_text(&self, needle: &str, timeout: Duration) -> String {
+    fn eventually(&self, needle: &str, timeout: Duration) -> String {
         let deadline = Instant::now() + timeout;
         loop {
             let text = self.raw_text();
@@ -104,7 +104,7 @@ impl LiveSession {
         }
     }
 
-    fn wait_for_cwd_pred<F>(&self, timeout: Duration, pred: F) -> String
+    fn wait_until<F>(&self, timeout: Duration, pred: F) -> String
     where
         F: Fn(&str) -> bool,
     {
@@ -174,9 +174,9 @@ fn term_008_launch_powershell_prints_ready_marker_once_and_runs_startup_command(
     let spec = build_spawn_spec(&req, &ctx).expect("build powershell spec");
     let live = LiveSession::spawn(spec);
 
-    live.wait_for_text("started-42", Duration::from_secs(10));
+    live.eventually("started-42", Duration::from_secs(10));
     live.write_line("Write-Output \"second-$(1+1)\"");
-    let output = live.wait_for_text("second-2", Duration::from_secs(10));
+    let output = live.eventually("second-2", Duration::from_secs(10));
     let raw = live.raw_bytes();
     live.close();
 
@@ -199,7 +199,7 @@ fn term_011_launch_powershell_osc7_reports_cwd_after_cd() {
     let spec = build_spawn_spec(&req, &ctx).expect("build powershell spec");
     let live = LiveSession::spawn(spec);
 
-    let reported = live.wait_for_cwd_pred(Duration::from_secs(10), |cwd| {
+    let reported = live.wait_until(Duration::from_secs(10), |cwd| {
         cwd.to_ascii_lowercase().ends_with("/sub")
     });
     live.close();
@@ -224,7 +224,7 @@ fn term_004_launch_powershell_sorcar_cli_on_path() {
     let live = LiveSession::spawn(spec);
 
     let expected = stub.to_string_lossy().into_owned();
-    let output = live.wait_for_text(&expected, Duration::from_secs(10));
+    let output = live.eventually(&expected, Duration::from_secs(10));
     live.close();
 
     assert!(output.contains(&expected));
@@ -245,7 +245,7 @@ fn term_003_launch_powershell_env_in_live_shell() {
     let spec = build_spawn_spec(&req, &ctx).expect("build powershell spec");
     let live = LiveSession::spawn(spec);
 
-    let output = live.wait_for_text(
+    let output = live.eventually(
         "T=xterm-256color P=sorcar H=handle-win-42",
         Duration::from_secs(10),
     );

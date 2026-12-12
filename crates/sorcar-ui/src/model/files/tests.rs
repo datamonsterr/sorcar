@@ -7,6 +7,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 
+fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !condition() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]
 fn edit_008_directories_first_natural_order() {
@@ -51,15 +59,10 @@ fn edit_008_gitignore_and_git_directory_handling() {
 fn edit_008_created_file_appears_within_two_seconds() {
     let d = tempfile::tempdir().unwrap();
     let mut watcher = TreeWatcher::new(d.path(), Duration::from_millis(5)).unwrap();
-    let start = Instant::now();
     fs::write(d.path().join("new.txt"), "x").unwrap();
-    loop {
-        if watcher.poll().unwrap().added.contains(&"new.txt".into()) {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(2));
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_until("new file in tree watcher", || {
+        watcher.poll().unwrap().added.contains(&"new.txt".into())
+    });
 }
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[test]

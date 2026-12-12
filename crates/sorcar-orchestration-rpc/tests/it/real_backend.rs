@@ -1,6 +1,7 @@
 //! Extended method coverage and real-backend SO error tests for [`OrchestrationModule`].
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use sorcar_core::paths::db_path;
@@ -15,6 +16,21 @@ use sorcar_rpc::proto::{ErrorCode, RpcError};
 use sorcar_rpc::server::{CallContext, EventBus, Registry, RpcModule};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+async fn wait_until_async<F, Fut>(what: &str, mut condition: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !condition().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
 
 fn opt<T>(val: Option<T>, msg: &str) -> Result<T, Box<dyn std::error::Error>> {
     val.ok_or_else(|| msg.into())
@@ -261,21 +277,22 @@ fn real_backend_reports_clear_error_when_so_unreachable() -> TestResult {
             assert_eq!(err.domain_code(), Some("so_error"));
             assert!(!err.message.trim().is_empty());
 
-            for _ in 0..40 {
-                let status = opt(module.status(), "module status")?;
-                if status.get("reconciling").and_then(Value::as_bool) == Some(false) {
-                    assert!(
-                        status
-                            .get("lastReconcileError")
-                            .and_then(Value::as_str)
-                            .is_some_and(|m| !m.is_empty()),
-                        "expected lastReconcileError in status: {status}"
-                    );
-                    return Ok(());
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-            }
-            Err("background reconcile did not finish in time".into())
+            wait_until_async("background reconcile", || async {
+                module
+                    .status()
+                    .and_then(|status| status.get("reconciling").and_then(Value::as_bool))
+                    == Some(false)
+            })
+            .await;
+            let status = opt(module.status(), "module status")?;
+            assert!(
+                status
+                    .get("lastReconcileError")
+                    .and_then(Value::as_str)
+                    .is_some_and(|m| !m.is_empty()),
+                "expected lastReconcileError in status: {status}"
+            );
+            Ok(())
         });
     }
 

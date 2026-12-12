@@ -117,7 +117,7 @@ pub fn command(handle: &str, script: &str, cwd: &Path) -> SpawnRequest {
 }
 
 /// Polls `read` until the terminal's output contains `needle`.
-pub async fn wait_output(client: &PtydClient, handle: &str, needle: &str) -> String {
+pub async fn eventually(client: &PtydClient, handle: &str, needle: &str) -> String {
     let deadline = Instant::now() + DEADLINE;
     loop {
         let read = client.read(handle, None).await.expect("read");
@@ -149,7 +149,7 @@ pub async fn wait_exit(events: &mut UnboundedReceiver<TerminalEvent>, handle: &s
 }
 
 /// Polls `check` until it holds.
-pub async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
+pub async fn wait_until_async(what: &str, mut check: impl AsyncFnMut() -> bool) {
     let deadline = Instant::now() + DEADLINE;
     while !check().await {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");

@@ -91,7 +91,7 @@ async fn start_runtime(home: &Path) -> Result<RuntimeHandle, RpcError> {
         .await
 }
 
-async fn wait_read_contains(
+async fn eventually(
     runtime: &RuntimeHandle,
     terminal: &str,
     needle: &str,
@@ -172,7 +172,7 @@ async fn terminal_create_list_send_read_resize_close_and_not_found() -> TestResu
             json!({ "terminal": handle, "text": "echo RPC_MARKER_123", "enter": true }),
         )
         .await?;
-    let output = wait_read_contains(&runtime, &handle, "RPC_MARKER_123").await?;
+    let output = eventually(&runtime, &handle, "RPC_MARKER_123").await?;
     assert!(output.contains("RPC_MARKER_123"));
 
     let tailed = runtime
@@ -246,7 +246,7 @@ async fn ws_012_switching_workspaces_preserves_terminals() -> TestResult {
         .await?;
     let handle_a = term_a["handle"].as_str().expect("handle_a").to_string();
     let pid_a = term_a["pid"].as_u64().expect("pid_a");
-    wait_read_contains(&runtime, &handle_a, "WS012_A_MARKER").await?;
+    eventually(&runtime, &handle_a, "WS012_A_MARKER").await?;
 
     // Create workspace B and switch to it.
     let ws_b = runtime

@@ -15,6 +15,34 @@ pub use so_testkit::{
     ok_script, poll_until, result_msg, script, stdout_steps, write_executable,
 };
 
+/// Polls a synchronous condition until it holds or the timeout expires.
+pub fn wait_until(what: &str, timeout: std::time::Duration, mut cond: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + timeout;
+    while !cond() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Polls an async condition until it holds or the timeout expires.
+pub async fn wait_until_async<F, Fut>(what: &str, timeout: std::time::Duration, mut cond: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + timeout;
+    while !cond().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// The prompt [`ok_script`] and [`idle_script`] expect on stdin.
 pub const PROMPT: &str = "do the task";
 

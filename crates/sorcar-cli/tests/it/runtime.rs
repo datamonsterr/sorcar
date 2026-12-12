@@ -144,10 +144,7 @@ impl Drop for KillOnDrop {
         .ok()
         .flatten();
         if let Some(pid) = pid {
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while process_alive(pid) && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            eventually(Duration::from_secs(2), || !process_alive(pid));
             if process_alive(pid) {
                 kill_process(pid);
             }
@@ -155,6 +152,14 @@ impl Drop for KillOnDrop {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !condition() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    condition()
 }
 
 fn process_alive(pid: u32) -> bool {
@@ -202,17 +207,12 @@ fn serve_runs_a_headless_runtime_that_status_reaches() -> TestResult {
         home: home.path().to_path_buf(),
     };
 
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let info = loop {
-        match discovery::read_live(&profile) {
-            Ok(info) => break info,
-            Err(err) if Instant::now() < deadline => {
-                let _ = err;
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(err) => return Err(format!("runtime never came up: {err:?}").into()),
-        }
-    };
+    assert!(
+        eventually(Duration::from_secs(10), || discovery::read_live(&profile)
+            .is_ok()),
+        "runtime never came up"
+    );
+    let info = discovery::read_live(&profile)?;
 
     let out = sorcar(home.path())
         .args(["status", "--json"])
@@ -251,13 +251,11 @@ fn chat_018_cli_chat_list_reaches_the_agents_module_of_sorcar_serve() -> TestRes
         home: home.path().to_path_buf(),
     };
 
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while discovery::read_live(&profile).is_err() {
-        if Instant::now() >= deadline {
-            return Err("runtime never came up".into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        eventually(Duration::from_secs(10), || discovery::read_live(&profile)
+            .is_ok()),
+        "runtime never came up"
+    );
 
     // `chat list` maps to `chat.list`, served by the agents module; an empty chat store
     // answers without contacting SO.

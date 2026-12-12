@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use crate::smoke_support::{git, ptyd_executable, string, wait_for};
+use crate::smoke_support::{eventually, git, ptyd_executable, string};
 use serde_json::{Value, json};
 use sorcar_git::test_repo::hermetic_git_shell;
 use sorcar_rpc::Profile;
@@ -134,7 +134,7 @@ async fn run_smoke(repo: &Path, profile_dir: &Path) {
     )
     .await;
     let terminal_id = string(&term, "handle", "terminal create").to_string();
-    wait_for("terminal output", || async {
+    eventually("terminal output", || async {
         match handle
             .call_local("terminal.read", json!({"terminal": terminal_id}))
             .await
@@ -214,7 +214,7 @@ async fn run_smoke(repo: &Path, profile_dir: &Path) {
         "run": run_id, "task": task_id, "harness": "claude", "account": "claude-orch", "review": true, "worktree": "new"
     })).await;
     let dispatch_id = string(&worker, "dispatchId", "orchestration worker start").to_string();
-    wait_for("worker pending review", || async {
+    eventually("worker pending review", || async {
         match handle
             .call_local("orchestration.board", json!({"run": run_id}))
             .await

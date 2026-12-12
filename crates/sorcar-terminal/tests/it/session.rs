@@ -92,7 +92,7 @@ fn output_session(
     (session, output, exit_rx)
 }
 
-fn wait_for(output: &Mutex<Vec<u8>>, needle: &str, timeout: Duration) -> String {
+fn eventually(output: &Mutex<Vec<u8>>, needle: &str, timeout: Duration) -> String {
     let deadline = Instant::now() + timeout;
     loop {
         let bytes = output.lock().expect("output lock").clone();
@@ -108,6 +108,15 @@ fn wait_for(output: &Mutex<Vec<u8>>, needle: &str, timeout: Duration) -> String 
     }
 }
 
+fn wait_until(what: &str, timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !condition() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(condition(), "timed out waiting for {what}");
+    true
+}
+
 fn write_line(session: &PtySession, command: &str) -> Result<usize, SessionError> {
     session.write(format!("{command}\n").as_bytes())
 }
@@ -120,9 +129,9 @@ fn term_001_spawn_shell_in_workspace_and_run_command() {
     let (session, output, _) =
         output_session(spec("/bin/sh", &["-i"], directory.path().to_path_buf()));
     write_line(&session, "pwd").expect("write pwd");
-    assert!(wait_for(&output, &path, Duration::from_secs(5)).contains(&path));
+    assert!(eventually(&output, &path, Duration::from_secs(5)).contains(&path));
     write_line(&session, "echo marker-123").expect("write marker");
-    assert!(wait_for(&output, "marker-123", Duration::from_secs(5)).contains("marker-123"));
+    assert!(eventually(&output, "marker-123", Duration::from_secs(5)).contains("marker-123"));
     session.close(Duration::from_millis(100)).expect("close");
 }
 
@@ -134,7 +143,7 @@ fn term_005_resize_updates_stty_dimensions() {
         output_session(spec("/bin/sh", &["-i"], directory.path().to_path_buf()));
     session.resize(120, 35).expect("resize");
     write_line(&session, "stty size").expect("write stty");
-    assert!(wait_for(&output, "35 120", Duration::from_secs(5)).contains("35 120"));
+    assert!(eventually(&output, "35 120", Duration::from_secs(5)).contains("35 120"));
     session.close(Duration::from_millis(100)).expect("close");
 }
 
@@ -209,7 +218,7 @@ fn term_008_startup_command_runs_after_shell_ready_marker() {
     spawn.ready_timeout = Duration::from_secs(3);
     let (session, output, _) = output_session(spawn);
     assert!(
-        wait_for(&output, "TERM_008_AFTER_PROMPT", Duration::from_secs(5))
+        eventually(&output, "TERM_008_AFTER_PROMPT", Duration::from_secs(5))
             .contains("TERM_008_AFTER_PROMPT")
     );
     session.close(Duration::from_millis(100)).expect("close");
@@ -222,26 +231,18 @@ fn term_018_close_kills_background_and_foreground_session_processes() {
     let (session, _, _) = output_session(spec("/bin/sh", &["-i"], directory.path().to_path_buf()));
     write_line(&session, "sleep 600 & sleep 600").expect("start jobs");
     let pid = session.pid().expect("process id") as i32;
-    let deadline = Instant::now() + Duration::from_secs(5);
     let mut tree = descendants(pid);
-    while tree.len() < 3 {
-        assert!(
-            Instant::now() < deadline,
-            "shell did not start sleep children"
-        );
-        thread::sleep(Duration::from_millis(10));
+    wait_until("shell sleep children", Duration::from_secs(5), || {
         tree = descendants(pid);
-    }
+        tree.len() >= 3
+    });
     let grace = Duration::from_millis(200);
     session.close(grace).expect("close");
-    let deadline = Instant::now() + grace + Duration::from_secs(2);
-    while tree.iter().any(|pid| alive(*pid)) {
-        assert!(
-            Instant::now() < deadline,
-            "PTY session processes remain after close"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
+    wait_until(
+        "PTY session process exit",
+        grace + Duration::from_secs(2),
+        || tree.iter().all(|pid| !alive(*pid)),
+    );
 }
 
 /// The session leader and every process below it, via the portable `pid`/`ppid` ps keywords.
@@ -296,9 +297,9 @@ fn term_001_windows_shell_accepts_commands_in_workspace() {
     let (session, output, _) =
         output_session(spec("cmd.exe", &["/Q"], directory.path().to_path_buf()));
     write_line(&session, "cd").expect("write cd");
-    assert!(wait_for(&output, &path, Duration::from_secs(5)).contains(&path));
+    assert!(eventually(&output, &path, Duration::from_secs(5)).contains(&path));
     write_line(&session, "echo marker-123").expect("write marker");
-    assert!(wait_for(&output, "marker-123", Duration::from_secs(5)).contains("marker-123"));
+    assert!(eventually(&output, "marker-123", Duration::from_secs(5)).contains("marker-123"));
     session.close(Duration::from_millis(100)).expect("close");
 }
 
@@ -343,11 +344,9 @@ fn term_018_close_kills_cmd_and_its_ping_process_tree() {
     ));
     let pid = session.pid().expect("process id");
     session.close(Duration::from_millis(200)).expect("close");
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while windows_process_exists(pid) {
-        assert!(Instant::now() < deadline, "cmd process remains after close");
-        thread::sleep(Duration::from_millis(10));
-    }
+    wait_until("cmd process exit", Duration::from_secs(2), || {
+        !windows_process_exists(pid)
+    });
 }
 
 #[cfg(windows)]

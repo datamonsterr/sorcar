@@ -76,7 +76,7 @@ impl LiveSession {
             .map(str::to_owned)
     }
 
-    fn wait_for_text(&self, needle: &str, timeout: Duration) -> String {
+    fn eventually(&self, needle: &str, timeout: Duration) -> String {
         let deadline = Instant::now() + timeout;
         loop {
             let text = self.raw_text();
@@ -91,7 +91,7 @@ impl LiveSession {
         }
     }
 
-    fn wait_for_cwd_pred<F>(&self, timeout: Duration, pred: F) -> String
+    fn wait_until<F>(&self, timeout: Duration, pred: F) -> String
     where
         F: Fn(&str) -> bool,
     {
@@ -211,10 +211,10 @@ fn term_008_launch_bash_prints_ready_marker_once_and_runs_startup_command() {
     let spec = build_spawn_spec(&req, &ctx).expect("build bash spec");
     let live = LiveSession::spawn(spec);
 
-    live.wait_for_text("started-42", Duration::from_secs(8));
+    live.eventually("started-42", Duration::from_secs(8));
     // Trigger a second prompt to confirm the ready marker is not emitted again.
     live.write_line("echo second-prompt-$((1+1))");
-    let output = live.wait_for_text("second-prompt-2", Duration::from_secs(8));
+    let output = live.eventually("second-prompt-2", Duration::from_secs(8));
     let raw = live.raw_bytes();
     live.close();
 
@@ -246,8 +246,8 @@ fn term_011_launch_osc7_reports_cwd_after_cd() {
     let spec = build_spawn_spec(&req, &ctx).expect("build bash spec");
     let live = LiveSession::spawn(spec);
 
-    live.wait_for_text("moved-2", Duration::from_secs(8));
-    let reported = live.wait_for_cwd_pred(Duration::from_secs(8), |cwd| cwd.ends_with("/sub"));
+    live.eventually("moved-2", Duration::from_secs(8));
+    let reported = live.wait_until(Duration::from_secs(8), |cwd| cwd.ends_with("/sub"));
     live.close();
 
     let expected = canonical_string(&work.join("sub"));
@@ -275,8 +275,7 @@ fn term_011_launch_osc7_decodes_spaces_in_cwd() {
     let spec = build_spawn_spec(&req, &ctx).expect("build bash spec");
     let live = LiveSession::spawn(spec);
 
-    let reported =
-        live.wait_for_cwd_pred(Duration::from_secs(8), |cwd| cwd.ends_with("/with space"));
+    let reported = live.wait_until(Duration::from_secs(8), |cwd| cwd.ends_with("/with space"));
     live.close();
 
     assert_eq!(
@@ -301,8 +300,7 @@ fn term_011_launch_respawn_in_recorded_cwd() {
 
     let first_spec = build_spawn_spec(&first_req, &ctx).expect("build first spec");
     let first = LiveSession::spawn(first_spec);
-    let recorded_cwd =
-        first.wait_for_cwd_pred(Duration::from_secs(8), |cwd| cwd.ends_with("/deep/sub"));
+    let recorded_cwd = first.wait_until(Duration::from_secs(8), |cwd| cwd.ends_with("/deep/sub"));
     first.close();
 
     let mut second_req = unix_request("term-011-respawn", Path::new(&recorded_cwd));
@@ -311,7 +309,7 @@ fn term_011_launch_respawn_in_recorded_cwd() {
     let second = LiveSession::spawn(second_spec);
 
     let expected = canonical_string(&work.join("deep/sub"));
-    let output = second.wait_for_text(&expected, Duration::from_secs(8));
+    let output = second.eventually(&expected, Duration::from_secs(8));
     second.close();
 
     assert!(output.contains(&expected));
@@ -343,7 +341,7 @@ fn term_004_launch_sorcar_cli_on_path_despite_rc_rewrite() {
     let live = LiveSession::spawn(spec);
 
     let expected = stub_path.to_string_lossy().into_owned();
-    let output = live.wait_for_text(&expected, Duration::from_secs(8));
+    let output = live.eventually(&expected, Duration::from_secs(8));
     live.close();
 
     assert!(
@@ -381,7 +379,7 @@ fn term_004_launch_zsh_sorcar_cli_on_path_despite_rc_rewrite() {
     let live = LiveSession::spawn(spec);
 
     let expected = stub_path.to_string_lossy().into_owned();
-    let output = live.wait_for_text(&expected, Duration::from_secs(8));
+    let output = live.eventually(&expected, Duration::from_secs(8));
     let raw = live.raw_bytes();
     live.close();
 
@@ -422,7 +420,7 @@ fn term_004_launch_fish_sorcar_cli_on_path_despite_rc_rewrite() {
     let live = LiveSession::spawn(spec);
 
     let expected = stub_path.to_string_lossy().into_owned();
-    let output = live.wait_for_text(&expected, Duration::from_secs(8));
+    let output = live.eventually(&expected, Duration::from_secs(8));
     let raw = live.raw_bytes();
     live.close();
 
@@ -453,8 +451,8 @@ fn term_008_launch_fish_ready_marker_and_osc7() {
     let spec = build_spawn_spec(&req, &ctx).expect("build fish spec");
     let live = LiveSession::spawn(spec);
 
-    live.wait_for_text("fish-ok", Duration::from_secs(8));
-    let reported = live.wait_for_cwd_pred(Duration::from_secs(8), |cwd| cwd.ends_with("/fishsub"));
+    live.eventually("fish-ok", Duration::from_secs(8));
+    let reported = live.wait_until(Duration::from_secs(8), |cwd| cwd.ends_with("/fishsub"));
     let raw = live.raw_bytes();
     live.close();
 
@@ -484,8 +482,8 @@ fn term_008_launch_posix_sh_ready_marker_and_osc7() {
     let spec = build_spawn_spec(&req, &ctx).expect("build sh spec");
     let live = LiveSession::spawn(spec);
 
-    live.wait_for_text("sh-2", Duration::from_secs(8));
-    let reported = live.wait_for_cwd_pred(Duration::from_secs(8), |cwd| cwd.ends_with("/shsub"));
+    live.eventually("sh-2", Duration::from_secs(8));
+    let reported = live.wait_until(Duration::from_secs(8), |cwd| cwd.ends_with("/shsub"));
     let raw = live.raw_bytes();
     live.close();
 
@@ -543,7 +541,7 @@ fn term_003_launch_env_in_live_shell() {
     let spec = build_spawn_spec(&req, &ctx).expect("build bash spec");
     let live = LiveSession::spawn(spec);
 
-    let output = live.wait_for_text("ENV_DONE_2", Duration::from_secs(8));
+    let output = live.eventually("ENV_DONE_2", Duration::from_secs(8));
     live.close();
 
     assert!(output.contains("TERM=xterm-256color"), "output:\n{output}");

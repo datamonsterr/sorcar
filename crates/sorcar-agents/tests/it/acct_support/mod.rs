@@ -141,9 +141,17 @@ pub async fn run_account(conn: &SoConnection, run: &str) -> Option<String> {
 /// Polls the accounts view until `done` holds; panics after `WAIT_TIMEOUT`.
 pub async fn wait_accounts(
     svc: &AccountService,
+    done: impl FnMut(&AccountsView) -> bool,
+) -> AccountsView {
+    wait_until_async(svc, WAIT_TIMEOUT, done).await
+}
+
+pub async fn wait_until_async(
+    svc: &AccountService,
+    timeout: Duration,
     mut done: impl FnMut(&AccountsView) -> bool,
 ) -> AccountsView {
-    let deadline = tokio::time::Instant::now() + WAIT_TIMEOUT;
+    let deadline = tokio::time::Instant::now() + timeout;
     loop {
         let v = svc.accounts().await.unwrap();
         if done(&v) {
@@ -153,7 +161,7 @@ pub async fn wait_accounts(
             tokio::time::Instant::now() < deadline,
             "timed out waiting for accounts: {v:?}"
         );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
 

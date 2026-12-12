@@ -36,7 +36,7 @@ pub fn ptyd_executable() -> PathBuf {
     candidate
 }
 
-pub async fn wait_for<T, F, Fut>(step: &str, mut poll: F) -> T
+pub async fn eventually<T, F, Fut>(step: &str, mut poll: F) -> T
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,

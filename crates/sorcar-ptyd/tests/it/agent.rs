@@ -1,6 +1,6 @@
 //! Agent TUIs launched as a shell's startup command, against a real `sorcar-ptyd`.
 
-use crate::common::{Fixture, eventually, request, wait_output};
+use crate::common::{Fixture, eventually, request, wait_until_async};
 use sorcar_terminal::protocol::SpawnRequest;
 
 /// A shell whose startup command is `startup`, with a throwaway HOME.
@@ -48,7 +48,7 @@ async fn term_013_stub_codex_launches_titles_and_gets_shift_enter_without_submit
         .spawn(agent_shell("codex", &argv.join(" "), &ws))
         .await
         .expect("spawn");
-    wait_output(&client, "codex", "codex-stub-ready").await;
+    eventually(&client, "codex", "codex-stub-ready").await;
 
     let title = resolve_title(&TitleInputs {
         user_rename: None,
@@ -67,7 +67,7 @@ async fn term_013_stub_codex_launches_titles_and_gets_shift_enter_without_submit
     keys.extend(b"second line");
     assert_eq!(keys.len(), 23);
     client.write("codex", &keys).await.expect("type");
-    let output = wait_output(&client, "codex", ":end").await;
+    let output = eventually(&client, "codex", ":end").await;
     let hex: String = keys.iter().map(|b| format!("{b:02x}")).collect();
     assert!(output.contains(&format!("got:{hex}:end")), "{output:?}");
     assert!(!keys.contains(&b'\r'), "no submit byte was sent");
@@ -87,14 +87,14 @@ async fn term_015_shell_is_usable_after_the_agent_exits() {
         .spawn(agent_shell("pane", agent, &ws))
         .await
         .expect("spawn agent pane");
-    wait_output(&client, "pane", "agent-ran").await;
+    eventually(&client, "pane", "agent-ran").await;
 
     // The same pane is a live shell again.
     client
         .send("pane", Some("echo after-agent"), true)
         .await
         .expect("send");
-    eventually("pane prints after-agent", async || {
+    wait_until_async("pane prints after-agent", async || {
         let read = client.read("pane", None).await.expect("read");
         String::from_utf8_lossy(&read.data)
             .matches("after-agent")
@@ -114,6 +114,6 @@ async fn term_015_shell_is_usable_after_the_agent_exits() {
         .send("tab2", Some("echo after-agent"), true)
         .await
         .expect("send");
-    wait_output(&client, "tab2", "after-agent").await;
+    eventually(&client, "tab2", "after-agent").await;
     client.shutdown(true).await.expect("shutdown");
 }

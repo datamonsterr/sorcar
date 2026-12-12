@@ -176,7 +176,7 @@ impl TestRuntime {
     }
 }
 
-async fn poll_cli_read(
+async fn wait_until_async(
     home: &Path,
     args: &[&str],
     envs: &[(&str, &str)],
@@ -234,7 +234,7 @@ async fn cli_011_terminal_create_prints_handle_and_runs_command() -> TestResult 
         .to_string();
     assert!(handle.starts_with("term_"), "expected term_*, got {handle}");
 
-    let read_out = poll_cli_read(
+    let read_out = wait_until_async(
         &rt.home,
         &["terminal", "read", "--terminal", &handle, "--json"],
         &[],
@@ -320,7 +320,7 @@ async fn cli_011_send_ls_then_read_contains_listing() -> TestResult {
     .await?;
     assert_eq!(sent.status.code(), Some(0), "{sent:?}");
 
-    let output = poll_cli_read(
+    let output = wait_until_async(
         &rt.home,
         &["terminal", "read", "--terminal", &handle, "--json"],
         &[],
@@ -356,7 +356,7 @@ async fn cli_011_read_uses_sorcar_terminal_handle_env() -> TestResult {
         .expect("handle")
         .to_string();
 
-    let output = poll_cli_read(
+    let output = wait_until_async(
         &rt.home,
         &["terminal", "read", "--json"],
         &[("SORCAR_TERMINAL_HANDLE", &handle)],

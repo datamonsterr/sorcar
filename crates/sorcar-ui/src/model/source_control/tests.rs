@@ -7,6 +7,14 @@ mod test_cases {
     use std::time::{Duration, Instant};
     use tempfile::tempdir;
 
+    fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !condition() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     struct Repo {
         _dir: tempfile::TempDir,
         path: std::path::PathBuf,
@@ -194,16 +202,16 @@ mod test_cases {
         let repo = Repo::new();
         let mut watcher = TreeWatcher::new(&repo.path, Duration::from_millis(5)).unwrap();
         let mut refresher = StatusRefresher::new(20);
-        let started = Instant::now();
         std::fs::write(repo.path.join("outside.txt"), "external\n").unwrap();
-        loop {
+        let started = Instant::now();
+        wait_until("external git status refresh", || {
             if let Some(token) = refresher.tick(&mut watcher, elapsed_ms(started)) {
                 assert!(refresher.apply(repo.status(), token));
-                break;
+                true
+            } else {
+                false
             }
-            assert!(started.elapsed() < Duration::from_secs(2));
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        });
         assert!(
             refresher
                 .latest()

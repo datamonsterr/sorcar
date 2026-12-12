@@ -11,7 +11,7 @@ use sorcar_orchestration::backend::{
     SO_DEPTH_LIMIT, SoBackend, SoEventKind, SoIsolation, SoMessageKind, SoRunState, SoSession,
 };
 use support::{
-    Env, assert_rpc_code, expect_stdin, idle_script, ok_script, turn, wait_event, wait_run_info,
+    Env, assert_rpc_code, eventually, expect_stdin, idle_script, ok_script, turn, wait_event,
     wait_state_event,
 };
 
@@ -43,7 +43,7 @@ async fn so_backend_spawn_isolation_none_finishes_with_summary() {
     assert_eq!(finished.data["status"], "succeeded");
     assert_eq!(finished.session_id, session.session_id());
 
-    let info = wait_run_info(&session, &receipt.run_id, "succeeded", |info| {
+    let info = eventually(&session, &receipt.run_id, "succeeded", |info| {
         info.state == SoRunState::Succeeded
     })
     .await;
@@ -87,7 +87,7 @@ async fn so_backend_spawn_worktree_creates_so_branch() {
     })
     .await;
 
-    let info = wait_run_info(&session, &receipt.run_id, "succeeded", |info| {
+    let info = eventually(&session, &receipt.run_id, "succeeded", |info| {
         info.state == SoRunState::Succeeded
     })
     .await;
@@ -232,7 +232,7 @@ async fn so_backend_review_diff_reject_and_accept() {
     })
     .await;
 
-    let done = wait_run_info(&session, &receipt.run_id, "succeeded", |info| {
+    let done = eventually(&session, &receipt.run_id, "succeeded", |info| {
         info.state == SoRunState::Succeeded
     })
     .await;
@@ -272,7 +272,7 @@ async fn so_backend_operator_accepts_other_session_run() {
     })
     .await;
 
-    let info = wait_run_info(&operator, &receipt.run_id, "succeeded", |info| {
+    let info = eventually(&operator, &receipt.run_id, "succeeded", |info| {
         info.state == SoRunState::Succeeded
     })
     .await;
@@ -303,7 +303,7 @@ async fn so_backend_cancel_stops_running_run() {
     .await;
     assert_eq!(finished.data["status"], "cancelled");
 
-    let info = wait_run_info(&session, &receipt.run_id, "cancelled", |info| {
+    let info = eventually(&session, &receipt.run_id, "cancelled", |info| {
         info.state == SoRunState::Cancelled
     })
     .await;
@@ -393,7 +393,7 @@ async fn so_backend_send_message_resumes_finished_run() {
         ev.run_id.as_deref() == Some(receipt.run_id.as_str()) && ev.kind == SoEventKind::RunFinished
     })
     .await;
-    let info = wait_run_info(&session, &receipt.run_id, "succeeded after resume", |i| {
+    let info = eventually(&session, &receipt.run_id, "succeeded after resume", |i| {
         i.state == SoRunState::Succeeded
     })
     .await;

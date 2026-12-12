@@ -4,7 +4,7 @@
 
 use crate::support::{FIRST_PROMPT, Fx, assistant_texts, script_resume, write_resumable};
 use serde_json::json;
-use sorcar_so::testing::{SoTestEnv, finishing_script};
+use sorcar_so::testing::{SoTestEnv, finishing_script, wait_until_async};
 
 #[tokio::test]
 async fn chat_001_rpc_start_show_and_wait() {
@@ -91,14 +91,13 @@ async fn chat_003_rpc_send_follow_up() {
     assert!(sent["messageId"].is_string());
 
     // Two replies once the resumed turn is over.
-    let mut view = json!(null);
-    for _ in 0..40 {
-        view = fx.wait_done(&chat).await["view"].clone();
-        if assistant_texts(&view).len() == 2 {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    wait_until_async(
+        "both assistant replies",
+        std::time::Duration::from_secs(5),
+        || async { assistant_texts(&fx.wait_done(&chat).await["view"]).len() == 2 },
+    )
+    .await;
+    let view = fx.wait_done(&chat).await["view"].clone();
     assert_eq!(assistant_texts(&view), ["done", "done"], "{view:#}");
 
     // Unknown chat and empty text are reported, not swallowed.

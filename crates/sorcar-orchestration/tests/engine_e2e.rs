@@ -21,7 +21,7 @@ use sorcar_orchestration::engine::types::{
 };
 use sorcar_orchestration::model::{Dispatch, DispatchStatus, MessageType, TaskStatus};
 use sorcar_orchestration::so_backend::SupervisorBackend;
-use support::{Env, PROMPT, WAIT_TIMEOUT, idle_script, ok_script, wait_run_info};
+use support::{Env, PROMPT, WAIT_TIMEOUT, eventually, idle_script, ok_script};
 
 type Engine = Arc<Orchestrator<SupervisorBackend>>;
 
@@ -49,7 +49,7 @@ async fn setup_task(engine: &Engine, env: &Env) -> (String, String) {
     (run.id, task.id)
 }
 
-async fn poll_until<T, F, Fut>(desc: &str, mut f: F) -> T
+async fn wait_until_async<T, F, Fut>(desc: &str, mut f: F) -> T
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Option<T>>,
@@ -114,7 +114,7 @@ async fn orch_005_e2e_worker_start_spawns_real_so_run() {
         .unwrap();
     assert!(!receipt.so_run_id.is_empty());
 
-    let view = poll_until("task completed from SO run", || async {
+    let view = wait_until_async("task completed from SO run", || async {
         let v = task_view_of(&engine, &run_id, &task_id).await;
         (v.task.status == TaskStatus::Completed).then_some(v)
     })
@@ -163,7 +163,7 @@ async fn orch_007_e2e_worktree_new_records_so_branch() {
         .await
         .unwrap();
 
-    let dispatch = poll_until("worktree branch recorded and run settled", || async {
+    let dispatch = wait_until_async("worktree branch recorded and run settled", || async {
         let d = latest_dispatch(&engine, &run_id, &receipt.dispatch_id).await;
         (d.status == DispatchStatus::Completed
             && d.branch.as_deref().is_some_and(|b| b.starts_with("so/")))
@@ -204,7 +204,7 @@ async fn orch_013_e2e_ask_parent_reaches_inbox_and_reply_answers() {
         .await
         .unwrap();
 
-    poll_until("dispatch running", || async {
+    wait_until_async("dispatch running", || async {
         let d = latest_dispatch(&engine, &run_id, &receipt.dispatch_id).await;
         (d.so_state == "running").then_some(())
     })
@@ -295,7 +295,7 @@ async fn orch_018_e2e_review_gate_pending_review_then_accept() {
         .await
         .unwrap();
 
-    let view = poll_until("task pending_review", || async {
+    let view = wait_until_async("task pending_review", || async {
         let v = task_view_of(&engine, &run_id, &task_id).await;
         (v.display == "pending_review").then_some(v)
     })
@@ -359,7 +359,7 @@ async fn orch_025_e2e_cancel_fails_task() {
         .await
         .unwrap();
 
-    poll_until("dispatch running before cancel", || async {
+    wait_until_async("dispatch running before cancel", || async {
         let d = latest_dispatch(&engine, &run_id, &receipt.dispatch_id).await;
         (d.so_state == "running").then_some(())
     })
@@ -376,7 +376,7 @@ async fn orch_025_e2e_cancel_fails_task() {
     assert_eq!(cancelled.result.as_deref(), Some("cancelled"));
 
     let op = env.backend(&h).operator().await.unwrap();
-    let info = wait_run_info(&op, &receipt.so_run_id, "cancelled", |i| {
+    let info = eventually(&op, &receipt.so_run_id, "cancelled", |i| {
         i.state == SoRunState::Cancelled
     })
     .await;
@@ -415,7 +415,7 @@ async fn orch_028_e2e_reconcile_after_restart() {
         .await
         .unwrap();
 
-    poll_until("dispatch running before restart", || async {
+    wait_until_async("dispatch running before restart", || async {
         let d = latest_dispatch(&engine_a, &run_id, &receipt.dispatch_id).await;
         (d.so_state == "running").then_some(())
     })
@@ -426,7 +426,7 @@ async fn orch_028_e2e_reconcile_after_restart() {
     std::fs::write(&marker, "go").unwrap();
 
     let op = env.backend(&h).operator().await.unwrap();
-    wait_run_info(&op, &receipt.so_run_id, "succeeded", |i| {
+    eventually(&op, &receipt.so_run_id, "succeeded", |i| {
         i.state == SoRunState::Succeeded
     })
     .await;

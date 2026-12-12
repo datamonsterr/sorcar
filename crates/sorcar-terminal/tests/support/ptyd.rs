@@ -35,24 +35,9 @@ impl IsolatedPtyd {
             child: cmd.spawn()?,
             endpoint,
         };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Ok(client) = PtydClient::connect(&daemon.endpoint).await {
-                return Ok((daemon, client));
-            }
-            if let Some(status) = daemon.child.try_wait()? {
-                return Err(io::Error::other(format!(
-                    "sorcar-ptyd exited with {status}"
-                )));
-            }
-            if Instant::now() >= deadline {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "starting sorcar-ptyd",
-                ));
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+        let client =
+            eventually(&mut daemon.child, &daemon.endpoint, Duration::from_secs(10)).await?;
+        Ok((daemon, client))
     }
 }
 
@@ -78,14 +63,43 @@ impl Drop for IsolatedPtyd {
             }
         })
         .join();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < deadline {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        wait_until(Duration::from_secs(2), || {
+            matches!(self.child.try_wait(), Ok(Some(_)))
+        });
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+async fn eventually(
+    child: &mut Child,
+    endpoint: &Endpoint,
+    timeout: Duration,
+) -> io::Result<PtydClient> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Ok(client) = PtydClient::connect(endpoint).await {
+            return Ok(client);
+        }
+        if let Some(status) = child.try_wait()? {
+            return Err(io::Error::other(format!(
+                "sorcar-ptyd exited with {status}"
+            )));
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "starting sorcar-ptyd",
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+fn wait_until(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !condition() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    condition()
 }

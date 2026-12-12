@@ -38,11 +38,10 @@ impl Fx {
             .unwrap();
         let fx = Self { env, home, child };
         let profile = Profile::at(fx.home.path());
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while discovery::read_live(&profile).is_err() {
-            assert!(Instant::now() < deadline, "runtime never came up");
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+        sorcar_so::testing::wait_until_async("runtime ready", Duration::from_secs(10), || async {
+            discovery::read_live(&profile).is_ok()
+        })
+        .await;
         fx
     }
 
@@ -99,10 +98,7 @@ impl Drop for Fx {
         .ok()
         .flatten();
         if let Some(pid) = pid {
-            let deadline = std::time::Instant::now() + Duration::from_secs(2);
-            while daemon_alive(pid) && std::time::Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            eventually(Duration::from_secs(2), || !daemon_alive(pid));
             if daemon_alive(pid) {
                 let _ = std::process::Command::new("kill")
                     .args(["-9", &pid.to_string()])
@@ -110,6 +106,14 @@ impl Drop for Fx {
             }
         }
     }
+}
+
+fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !condition() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    condition()
 }
 
 fn daemon_alive(pid: u32) -> bool {

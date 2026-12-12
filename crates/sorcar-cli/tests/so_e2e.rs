@@ -8,7 +8,7 @@ mod so_support;
 
 use crate::so_support::{Fx, reply_script, stderr, stdout, write_resumable};
 use serde_json::json;
-use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script};
+use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script, wait_until_async};
 use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::ptyd_endpoint;
 
@@ -121,18 +121,28 @@ async fn cli_013_chat_send_then_wait_prints_final_reply_exit_0() {
     assert_eq!(sent.status.code(), Some(0), "{}", stderr(&sent));
 
     // The turn may not have flipped to busy yet; wait until the second reply shows.
-    let mut reply = String::new();
-    for _ in 0..40 {
-        let w = fx
-            .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
-            .await;
-        assert_eq!(w.status.code(), Some(0), "{}", stderr(&w));
-        reply = stdout(&w);
-        if reply != "done\n" {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    wait_until_async(
+        "second chat reply",
+        std::time::Duration::from_secs(5),
+        || async {
+            let w = fx
+                .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
+                .await;
+            assert_eq!(w.status.code(), Some(0), "{}", stderr(&w));
+            stdout(&w) != "done\n"
+        },
+    )
+    .await;
+    let final_reply = fx
+        .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
+        .await;
+    assert_eq!(
+        final_reply.status.code(),
+        Some(0),
+        "{}",
+        stderr(&final_reply)
+    );
+    let reply = stdout(&final_reply);
     assert_eq!(reply, "all tests added\n");
 }
 
@@ -324,14 +334,12 @@ async fn qual_041_so_e2e_fixture_stops_its_ptyd() {
     drop(client);
     drop(fx);
 
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while daemon_alive(daemon_pid) && std::time::Instant::now() < deadline {
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    assert!(
-        !daemon_alive(daemon_pid),
-        "ptyd pid {daemon_pid} outlived Fx"
-    );
+    wait_until_async(
+        "ptyd fixture shutdown",
+        std::time::Duration::from_secs(5),
+        || async { !daemon_alive(daemon_pid) },
+    )
+    .await;
 }
 
 fn daemon_alive(pid: u32) -> bool {

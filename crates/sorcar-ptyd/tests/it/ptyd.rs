@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::common::{Fixture, alive, command, eventually, shell, wait_exit, wait_output};
+use crate::common::{Fixture, alive, command, eventually, shell, wait_exit, wait_until_async};
 use sorcar_terminal::client::{ClientError, PtydClient};
 use sorcar_terminal::protocol::{ErrorCode, SpawnRequest, TerminalState};
 
@@ -43,12 +43,12 @@ async fn term_001_daemon_spawns_shell_in_workspace() {
     assert!(info.pid.is_some_and(alive), "PTY process is alive");
     let pwd = if cfg!(windows) { "cd" } else { "pwd" };
     client.send("t1", Some(pwd), true).await.expect("pwd");
-    wait_output(&client, "t1", &ws.to_string_lossy()).await;
+    eventually(&client, "t1", &ws.to_string_lossy()).await;
     client
         .send("t1", Some("echo marker-123"), true)
         .await
         .expect("echo");
-    wait_output(&client, "t1", "marker-123").await;
+    eventually(&client, "t1", "marker-123").await;
     client.shutdown(true).await.expect("shutdown");
 }
 
@@ -71,7 +71,7 @@ async fn term_009_reattach_after_client_restart_keeps_process_and_output() {
     // shell pid stands in.
     let mut foreground = shell_pid;
     if cfg!(unix) {
-        eventually("sleep in the foreground", async || {
+        wait_until_async("sleep in the foreground", async || {
             let list = first.list().await.expect("list");
             let info = list
                 .iter()
@@ -93,7 +93,7 @@ async fn term_009_reattach_after_client_restart_keeps_process_and_output() {
 
     let second = fixture.connect().await;
     assert_eq!(second.daemon_pid(), fixture.daemon_pid, "same daemon");
-    eventually("output produced while detached", async || {
+    wait_until_async("output produced while detached", async || {
         let attached = second.attach("late", None).await.expect("attach late");
         String::from_utf8_lossy(&attached.scrollback).contains("while-away-42")
     })
@@ -109,7 +109,7 @@ async fn term_009_reattach_after_client_restart_keeps_process_and_output() {
     // "Quit completely": the daemon and every PTY process are gone; a new daemon is empty.
     second.shutdown(true).await.expect("quit completely");
     let daemon_pid = fixture.daemon_pid;
-    eventually("daemon and PTYs exit", async || {
+    wait_until_async("daemon and PTYs exit", async || {
         !alive(daemon_pid) && !alive(foreground) && !alive(shell_pid)
     })
     .await;
@@ -150,7 +150,7 @@ async fn term_018_closed_terminal_refuses_respawn() {
         .close("pane", Duration::from_millis(200))
         .await
         .expect("close");
-    eventually("closed process exits", async || !alive(pid)).await;
+    wait_until_async("closed process exits", async || !alive(pid)).await;
     assert_eq!(
         daemon_error(client.spawn(shell("pane", &ws)).await),
         ErrorCode::Closed
@@ -208,11 +208,11 @@ async fn term_019_daemon_read_returns_only_output_after_cursor() {
         .spawn(command("t", script, &fixture.workspace()))
         .await
         .expect("spawn");
-    let first = wait_output(&client, "t", "ab").await;
+    let first = eventually(&client, "t", "ab").await;
     assert!(first.contains("ab"));
     let cursor = client.read("t", None).await.expect("read").next_cursor;
     client.send("t", None, true).await.expect("enter");
-    eventually("c after the cursor", async || {
+    wait_until_async("c after the cursor", async || {
         client.read("t", Some(cursor)).await.expect("read").data == b"c"
     })
     .await;
@@ -234,7 +234,7 @@ async fn term_005_daemon_resize_reaches_emulator() {
             .send("t", Some("stty size"), true)
             .await
             .expect("stty");
-        wait_output(&client, "t", "35 120").await;
+        eventually(&client, "t", "35 120").await;
     }
     client.shutdown(true).await.expect("shutdown");
 }
@@ -253,7 +253,7 @@ async fn term_008_daemon_startup_command_runs_once_after_shell_ready() {
         .insert("HOME".to_owned(), ws.to_string_lossy().into_owned());
     req.startup_command = Some(command.to_owned());
     client.spawn(req).await.expect("spawn");
-    let output = wait_output(&client, "agent", expected).await;
+    let output = eventually(&client, "agent", expected).await;
     assert!(
         !output.contains("sorcar-shell-ready"),
         "ready marker is stripped from the stream"
@@ -273,10 +273,7 @@ async fn qual_041_ptyd_exits_when_its_endpoint_dir_is_removed() {
     drop(client);
     std::fs::remove_dir_all(fixture.dir.path()).expect("remove endpoint directory");
 
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while alive(daemon_pid) && std::time::Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    wait_until_async("ptyd shutdown", async || !alive(daemon_pid)).await;
     assert!(
         !alive(daemon_pid),
         "ptyd pid {daemon_pid} outlived its endpoint"

@@ -25,11 +25,18 @@ async fn concurrent_calls_do_not_block_same_connection() -> TestResult {
     let auth_token = "tok".to_string();
 
     let gate = Arc::new(Notify::new());
+    let (entered_tx, entered_rx) = oneshot::channel();
+    let entered_tx = Arc::new(std::sync::Mutex::new(Some(entered_tx)));
     let mut registry = Registry::new();
     let gate_clone = Arc::clone(&gate);
+    let entered_tx_clone = Arc::clone(&entered_tx);
     registry.register("slow.wait", move |_ctx: CallContext, _params: Value| {
         let g = Arc::clone(&gate_clone);
+        let entered_tx = Arc::clone(&entered_tx_clone);
         async move {
+            if let Some(tx) = entered_tx.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
             g.notified().await;
             Ok(json!({ "slow": true }))
         }
@@ -69,7 +76,7 @@ async fn concurrent_calls_do_not_block_same_connection() -> TestResult {
             .await
     });
 
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    entered_rx.await?;
     let fast = client
         .call(
             "fast.ping",
