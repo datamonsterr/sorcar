@@ -5,15 +5,18 @@
 //! the first prompt, nor a message it refused) and the queued cards. Nothing here is a
 //! credential or a token; the run id is the only SO handle stored.
 
+mod migrations;
+
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use so_core::Harness;
+use sorcar_core::store::{open_sqlite, open_sqlite_in_memory};
 
 use crate::composer::QueuedCard;
 use crate::history::{ChatRecord, list_history};
@@ -26,50 +29,25 @@ pub enum StoreError {
     /// SQLite reported an error.
     #[error("chat store: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    /// The shared SQLite core layer reported an error.
+    #[error("chat store: {0}")]
+    Core(#[from] sorcar_core::CoreError),
+    /// A background blocking store task failed to join.
+    #[error("chat store task: {0}")]
+    Task(#[from] tokio::task::JoinError),
     /// A stored value could not be read back.
     #[error("chat store: corrupt value: {0}")]
     Corrupt(String),
 }
 
-const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS chats (
-    id TEXT PRIMARY KEY,
-    workspace TEXT NOT NULL,
-    title TEXT NOT NULL,
-    harness TEXT,
-    account TEXT,
-    model TEXT,
-    run_id TEXT,
-    first_message TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    last_activity INTEGER NOT NULL,
-    unread INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS turns (
-    chat_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    at INTEGER NOT NULL,
-    text TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    send TEXT NOT NULL,
-    error TEXT,
-    not_answered INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (chat_id, id)
-);
-CREATE TABLE IF NOT EXISTS queue (
-    chat_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    id TEXT NOT NULL,
-    text TEXT NOT NULL,
-    PRIMARY KEY (chat_id, id)
-);";
+// WAL keeps the many small per-event writes cheap; a memory database ignores it.
+const FILE_PRAGMAS: &[&str] = &["PRAGMA journal_mode = WAL;", "PRAGMA synchronous = NORMAL;"];
+const MEMORY_PRAGMAS: &[&str] = &["PRAGMA synchronous = NORMAL;"];
 
-/// SQLite-backed local chat record. Cheap to call: every method is one short transaction.
-#[derive(Debug)]
+/// SQLite-backed local chat record. Cheap to clone and call: every method is one short transaction.
+#[derive(Debug, Clone)]
 pub struct ChatStore {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
 }
 
 fn to_text<T: Serialize>(v: &T) -> String {
@@ -93,28 +71,34 @@ fn from_ms(v: i64) -> Result<DateTime<Utc>, StoreError> {
 }
 
 impl ChatStore {
-    /// Opens (creating it when missing) the database at `path`.
+    /// Opens (creating it when missing) the database at `path` and runs pending migrations.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
-        Self::init(Connection::open(path)?)
+        let conn = open_sqlite(path, FILE_PRAGMAS, &migrations::CHAT_MIGRATIONS)?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
     }
 
     /// An in-memory store, gone when dropped.
     pub fn open_in_memory() -> Result<Self, StoreError> {
-        Self::init(Connection::open_in_memory()?)
-    }
-
-    fn init(conn: Connection) -> Result<Self, StoreError> {
-        // WAL keeps the many small per-event writes cheap; a memory database ignores it.
-        let _ = conn.pragma_update(None, "journal_mode", "WAL");
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.execute_batch(SCHEMA)?;
+        let conn = open_sqlite_in_memory(MEMORY_PRAGMAS, &migrations::CHAT_MIGRATIONS)?;
         Ok(Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
         })
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Runs a blocking store operation off the async runtime via `tokio::task::spawn_blocking`.
+    pub async fn call<F, T>(&self, f: F) -> Result<T, StoreError>
+    where
+        F: FnOnce(&Self) -> Result<T, StoreError> + Send + 'static,
+        T: Send + 'static,
+    {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || f(&store)).await?
     }
 
     /// Inserts or updates a chat record.
@@ -144,6 +128,11 @@ impl ChatStore {
         Ok(())
     }
 
+    /// Off-thread counterpart of [`Self::save_chat`].
+    pub async fn save_chat_async(&self, r: ChatRecord) -> Result<(), StoreError> {
+        self.call(move |s| s.save_chat(&r)).await
+    }
+
     /// One chat record.
     pub fn chat(&self, id: &str) -> Result<Option<ChatRecord>, StoreError> {
         let db = self.db();
@@ -157,6 +146,11 @@ impl ChatStore {
         row.map(RawChat::into_record).transpose()
     }
 
+    /// Off-thread counterpart of [`Self::chat`].
+    pub async fn chat_async(&self, id: String) -> Result<Option<ChatRecord>, StoreError> {
+        self.call(move |s| s.chat(&id)).await
+    }
+
     /// Every stored chat record, in no particular order.
     pub fn chats(&self) -> Result<Vec<ChatRecord>, StoreError> {
         let db = self.db();
@@ -167,6 +161,11 @@ impl ChatStore {
             out.push(row?.into_record()?);
         }
         Ok(out)
+    }
+
+    /// Off-thread counterpart of [`Self::chats`].
+    pub async fn chats_async(&self) -> Result<Vec<ChatRecord>, StoreError> {
+        self.call(Self::chats).await
     }
 
     /// The history list (CHAT-018): chats of `scope` (all when `None`) whose title or first
@@ -183,6 +182,16 @@ impl ChatStore {
             .collect())
     }
 
+    /// Off-thread counterpart of [`Self::list`].
+    pub async fn list_async(
+        &self,
+        scope: Option<String>,
+        search: Option<String>,
+    ) -> Result<Vec<ChatRecord>, StoreError> {
+        self.call(move |s| s.list(scope.as_deref(), search.as_deref()))
+            .await
+    }
+
     /// Removes a chat with its turns and queue.
     pub fn delete_chat(&self, id: &str) -> Result<(), StoreError> {
         let mut db = self.db();
@@ -193,6 +202,11 @@ impl ChatStore {
         tx.execute("DELETE FROM chats WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Off-thread counterpart of [`Self::delete_chat`].
+    pub async fn delete_chat_async(&self, id: String) -> Result<(), StoreError> {
+        self.call(move |s| s.delete_chat(&id)).await
     }
 
     /// Records a user turn, or updates its text and send state when it is already there.
@@ -226,6 +240,16 @@ impl ChatStore {
             ],
         )?;
         Ok(())
+    }
+
+    /// Off-thread counterpart of [`Self::save_turn`].
+    pub async fn save_turn_async(
+        &self,
+        chat_id: String,
+        turn: UserTurn,
+        at: DateTime<Utc>,
+    ) -> Result<(), StoreError> {
+        self.call(move |s| s.save_turn(&chat_id, &turn, at)).await
     }
 
     /// The chat's recorded user turns, oldest first.
@@ -270,6 +294,11 @@ impl ChatStore {
         Ok(out)
     }
 
+    /// Off-thread counterpart of [`Self::turns`].
+    pub async fn turns_async(&self, chat_id: String) -> Result<Vec<LocalTurn>, StoreError> {
+        self.call(move |s| s.turns(&chat_id)).await
+    }
+
     /// Replaces the chat's queued cards (submit order).
     pub fn set_queue(&self, chat_id: &str, cards: &[QueuedCard]) -> Result<(), StoreError> {
         let mut db = self.db();
@@ -285,6 +314,15 @@ impl ChatStore {
         Ok(())
     }
 
+    /// Off-thread counterpart of [`Self::set_queue`].
+    pub async fn set_queue_async(
+        &self,
+        chat_id: String,
+        cards: Vec<QueuedCard>,
+    ) -> Result<(), StoreError> {
+        self.call(move |s| s.set_queue(&chat_id, &cards)).await
+    }
+
     /// The chat's queued cards in submit order.
     pub fn queue(&self, chat_id: &str) -> Result<Vec<QueuedCard>, StoreError> {
         let db = self.db();
@@ -296,6 +334,11 @@ impl ChatStore {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Off-thread counterpart of [`Self::queue`].
+    pub async fn queue_async(&self, chat_id: String) -> Result<Vec<QueuedCard>, StoreError> {
+        self.call(move |s| s.queue(&chat_id)).await
     }
 }
 

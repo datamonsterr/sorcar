@@ -188,3 +188,179 @@ fn chat_010_from_local_turns_never_shows_sending() {
     assert!(matches!(&t.items[0], Item::User(u) if u.retry_offered()));
     let _ = Duration::seconds(0);
 }
+
+#[test]
+fn qual_008_chats_db_migrates_old_file() {
+    const OLD_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS chats (
+    id TEXT PRIMARY KEY,
+    workspace TEXT NOT NULL,
+    title TEXT NOT NULL,
+    harness TEXT,
+    account TEXT,
+    model TEXT,
+    run_id TEXT,
+    first_message TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_activity INTEGER NOT NULL,
+    unread INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS turns (
+    chat_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    send TEXT NOT NULL,
+    error TEXT,
+    not_answered INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat_id, id)
+);
+CREATE TABLE IF NOT EXISTS queue (
+    chat_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (chat_id, id)
+);";
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chats.db");
+
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(OLD_SCHEMA).unwrap();
+        let version: u32 = conn.pragma_query_one(None, "user_version").unwrap();
+        assert_eq!(version, 0);
+
+        let ts = at(0).timestamp_millis();
+        conn.execute(
+            "INSERT INTO chats (id, workspace, title, harness, account, model, run_id,
+                first_message, created_at, last_activity, unread, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            rusqlite::params![
+                "c-old",
+                "/w",
+                "Legacy",
+                "codex",
+                "acct",
+                "gpt",
+                "run-old",
+                "hello",
+                ts,
+                ts,
+                1i64,
+                "waiting",
+            ],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO turns (chat_id, id, seq, at, text, kind, send, error, not_answered)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            rusqlite::params![
+                "c-old",
+                "t-1",
+                1i64,
+                ts,
+                "hello",
+                "prompt",
+                "sent",
+                Option::<String>::None,
+                0i64,
+            ],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO queue (chat_id, seq, id, text) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params!["c-old", 0i64, "q-1", "queued item"],
+        )
+        .unwrap();
+    }
+
+    let store = ChatStore::open(&path).unwrap();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let version: u32 = conn.pragma_query_one(None, "user_version").unwrap();
+    assert_eq!(version, 1);
+
+    let chat = store.chat("c-old").unwrap().unwrap();
+    assert_eq!(chat.title, "Legacy");
+    assert_eq!(chat.first_message, "hello");
+    assert!(chat.unread);
+
+    let turns = store.turns("c-old").unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].turn.text, "hello");
+
+    let queue = store.queue("c-old").unwrap();
+    assert_eq!(queue.len(), 1);
+    assert_eq!(queue[0].text, "queued item");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn qual_008_store_work_off_async_thread() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration as StdDuration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chats.db");
+    let store = ChatStore::open(&path).unwrap();
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_flag = Arc::clone(&stop);
+    let ticker = tokio::spawn(async move {
+        let mut last = Instant::now();
+        let mut max_gap = StdDuration::ZERO;
+        while !stop_flag.load(Ordering::Relaxed) {
+            tokio::time::sleep(StdDuration::from_millis(10)).await;
+            let now = Instant::now();
+            max_gap = max_gap.max(now.duration_since(last));
+            last = now;
+        }
+        max_gap
+    });
+
+    let record = ChatRecord {
+        id: "c-async".into(),
+        workspace: "/w".into(),
+        title: "Async".into(),
+        harness: Some(so_core::Harness::Codex),
+        account: None,
+        model: None,
+        run_id: None,
+        first_message: "hi".into(),
+        created_at: at(0),
+        last_activity: at(0),
+        unread: false,
+        status: ChatStatus::Waiting,
+    };
+    store.save_chat_async(record.clone()).await.unwrap();
+
+    for i in 0..200 {
+        if i % 2 == 0 {
+            let mut r = record.clone();
+            r.last_activity = at(i);
+            store.save_chat_async(r).await.unwrap();
+        } else {
+            let t = turn(
+                &format!("t-{i}"),
+                "msg",
+                TurnKind::FollowUp,
+                SendState::Sent,
+            );
+            store
+                .save_turn_async("c-async".into(), t, at(i))
+                .await
+                .unwrap();
+        }
+    }
+
+    stop.store(true, Ordering::Relaxed);
+    let max_gap = ticker.await.unwrap();
+    assert!(
+        max_gap < StdDuration::from_millis(50),
+        "async runtime stalled for {max_gap:?}"
+    );
+}
