@@ -69,12 +69,23 @@ for id in "${ids[@]}"; do
     unit="$(node -e '
       const u = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).units[+process.argv[2]]
       console.log(u.unit)' "$dir/unit.json" "$i")"
+    # A unit under parity/<ID>/ is a driver: a small TS module that calls Orca code for
+    # scenario-style features. It is copied into the Orca checkout (as .sorcar-parity/<ID>/)
+    # so its relative imports (../../src/...) resolve, and removed after recording.
+    driver=""
+    if [ -f "$dir/$unit" ]; then
+      driver="$orca/.sorcar-parity/$id/$unit"
+      mkdir -p "$(dirname "$driver")"
+      cp "$dir/$unit" "$driver"
+      unit=".sorcar-parity/$id/$unit"
+    fi
     # The bridge config rust-anything reads; written here instead of by `bridge`, whose
     # whole-repo analysis takes minutes and is not needed to record.
     node -e '
       const fs = require("fs")
       const [unitJson, i, root, cratePath, inputs, units] = process.argv.slice(1)
       const u = JSON.parse(fs.readFileSync(unitJson, "utf8")).units[+i]
+      u.unit = process.argv[6]
       const fns = new Set(fs.readFileSync(inputs, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).fn))
       const exports = u.exports.map((name) => ({
         name, file: u.unit, line: 1, params: [], returns: "unknown",
@@ -87,8 +98,11 @@ for id in "${ids[@]}"; do
       const own = fs.readFileSync(inputs, "utf8").split("\n").filter(Boolean)
         .filter((l) => u.exports.includes(JSON.parse(l).fn))
       fs.writeFileSync(cratePath + "/inputs.jsonl", own.join("\n") + "\n")
-    ' "$dir/unit.json" "$i" "$orca" "$crate" "$dir/inputs.jsonl"
-    if ! "$ra" record "$crate" --inputs "$crate/inputs.jsonl" --count 0 >"$crate/record.log" 2>&1; then
+    ' "$dir/unit.json" "$i" "$orca" "$crate" "$dir/inputs.jsonl" "$unit"
+    rec=0
+    "$ra" record "$crate" --inputs "$crate/inputs.jsonl" --count 0 >"$crate/record.log" 2>&1 || rec=$?
+    if [ -n "$driver" ]; then rm -rf "$orca/.sorcar-parity"; fi
+    if [ "$rec" != 0 ]; then
       echo "$id: rust-anything record failed for $unit" >&2
       cat "$crate/record.log" >&2
       status=1

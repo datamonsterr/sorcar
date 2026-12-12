@@ -8,6 +8,11 @@ and a replay test in the owning crate (QUAL-045, QUAL-046).
 
 - `orca.lock`: the Orca commit, node, pnpm and rust-anything versions recordings are made with.
 - `<ID>/unit.json`: the Orca files and exports recorded: `{"units": [{"unit": "src/...ts", "exports": ["fn"]}]}`.
+- `<ID>/driver.ts` (optional): when a feature is a sequence of calls (a layout built by several
+  commands, a task DAG), a thin driver exports one function that runs the sequence through
+  Orca's own code and returns the outcome. List it in `unit.json` as `"unit": "driver.ts"`;
+  `record.sh` copies it into the Orca checkout as `.sorcar-parity/<ID>/driver.ts`, so it imports
+  Orca with `../../src/...`, and removes it after recording. A driver holds no logic of its own.
 - `<ID>/inputs.jsonl`: the calls to record, one `{"fn": name, "args": [...]}` per line
   (values JSON cannot hold use rust-anything's markers, e.g. `{"$undefined": true}`).
 - `<ID>/cases.jsonl`: the recording. One call per line: `{"fn", "args", "ok": result}` or
