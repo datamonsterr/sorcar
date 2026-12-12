@@ -27,3 +27,8 @@ predicates.workspace = true
 sorcar-terminal = { path = "../sorcar-terminal" }
 sorcar-terminal-rpc = { path = "../sorcar-terminal-rpc" }
 tempfile.workspace = true
+
+# so-testkit uses std::os::unix, so the fake-SO end-to-end tests are Unix-only.
+[target.'cfg(unix)'.dev-dependencies]
+so-testkit.workspace = true
+sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
