@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use sorcar_terminal::emulator::Emulator;
 use sorcar_terminal::session::{
     ExitInfo, PtySession, SessionError, SessionState, ShellReadyBarrier, SpawnSpec,
 };
@@ -24,15 +25,50 @@ fn spec(program: &str, args: &[&str], cwd: PathBuf) -> SpawnSpec {
     }
 }
 
-fn output_session(spec: SpawnSpec) -> (PtySession, Arc<Mutex<Vec<u8>>>, mpsc::Receiver<ExitInfo>) {
+// Windows ConPTY (portable-pty opens it with PSEUDOCONSOLE_INHERIT_CURSOR) asks for the cursor
+// position with ESC[6n at startup and holds the program's output until the terminal answers.
+// The daemon answers through its emulator (daemon/registry.rs); these tests do the same.
+fn answer_terminal_queries(session: &Arc<PtySession>, replies: mpsc::Receiver<Vec<u8>>) {
+    let session = Arc::downgrade(session);
+    thread::spawn(move || {
+        for reply in replies {
+            let Some(session) = session.upgrade() else {
+                break;
+            };
+            if session.write(&reply).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+fn output_session(
+    spec: SpawnSpec,
+) -> (
+    Arc<PtySession>,
+    Arc<Mutex<Vec<u8>>>,
+    mpsc::Receiver<ExitInfo>,
+) {
     let output = Arc::new(Mutex::new(Vec::new()));
     let saved_output = Arc::clone(&output);
     let (exit_tx, exit_rx) = mpsc::channel();
+    let (reply_tx, reply_rx) = mpsc::channel();
+    let emulator = Mutex::new(Emulator::new(
+        usize::from(spec.cols),
+        usize::from(spec.rows),
+        0,
+    ));
     let session = PtySession::spawn(
         spec,
         move |bytes| {
             if let Ok(mut output) = saved_output.lock() {
                 output.extend_from_slice(bytes);
+            }
+            if let Ok(mut emulator) = emulator.lock() {
+                emulator.feed(bytes);
+                for reply in emulator.take_replies() {
+                    let _ = reply_tx.send(reply);
+                }
             }
         },
         move |exit| {
@@ -40,6 +76,8 @@ fn output_session(spec: SpawnSpec) -> (PtySession, Arc<Mutex<Vec<u8>>>, mpsc::Re
         },
     )
     .expect("PTY should spawn");
+    let session = Arc::new(session);
+    answer_terminal_queries(&session, reply_rx);
     (session, output, exit_rx)
 }
 

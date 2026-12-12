@@ -124,7 +124,8 @@ mod tests {
                 program,
                 args,
                 cwd: request.cwd.clone(),
-                env: BTreeMap::new(),
+                // The parent environment: cmd.exe and ConPTY need SystemRoot and PATH.
+                env: std::env::vars().collect::<BTreeMap<_, _>>(),
                 cols: request.cols,
                 rows: request.rows,
                 startup_command: None,

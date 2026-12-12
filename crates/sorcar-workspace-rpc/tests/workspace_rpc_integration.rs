@@ -325,9 +325,10 @@ async fn cli_009_bare_selector_suggests_name_and_branch() -> TestResult {
         ]))
     );
 
-    // Bare absolute path "/x/y" -> ["path:/x/y"]
+    // A bare absolute path of the host OS -> ["path:<it>"] (`/x/y` is relative on Windows).
+    let absolute = std::env::temp_dir().join("x").display().to_string();
     let err_abs = match h
-        .call("workspace.show", json!({ "workspace": "/x/y" }))
+        .call("workspace.show", json!({ "workspace": absolute }))
         .await
     {
         Ok(v) => return Err(format!("expected selector_not_found, got {v}").into()),
@@ -336,7 +337,7 @@ async fn cli_009_bare_selector_suggests_name_and_branch() -> TestResult {
     assert_eq!(err_abs.domain_code(), Some("selector_not_found"));
     assert_eq!(
         err_abs.data.as_ref().and_then(|d| d.get("suggestions")),
-        Some(&json!(["path:/x/y"]))
+        Some(&json!([format!("path:{absolute}")]))
     );
 
     // Prefixed selector "name:nope" -> no suggestions

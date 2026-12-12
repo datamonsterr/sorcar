@@ -1,0 +1,4 @@
+# Check out text files with LF on every OS. Tests and xtask checks read repository files
+# byte for byte; with core.autocrlf on the Windows runners they saw CRLF (PR #1: the release
+# workflow tests could not find "command: release\n").
+* text=auto eol=lf

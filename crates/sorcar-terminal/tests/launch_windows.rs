@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use sorcar_terminal::launch::{LaunchContext, LaunchRequest, build_spawn_spec};
 use sorcar_terminal::session::{PtySession, SHELL_READY_MARKER_PREFIX, SpawnSpec};
 
 struct LiveSession {
-    session: PtySession,
+    session: Arc<PtySession>,
     raw: Arc<Mutex<Vec<u8>>>,
     emulator: Arc<Mutex<Emulator>>,
 }
@@ -28,6 +28,7 @@ impl LiveSession {
         )));
         let raw_cb = Arc::clone(&raw);
         let emu_cb = Arc::clone(&emulator);
+        let (reply_tx, reply_rx) = mpsc::channel::<Vec<u8>>();
         let session = PtySession::spawn(
             spec,
             move |bytes| {
@@ -36,11 +37,27 @@ impl LiveSession {
                 }
                 if let Ok(mut guard) = emu_cb.lock() {
                     guard.feed(bytes);
+                    for reply in guard.take_replies() {
+                        let _ = reply_tx.send(reply);
+                    }
                 }
             },
             |_| {},
         )
         .expect("PowerShell PTY should spawn");
+        let session = Arc::new(session);
+        // Windows ConPTY (portable-pty opens it with PSEUDOCONSOLE_INHERIT_CURSOR) asks for the cursor
+        // position with ESC[6n at startup and holds the program's output until the terminal answers.
+        // The daemon answers through its emulator (daemon/registry.rs); these tests do the same.
+        let weak = Arc::downgrade(&session);
+        thread::spawn(move || {
+            for reply in reply_rx {
+                let Some(session) = weak.upgrade() else { break };
+                if session.write(&reply).is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             session,
             raw,

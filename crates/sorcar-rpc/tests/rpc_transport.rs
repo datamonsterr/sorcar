@@ -106,7 +106,10 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
 
     let escaped_path = endpoint.path.replace('\'', "''");
     let ps_cmd = format!("(Get-Acl -LiteralPath '{escaped_path}').Sddl");
+    // PSModulePath from a PowerShell 7 parent (the CI shell) points Windows PowerShell 5.1 at
+    // modules it cannot load, so Get-Acl fails to autoload; let it build its own default.
     let output = Command::new("powershell.exe")
+        .env_remove("PSModulePath")
         .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
         .output()?;
 
