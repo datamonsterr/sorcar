@@ -71,6 +71,27 @@ pub fn cargo_has(subcommand: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// True when `rustup` reports `target` as installed for the active toolchain.
+pub fn rust_target_installed(target: &str) -> bool {
+    command("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .is_ok_and(|o| {
+            o.status.success()
+                && String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .any(|l| l.trim() == target)
+        })
+}
+
+/// True when `program` is found in a `PATH` directory.
+pub fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path)
+            .any(|dir| dir.join(program).is_file() || dir.join(format!("{program}.exe")).is_file())
+    })
+}
+
 /// True when running under CI (GitHub Actions sets `CI=true`).
 pub fn in_ci() -> bool {
     std::env::var("CI").is_ok_and(|v| !v.is_empty() && v != "false" && v != "0")

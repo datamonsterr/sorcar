@@ -2,6 +2,7 @@
 #![allow(clippy::print_stdout)]
 
 mod build_env;
+mod changed;
 mod ci;
 mod clean;
 mod commit_lint;
@@ -9,6 +10,7 @@ mod features;
 mod hooks;
 mod layering;
 mod lint_size;
+mod policy;
 mod release;
 mod timer;
 mod util;
@@ -16,7 +18,8 @@ mod util;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <ci|features|lint-size|layering|build-env|install-hooks|\
+const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
+                     ci-policy|features|lint-size|layering|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
                      release-check [--config] [--tag vX.Y.Z]|\
@@ -26,7 +29,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = workspace_root();
     let result = match args.first().map(String::as_str) {
-        Some("ci") => ci::run(&root),
+        Some("ci") => ci::run(&root, &args[1..]),
+        Some("ci-policy") => policy::run(&root),
         Some("features") => features::run(&root),
         Some("lint-size") => lint_size::run(&root),
         Some("layering") => layering::run(&root),

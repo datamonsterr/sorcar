@@ -1,0 +1,33 @@
+# nextest configuration (features/quality.toml QUAL-040, checked by `cargo xtask ci-policy`).
+# `cargo xtask ci` runs nextest with `--profile ci` in CI.
+
+[profile.default]
+# One run reports every failing test (ADR-0004 item 5), locally and in CI.
+fail-fast = false
+# A test is reported slow after 10 s and killed after 30 s.
+slow-timeout = { period = "10s", terminate-after = 3 }
+
+[test-groups]
+# Tests that start a real in-process SO supervisor (worktrees, fake harness processes).
+so-supervisor = { max-threads = 2 }
+
+[[profile.default.overrides]]
+# The integration-test binaries that start one (the other tests of these crates are pure).
+filter = """
+(package(sorcar-so) & (binary(rpc_013) | binary(term_014)))
+| (package(sorcar-agents) & (binary(/^acct_(canary|manage|reserved_status|service_list|signin)$/) | binary(/^chat_service_(life|run)$/)))
+| (package(sorcar-agents-rpc) & kind(test))
+| (package(sorcar-orchestration) & (binary(engine_e2e) | binary(so_backend_e2e)))
+"""
+test-group = "so-supervisor"
+# Until QUAL-042 removes the fixed waits in the SO-backed suites, some of these tests take
+# 30-200 s (acct_004/005, orch_005/007, term_014); they get 5 minutes instead of 30 s.
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+[profile.ci]
+# Report every failure, not only the first.
+fail-fast = false
+
+[profile.ci.junit]
+# Written to target/nextest/ci/junit.xml and uploaded by the CI test jobs.
+path = "junit.xml"

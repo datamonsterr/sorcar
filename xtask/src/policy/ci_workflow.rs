@@ -1,0 +1,474 @@
+//! Rules for the gate workflow `ci.yml` (QUAL-040, 051, 052, 053, 054).
+
+use std::collections::BTreeSet;
+
+use serde_norway::Value;
+
+use super::workflow::{has_trigger, jobs, parse, steps, strings, triggers};
+use super::{Report, Violation};
+use crate::ci::{Options, STEPS, Step};
+
+/// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
+pub const LINT_STEPS: [Step; 8] = [
+    Step::BuildEnv,
+    Step::CiPolicy,
+    Step::Fmt,
+    Step::LintSize,
+    Step::Layering,
+    Step::Clippy,
+    Step::ClippyWindows,
+    Step::Deny,
+];
+
+/// The aggregate job branch protection requires.
+pub const CI_OK: &str = "ci-ok";
+
+/// Every OS a job runs on (`runs-on`, expanded through `matrix.os`).
+fn oses(job: &Value) -> Vec<String> {
+    let runs_on = job.get("runs-on").and_then(Value::as_str).unwrap_or("");
+    if !runs_on.contains("matrix.") {
+        return vec![runs_on.to_string()];
+    }
+    let matrix = job.get("strategy").and_then(|s| s.get("matrix"));
+    let mut out = strings(matrix.and_then(|m| m.get("os")));
+    if let Some(Value::Sequence(include)) = matrix.and_then(|m| m.get("include")) {
+        out.extend(
+            include
+                .iter()
+                .filter_map(|i| i.get("os")?.as_str().map(str::to_string)),
+        );
+    }
+    out
+}
+
+fn run_text(job: &Value) -> String {
+    steps(job)
+        .into_iter()
+        .filter_map(|s| s.get("run").and_then(Value::as_str))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Gate steps a job runs through `cargo xtask ci ...`.
+fn gate_steps(job: &Value) -> Result<Vec<Step>, String> {
+    let mut out = Vec::new();
+    for line in run_text(job).lines() {
+        let Some((_, rest)) = line.split_once("cargo xtask ci") else {
+            continue;
+        };
+        if rest.starts_with(|c: char| !c.is_whitespace()) {
+            continue; // `cargo xtask ci-policy` and the like
+        }
+        let args: Vec<String> = rest
+            .split_whitespace()
+            .map(|a| a.trim_matches(|c| c == '"' || c == '\'').to_string())
+            .collect();
+        out.extend(Options::parse(&args)?.selected());
+    }
+    Ok(out)
+}
+
+fn with<'a>(step: &'a Value, key: &str) -> Option<&'a Value> {
+    step.get("with").and_then(|w| w.get(key))
+}
+
+fn uses(step: &Value) -> &str {
+    step.get("uses").and_then(Value::as_str).unwrap_or("")
+}
+
+fn truthy(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Bool(true))) || v.and_then(Value::as_str) == Some("true")
+}
+
+/// Checks `ci.yml`.
+pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
+    let doc = parse(file, text)?;
+    let mut r = Report::new(file, text);
+    let all = jobs(&doc);
+    let mut covered: BTreeSet<&'static str> = BTreeSet::new();
+    let mut tested_oses: Vec<String> = Vec::new();
+    let workflow_sccache = doc.get("env").and_then(|e| e.get("SCCACHE_GHA_ENABLED"));
+
+    for (name, job) in &all {
+        let gate = gate_steps(job).map_err(|e| format!("{file}: job `{name}`: {e}"))?;
+        covered.extend(gate.iter().map(|s| s.name()));
+        let anchor = format!("  {name}:");
+        if gate.contains(&Step::Test) {
+            let job_oses = oses(job);
+            tested_oses.extend(job_oses.iter().cloned());
+            let non_linux = job_oses
+                .iter()
+                .any(|o| o.contains("macos") || o.contains("windows"));
+            if non_linux {
+                let cond = job.get("if").and_then(Value::as_str).unwrap_or("");
+                if !cond.contains("github.event.pull_request.draft") {
+                    r.at(
+                        &anchor,
+                        "os-gate",
+                        format!("job `{name}` must be skipped on draft pull requests"),
+                    );
+                }
+            }
+            let junit = steps(job).into_iter().any(|s| {
+                uses(s).starts_with("actions/upload-artifact@")
+                    && with(s, "path")
+                        .and_then(Value::as_str)
+                        .is_some_and(|p| p.contains("junit"))
+            });
+            if !junit {
+                r.at(
+                    &anchor,
+                    "junit-upload",
+                    format!("job `{name}` runs tests but does not upload the JUnit report"),
+                );
+            }
+        }
+        if !gate.is_empty() {
+            let job_sccache = job.get("env").and_then(|e| e.get("SCCACHE_GHA_ENABLED"));
+            if !truthy(job_sccache.or(workflow_sccache)) {
+                r.at(
+                    &anchor,
+                    "sccache-gha",
+                    format!("job `{name}` builds without SCCACHE_GHA_ENABLED=true"),
+                );
+            }
+            let stats = steps(job).into_iter().any(|s| {
+                s.get("run")
+                    .and_then(Value::as_str)
+                    .is_some_and(|run| run.contains("sccache --show-stats"))
+                    && s.get("if")
+                        .and_then(Value::as_str)
+                        .is_some_and(|c| c.contains("always()"))
+            });
+            if !stats {
+                r.at(
+                    &anchor,
+                    "sccache-stats",
+                    format!(
+                        "job `{name}` must end with `sccache --show-stats` under `if: always()`"
+                    ),
+                );
+            }
+        }
+        // One round reports every failure: jobs start together and none waits on another.
+        if name != CI_OK && !strings(job.get("needs")).is_empty() {
+            r.at(
+                &anchor,
+                "parallel",
+                format!(
+                    "job `{name}` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
+                ),
+            );
+        }
+        if let Some(strategy) = job.get("strategy")
+            && strategy.get("matrix").is_some()
+            && strategy.get("fail-fast").and_then(Value::as_bool) != Some(false)
+        {
+            r.at(
+                &anchor,
+                "fail-fast",
+                format!("job `{name}`: a matrix must set `fail-fast: false`"),
+            );
+        }
+        for step in steps(job) {
+            if !uses(step).starts_with("Swatinem/rust-cache@") {
+                continue;
+            }
+            if !truthy(with(step, "cache-on-failure")) {
+                r.at(
+                    "Swatinem/rust-cache@",
+                    "rust-cache",
+                    format!("job `{name}`: rust-cache needs `cache-on-failure: true`"),
+                );
+            }
+            let save_if = with(step, "save-if").and_then(Value::as_str).unwrap_or("");
+            if !(save_if.contains("refs/heads/main") && save_if.contains("merge_group")) {
+                r.at("Swatinem/rust-cache@", "rust-cache", format!("job `{name}`: rust-cache `save-if` must limit saving to main and merge_group"));
+            }
+        }
+    }
+
+    match all.iter().find(|(n, _)| n == "lint") {
+        None => r.at(
+            "jobs:",
+            "lint-job",
+            "a `lint` job must run fmt, clippy, deny and the static checks",
+        ),
+        Some((_, lint)) => {
+            let runs_on = lint.get("runs-on").and_then(Value::as_str).unwrap_or("");
+            if !runs_on.contains("ubuntu") {
+                r.at("  lint:", "lint-job", "the `lint` job must run on ubuntu");
+            }
+            let gate = gate_steps(lint)?;
+            for step in LINT_STEPS.iter().filter(|s| !gate.contains(s)) {
+                r.at(
+                    "  lint:",
+                    "lint-job",
+                    format!("the `lint` job must run step `{}`", step.name()),
+                );
+            }
+        }
+    }
+    for os in ["macos", "windows"] {
+        if !tested_oses.iter().any(|o| o.contains(os)) {
+            r.at(
+                "jobs:",
+                "os-matrix",
+                format!("no job runs the tests on {os}"),
+            );
+        }
+    }
+    let missing: Vec<&str> = STEPS
+        .iter()
+        .map(|s| s.name())
+        .filter(|s| !covered.contains(s))
+        .collect();
+    if !missing.is_empty() {
+        r.at(
+            "jobs:",
+            "step-coverage",
+            format!("no job runs gate steps: {}", missing.join(", ")),
+        );
+    }
+
+    let pr = triggers(&doc).and_then(|t| t.get("pull_request"));
+    if !strings(pr.and_then(|p| p.get("types")))
+        .iter()
+        .any(|t| t == "ready_for_review")
+    {
+        r.at(
+            "pull_request",
+            "pr-types",
+            "pull_request types must include ready_for_review",
+        );
+    }
+    if !has_trigger(&doc, "merge_group") {
+        r.at(
+            "on:",
+            "merge-trigger",
+            "the workflow must run on merge_group",
+        );
+    }
+
+    match all.iter().find(|(n, _)| n == CI_OK) {
+        None => r.at(
+            "jobs:",
+            "ci-ok",
+            "a `ci-ok` job must aggregate every other job",
+        ),
+        Some((_, ok)) => {
+            let needs = strings(ok.get("needs"));
+            for (name, _) in all.iter().filter(|(n, _)| n != CI_OK) {
+                if !needs.contains(name) {
+                    r.at("  ci-ok:", "ci-ok", format!("`ci-ok` must need `{name}`"));
+                }
+            }
+            let cond = ok.get("if").and_then(Value::as_str).unwrap_or("");
+            let run = run_text(ok);
+            if !cond.contains("always()") || !run.contains("failure") || !run.contains("cancelled")
+            {
+                r.at("  ci-ok:", "ci-ok", "`ci-ok` must run `if: always()` and fail when a needed job failed or was cancelled");
+            }
+        }
+    }
+    Ok(r.found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHA: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+
+    fn good() -> String {
+        format!(
+            r#"name: CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+env:
+  SCCACHE_GHA_ENABLED: "true"
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Swatinem/rust-cache@{SHA}
+        with:
+          cache-on-failure: true
+          save-if: ${{{{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}}}
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
+      - if: always()
+        run: sccache --show-stats
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cargo xtask ci --only test,doctest,features
+      - uses: actions/upload-artifact@{SHA}
+        with:
+          path: target/nextest/ci/junit.xml
+      - if: always()
+        run: sccache --show-stats
+  test-os:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ${{{{ matrix.os }}}}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - run: cargo xtask ci --only clippy,test,doctest
+      - uses: actions/upload-artifact@{SHA}
+        with:
+          path: target/nextest/ci/junit.xml
+      - if: always()
+        run: sccache --show-stats
+  ci-ok:
+    if: always()
+    needs: [lint, test-linux, test-os]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{{{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}}}" != true
+"#
+        )
+    }
+
+    fn rules(text: &str) -> Vec<String> {
+        check("ci.yml", text)
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    fn one(text: &str) -> String {
+        let got = rules(text);
+        assert_eq!(got.len(), 1, "{got:?}");
+        got[0].clone()
+    }
+
+    #[test]
+    fn qual_051_a_compliant_ci_workflow_passes() {
+        assert!(rules(&good()).is_empty(), "{:?}", rules(&good()));
+    }
+
+    #[test]
+    fn qual_051_lint_job_must_run_the_static_steps() {
+        let text = good().replace(",clippy-windows,deny", ",deny");
+        assert_eq!(
+            rules(&text),
+            [
+                "ci.yml:9: lint-job: the `lint` job must run step `clippy-windows`",
+                "ci.yml:8: step-coverage: no job runs gate steps: clippy-windows"
+            ]
+        );
+    }
+
+    #[test]
+    fn qual_051_jobs_together_run_every_step() {
+        let text = good().replace("test,doctest,features", "test,doctest");
+        assert_eq!(
+            one(&text),
+            "ci.yml:8: step-coverage: no job runs gate steps: features"
+        );
+    }
+
+    #[test]
+    fn qual_055_jobs_start_in_parallel() {
+        let text = good().replace("  test-os:\n", "  test-os:\n    needs: lint\n");
+        assert_eq!(
+            one(&text),
+            "ci.yml:28: parallel: job `test-os` must not wait on other jobs (`needs`); only `ci-ok` aggregates"
+        );
+    }
+
+    #[test]
+    fn qual_055_matrices_do_not_fail_fast() {
+        let text = good().replace("      fail-fast: false\n", "");
+        assert_eq!(
+            one(&text),
+            "ci.yml:28: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
+        );
+        let text = good().replace("fail-fast: false", "fail-fast: true");
+        assert!(one(&text).contains("fail-fast"));
+    }
+
+    #[test]
+    fn qual_053_os_jobs_skip_drafts() {
+        let text = good().replace(" || !github.event.pull_request.draft", "");
+        assert_eq!(
+            one(&text),
+            "ci.yml:28: os-gate: job `test-os` must be skipped on draft pull requests"
+        );
+    }
+
+    #[test]
+    fn qual_053_ready_for_review_and_merge_group_trigger_the_gate() {
+        let text = good().replace(", ready_for_review]", "]");
+        assert_eq!(
+            one(&text),
+            "ci.yml:3: pr-types: pull_request types must include ready_for_review"
+        );
+        let text = good().replace("  merge_group:\n", "");
+        assert_eq!(
+            one(&text),
+            "ci.yml:2: merge-trigger: the workflow must run on merge_group"
+        );
+    }
+
+    #[test]
+    fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
+        let text = good().replace("[lint, test-linux, test-os]", "[lint, test-linux]");
+        assert_eq!(one(&text), "ci.yml:42: ci-ok: `ci-ok` must need `test-os`");
+        let text = good().replace(" || contains(needs.*.result, 'cancelled')", "");
+        assert!(one(&text).starts_with("ci.yml:42: ci-ok: `ci-ok` must run `if: always()`"));
+    }
+
+    #[test]
+    fn qual_040_test_jobs_upload_junit() {
+        let text = good().replacen("path: target/nextest/ci/junit.xml", "path: other", 1);
+        assert_eq!(
+            one(&text),
+            "ci.yml:19: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
+        );
+    }
+
+    #[test]
+    fn qual_052_rust_cache_saves_on_failure_from_main_only() {
+        let text = good().replace("cache-on-failure: true", "cache-on-failure: false");
+        assert_eq!(
+            one(&text),
+            "ci.yml:12: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
+        );
+        let text = good().replace(" || github.event_name == 'merge_group'", "");
+        assert!(one(&text).contains("`save-if` must limit saving to main and merge_group"));
+    }
+
+    #[test]
+    fn qual_052_sccache_uses_gha_and_prints_stats() {
+        let text = good().replace("  SCCACHE_GHA_ENABLED: \"true\"\n", "  X: y\n");
+        assert_eq!(rules(&text).len(), 3, "{:?}", rules(&text));
+        assert!(rules(&text)[0].contains("sccache-gha"));
+        let text = good().replacen(
+            "      - if: always()\n        run: sccache --show-stats\n",
+            "",
+            1,
+        );
+        assert_eq!(
+            one(&text),
+            "ci.yml:9: sccache-stats: job `lint` must end with `sccache --show-stats` under `if: always()`"
+        );
+    }
+
+    #[test]
+    fn qual_054_lint_runs_windows_clippy_and_the_windows_job_runs_clippy() {
+        assert!(LINT_STEPS.contains(&Step::ClippyWindows));
+        let doc = parse("ci.yml", &good()).unwrap();
+        let os_job = jobs(&doc)
+            .into_iter()
+            .find(|(n, _)| n == "test-os")
+            .unwrap()
+            .1;
+        assert!(gate_steps(os_job).unwrap().contains(&Step::Clippy));
+    }
+}

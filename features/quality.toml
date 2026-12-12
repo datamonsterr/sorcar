@@ -419,10 +419,10 @@ priority = "p0"
 
 [[feature]]
 id = "QUAL-051"
-title = "Fast lint job before the OS test matrix"
+title = "Lint job and the gate step split across jobs"
 source = "audit: .github/workflows/ci.yml:20-44 runs the whole gate per OS; PR #1: Linux clippy 1m40s and macOS 4m49s before any test, Windows died in clippy at crates/sorcar-ui/src/model/shell/onboarding.rs:65 after 5 min; cargo-deny printed 43 duplicate warnings (~7k log lines, deny.toml:46)"
 acceptance = [
-  "given ci.yml, when the ci-policy step runs, then it fails unless a `lint` job on ubuntu runs fmt, clippy, deny and the static xtask steps, and the test matrix jobs for macOS and Windows have `needs: lint`",
+  "given ci.yml, when the ci-policy step runs, then it fails unless a `lint` job on ubuntu runs fmt, clippy, deny and the static xtask steps (the OS test jobs start with it, see QUAL-055)",
   "given `cargo xtask ci --only <steps>` and `--skip <steps>`, when the CI jobs call them, then the union of steps over all jobs equals STEPS (unit test on the job definitions)",
   "given the deny step, when it runs, then it passes --hide-inclusion-graph (asserted by a unit test on the command line)",
 ]
@@ -466,6 +466,20 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+
+[[feature]]
+id = "QUAL-055"
+title = "One CI round reports every failure"
+source = "user decision 2026-12-12 (ADR-0004 item 5, features/M0_QUESTIONS.md update): PR #1 needed one CI round per failure because `cargo xtask ci` stopped at the first failed step, nextest stopped at the first failed test (Windows run 49005079995 ran 171/735 tests) and macOS/Windows waited for lint"
+acceptance = [
+  "given `cargo xtask ci` (also with --fast), when a step fails, then the remaining steps still run and the gate ends with a summary of every failed step and exits non-zero (unit tests on run_all and summary)",
+  "given the test steps, when they run, then nextest and cargo test get --no-fail-fast, clippy --keep-going, and .config/nextest.toml sets fail-fast = false in the default and ci profiles (ci-policy rule nextest-fail-fast)",
+  "given CI, when the test step fails, then the failing tests from the JUnit report and the failed steps are written to $GITHUB_STEP_SUMMARY (unit test on the JUnit parser)",
+  "given ci.yml, when the ci-policy step runs, then it fails if a job other than ci-ok has `needs` or a matrix does not set fail-fast: false",
+]
+headless = true
+parity = "spec"
+priority = "p0"
 
 # ---------------------------------------------------------------------------------------------
 # 6. Release management (ADR-0004 M0 item 6, ADR-0005)
