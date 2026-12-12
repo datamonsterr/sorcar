@@ -50,7 +50,26 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             j += 1
         }
     }
-    aa.len().cmp(&bb.len())
+    match (i == aa.len(), j == bb.len()) {
+        (true, true) => tie_break(a, b),
+        (true, false) => std::cmp::Ordering::Less,
+        _ => std::cmp::Ordering::Greater,
+    }
+}
+/// Orca's `compareFileNames` on names the numeric, case-blind pass calls equal: the
+/// collator puts lowercase before uppercase at the first case difference, then code
+/// units decide (`file02` before `file2`).
+fn tie_break(a: &str, b: &str) -> std::cmp::Ordering {
+    for (x, y) in a.bytes().zip(b.bytes()) {
+        if x != y && x.eq_ignore_ascii_case(&y) {
+            return if x.is_ascii_lowercase() {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            };
+        }
+    }
+    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 #[cfg(test)]

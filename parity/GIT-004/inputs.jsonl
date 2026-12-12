@@ -1,0 +1,20 @@
+{"fn": "compareGitStatusEntries", "args": [{"path": "f10", "status": "modified", "area": "unstaged"}, {"path": "f9", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "f9", "status": "modified", "area": "unstaged"}, {"path": "f10", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "z", "status": "modified", "area": "unstaged", "conflictStatus": "unresolved"}, {"path": "y", "status": "modified", "area": "unstaged", "conflictStatus": "resolved_locally"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "y", "status": "modified", "area": "unstaged", "conflictStatus": "resolved_locally"}, {"path": "z", "status": "modified", "area": "unstaged", "conflictStatus": "unresolved"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "z", "status": "modified", "area": "unstaged", "conflictStatus": "unresolved"}, {"path": "f9", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "f9", "status": "modified", "area": "unstaged"}, {"path": "y", "status": "modified", "area": "unstaged", "conflictStatus": "resolved_locally"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "a", "status": "modified", "area": "unstaged"}, {"path": "a", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "file2", "status": "modified", "area": "unstaged"}, {"path": "file02", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "file02", "status": "modified", "area": "unstaged"}, {"path": "file2", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "src/a.ts", "status": "modified", "area": "unstaged"}, {"path": "src/b.ts", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "dir/f", "status": "modified", "area": "unstaged"}, {"path": "dir2/f", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "a10b2", "status": "modified", "area": "unstaged"}, {"path": "a10b10", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "x", "status": "modified", "area": "unstaged", "conflictStatus": "unresolved"}, {"path": "a", "status": "modified", "area": "unstaged", "conflictStatus": "unresolved"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "README.md", "status": "modified", "area": "unstaged"}, {"path": "readme.md", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "a", "status": "modified", "area": "unstaged"}, {"path": "B", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "B", "status": "modified", "area": "unstaged"}, {"path": "a", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "café", "status": "modified", "area": "unstaged"}, {"path": "cafe", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "_x", "status": "modified", "area": "unstaged"}, {"path": "x", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "1", "status": "modified", "area": "unstaged"}, {"path": "01", "status": "modified", "area": "unstaged"}]}
+{"fn": "compareGitStatusEntries", "args": [{"path": "00", "status": "modified", "area": "unstaged"}, {"path": "0", "status": "modified", "area": "unstaged"}]}
