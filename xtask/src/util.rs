@@ -3,10 +3,35 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// Variables that point git at a repository other than the one in its working directory. Git
+/// exports several of them to hooks, so the gate run from `pre-push` would otherwise hand them
+/// to every test, and a test's temp-repo `git` would write into this repository.
+pub const GIT_REPO_ENV_VARS: [&str; 9] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+];
+
+/// A command for `program` with [`GIT_REPO_ENV_VARS`] removed. Every child xtask starts
+/// (cargo, git, systemctl, ...) is built here.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    for var in GIT_REPO_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    cmd
+}
+
 /// Runs `cargo <args>` in `root`, streaming output. Errors if it fails to start or exits non-zero.
 pub fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
     eprintln!("$ cargo {}", args.join(" "));
-    let status = Command::new(cargo_bin())
+    let status = command(cargo_bin())
         .args(args)
         .current_dir(root)
         .status()
@@ -20,7 +45,7 @@ pub fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
 
 /// Runs `cargo <args>` in `root` and returns its stdout. Stderr is passed through.
 pub fn cargo_output(root: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new(cargo_bin())
+    let output = command(cargo_bin())
         .args(args)
         .current_dir(root)
         .stderr(Stdio::inherit())
@@ -38,7 +63,7 @@ pub fn cargo_output(root: &Path, args: &[&str]) -> Result<String, String> {
 
 /// True when `cargo <subcommand> --version` runs successfully, i.e. the plugin is installed.
 pub fn cargo_has(subcommand: &str) -> bool {
-    Command::new(cargo_bin())
+    command(cargo_bin())
         .args([subcommand, "--version"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -53,4 +78,22 @@ pub fn in_ci() -> bool {
 
 fn cargo_bin() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn children_do_not_inherit_git_repo_variables() {
+        let cmd = command("git");
+        let removed: Vec<_> = cmd
+            .get_envs()
+            .filter(|(_, v)| v.is_none())
+            .map(|(k, _)| k.to_string_lossy().into_owned())
+            .collect();
+        for var in GIT_REPO_ENV_VARS {
+            assert!(removed.iter().any(|r| r == var), "{var} is not removed");
+        }
+    }
 }

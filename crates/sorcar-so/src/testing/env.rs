@@ -231,7 +231,7 @@ impl SoTestEnv {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = sorcar_git::runner::git_command()
         .current_dir(dir)
         .args(args)
         .output()

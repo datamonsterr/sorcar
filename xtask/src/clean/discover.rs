@@ -58,7 +58,7 @@ pub fn parse_worktrees(porcelain: &str) -> Vec<PathBuf> {
 
 /// Every candidate for `repo`'s worktrees and the shared cache dirs, measured.
 pub fn candidates(repo: &Path, shared_dirs: &[PathBuf]) -> Result<Vec<Candidate>, String> {
-    let out = Command::new("git")
+    let out = crate::util::command("git")
         .args(["worktree", "list", "--porcelain"])
         .current_dir(repo)
         .output()

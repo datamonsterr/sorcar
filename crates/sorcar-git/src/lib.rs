@@ -20,4 +20,7 @@ pub mod worktree_list;
 #[allow(dead_code)]
 pub(crate) mod test_repo;
 
+#[cfg(test)]
+mod env_isolation_tests;
+
 pub use runner::{Git, GitError};

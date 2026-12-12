@@ -187,7 +187,7 @@ impl Agents {
     /// Asks the `orca` and `so` CLIs when they are installed; a missing CLI contributes nothing.
     pub fn query() -> Self {
         let run = |cmd: &str, args: &[&str]| {
-            std::process::Command::new(cmd)
+            crate::util::command(cmd)
                 .args(args)
                 .stderr(std::process::Stdio::null())
                 .output()

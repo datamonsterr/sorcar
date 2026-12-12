@@ -27,7 +27,7 @@ fn edit_008_directories_first_natural_order() {
 #[test]
 fn edit_008_gitignore_and_git_directory_handling() {
     let d = tempfile::tempdir().unwrap();
-    std::process::Command::new("git")
+    sorcar_git::runner::git_command()
         .args(["init", "-q"])
         .current_dir(d.path())
         .status()

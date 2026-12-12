@@ -6,6 +6,31 @@ use std::process::{Command, Output, Stdio};
 
 use sorcar_core::{CoreError, ErrorCode};
 
+/// Variables that point git at a repository other than the one in its working directory.
+/// Git exports several of them to hooks, so a test or tool started from a hook (the pre-push
+/// gate) would otherwise read and write the outer repository instead of its own temp repo.
+pub const REPO_ENV_VARS: [&str; 9] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+];
+
+/// A `git` command with [`REPO_ENV_VARS`] removed, so it acts on the repository found from its
+/// working directory. Every `git` spawn in sorcar, tests included, starts here.
+pub fn git_command() -> Command {
+    let mut cmd = Command::new("git");
+    for var in REPO_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    cmd
+}
+
 /// A failed git invocation.
 #[derive(Debug, thiserror::Error)]
 pub enum GitError {
@@ -62,7 +87,7 @@ impl Git {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let mut cmd = Command::new("git");
+        let mut cmd = git_command();
         cmd.current_dir(&self.cwd)
             .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")

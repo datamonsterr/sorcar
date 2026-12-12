@@ -19,7 +19,7 @@ pub fn install(root: &Path) -> Result<(), String> {
             return Err(format!("missing {}", hook.display()));
         }
     }
-    let status = Command::new("git")
+    let status = crate::util::command("git")
         .args(["config", "core.hooksPath", HOOKS_DIR])
         .current_dir(root)
         .status()
@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn install_sets_hooks_path_in_a_fresh_repo() {
         let dir = tempfile::tempdir().unwrap();
-        let ok = Command::new("git")
+        let ok = crate::util::command("git")
             .args(["init", "-q"])
             .current_dir(dir.path())
             .status();
@@ -74,7 +74,7 @@ mod tests {
             std::fs::write(dir.path().join(HOOKS_DIR).join(name), "#!/bin/sh\n").unwrap();
         }
         install(dir.path()).unwrap();
-        let out = Command::new("git")
+        let out = crate::util::command("git")
             .args(["config", "core.hooksPath"])
             .current_dir(dir.path())
             .output()

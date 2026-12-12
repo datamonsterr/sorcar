@@ -268,7 +268,7 @@ pub struct SearchOptions {
 
 /// Mark ignored files in a directory listing using `git check-ignore --stdin`.
 pub fn mark_git_ignored(root: impl AsRef<Path>, paths: &[String]) -> io::Result<BTreeSet<String>> {
-    let mut child = Command::new("git")
+    let mut child = sorcar_git::runner::git_command()
         .current_dir(root)
         .args(["check-ignore", "--stdin", "-z"])
         .stdin(Stdio::piped())
