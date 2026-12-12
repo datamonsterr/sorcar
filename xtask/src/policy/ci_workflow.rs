@@ -30,14 +30,14 @@ pub(super) const LINT_STEPS: [Step; 14] = [
 pub(super) const CI_OK: &str = "ci-ok";
 
 /// The job that decides whether a pull request touches more than prose (output `code`).
-pub const CHANGES: &str = "changes";
+pub(super) const CHANGES: &str = "changes";
 
 /// Files of a docs-only pull request, as the `grep -E` pattern of the `changes` job: the paths
 /// the other pull-request workflows ignore (`workflow::PR_PATHS_IGNORE`).
-pub const DOCS_ONLY_PATTERN: &str = r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$";
+pub(super) const DOCS_ONLY_PATTERN: &str = r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$";
 
 /// The condition a build job needs so a docs-only pull request skips it.
-pub const CODE_CHANGED: &str = "needs.changes.outputs.code == 'true'";
+pub(super) const CODE_CHANGED: &str = "needs.changes.outputs.code == 'true'";
 
 /// Every OS a job runs on (`runs-on`, expanded through `matrix.os`).
 fn oses(job: &Value) -> Vec<String> {
@@ -618,8 +618,8 @@ jobs:
     #[test]
     fn qual_031_gate_matrix_needs_all_three_oses() {
         let no_ubuntu = good().replace(
-            "  test-linux:\n    runs-on: ubuntu-latest",
-            "  test-linux:\n    runs-on: freebsd-latest",
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test,",
+            "    runs-on: freebsd-latest\n    steps:\n      - run: cargo xtask ci --only test,",
         );
         assert_eq!(
             one(&no_ubuntu),

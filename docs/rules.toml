@@ -164,3 +164,9 @@ id = "RULE-026"
 source = "CONTEXT.md"
 quote = "Every feature needs at least one passing test whose name starts with the lowercase ID"
 check = "features"
+
+[[rule]]
+id = "RULE-027"
+source = "README.md"
+quote = "pull request that only changes prose"
+check = "ci-policy"
