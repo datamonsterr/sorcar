@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::args::CliError;
+use crate::text;
 
 /// Rendered standard output, standard error, and process exit code for a CLI invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,16 +105,9 @@ pub fn render_command(
 
     match outcome {
         Ok(value) => {
-            let stdout = match value {
-                Value::String(s) => ensure_trailing_newline(s),
-                Value::Null => String::new(),
-                Value::Bool(b) => format!("{b}\n"),
-                Value::Number(n) => format!("{n}\n"),
-                Value::Array(_) | Value::Object(_) => {
-                    let pretty =
-                        serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
-                    ensure_trailing_newline(pretty)
-                }
+            let stdout = match text::format(command_path, &value) {
+                Some(text) => text,
+                None => generic_text(value),
             };
             Rendered {
                 stdout,
@@ -132,6 +126,19 @@ pub fn render_command(
                 stderr: ensure_trailing_newline(stderr),
                 exit_code: 1,
             }
+        }
+    }
+}
+
+fn generic_text(value: Value) -> String {
+    match value {
+        Value::String(s) => ensure_trailing_newline(s),
+        Value::Null => String::new(),
+        Value::Bool(b) => format!("{b}\n"),
+        Value::Number(n) => format!("{n}\n"),
+        Value::Array(_) | Value::Object(_) => {
+            let pretty = serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
+            ensure_trailing_newline(pretty)
         }
     }
 }
