@@ -3,7 +3,7 @@ mod actions;
 mod agents_wiring;
 mod content;
 mod listing;
-mod prompt_input;
+pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
 
