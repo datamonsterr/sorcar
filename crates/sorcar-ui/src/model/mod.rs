@@ -4,6 +4,7 @@
 
 pub mod board;
 pub mod bridge;
+pub mod chat;
 pub mod editor;
 pub mod files;
 pub mod highlight;
