@@ -33,6 +33,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-003"
@@ -70,6 +71,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-006"
@@ -133,6 +135,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-011"
@@ -146,6 +149,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-012"
@@ -171,6 +175,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-014"
@@ -269,6 +274,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-031"
@@ -285,6 +291,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-032"
@@ -297,6 +304,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 # ---------------------------------------------------------------------------------------------
 # 4. Tests
