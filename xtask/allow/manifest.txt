@@ -32,4 +32,3 @@ crates/sorcar-terminal-rpc/Cargo.toml path-dep sorcar-runtime
 crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-git
 crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-rpc
 crates/sorcar-workspace-rpc/Cargo.toml path-dep sorcar-runtime
-xtask/Cargo.toml not-workspace tempfile
