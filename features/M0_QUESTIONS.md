@@ -174,3 +174,8 @@ Six workers. Each owns its files exclusively; changes outside them go through th
 | W6 | Oracle parity | `parity/**`, `.github/workflows/parity.yml`, the `*_oracle_replay` tests in the owning crates (test files only) | QUAL-046, then recordings for the src/shared units listed in section 4 | W1 (gate jobs), W3 (QUAL-045 check) |
 
 Order: W1, then W2, W3 and W6 in parallel, then W4 and W5 in parallel. QUAL-003 (one IPC transport) is p2 and stays unassigned until W4 finishes; it touches `sorcar-terminal` and `sorcar-ptyd`, which no worker owns in this round.
+
+## Decisions (2026-12-12)
+
+- User: Q1 ruleset on main now (PR required, required check `ci-ok`, up to date; workflow also listens to `merge_group`). Q3 pre-push runs `cargo xtask ci --fast` with `GIT_*` cleared; CI runs the full gate. Q5 new crates `sorcar-ui-kit` and `sorcar-ui-model`. Q6 all UI mutations go through an in-process runtime client; rendering reads stay direct on background executors.
+- Coordinator, following the recommendations: Q2, Q4, Q7-Q15 as recommended above.
