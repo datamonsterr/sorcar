@@ -1,0 +1,166 @@
+# Every rule written in prose, and the check that enforces it (QUAL-030).
+#
+# Checked by the `rules` step of `cargo xtask ci`:
+# - `source` is a repository file and `quote` appears on one of its lines;
+# - `check` is a gate step (`cargo xtask ci --list`) or the name of a test in the workspace;
+# - every line of README.md, CONTEXT.md, docs/adr/*.md and crates/*/DESIGN.md that reads like a
+#   rule (must, never, only, always, no ... may) is quoted here or carries `<!-- not a rule -->`
+#   (on the line itself, or on its own line before the paragraph).
+# A rule without a check yet has `check = ""` and is listed in xtask/allow/rules.txt, which only
+# shrinks.
+
+[[rule]]
+id = "RULE-001"
+source = "CONTEXT.md"
+quote = "never by embedding a second supervisor"
+check = "layering"
+
+[[rule]]
+id = "RULE-002"
+source = "docs/adr/0001-foundations.md"
+quote = "No in-process supervisor, no MCP-only path"
+check = "layering"
+
+[[rule]]
+id = "RULE-003"
+source = "docs/adr/0001-foundations.md"
+quote = "No rule exists only in prose"
+check = "rules"
+
+[[rule]]
+id = "RULE-004"
+source = "docs/adr/0001-foundations.md"
+quote = "headless crates never depend on GPUI"
+check = "layering"
+
+[[rule]]
+id = "RULE-005"
+source = "docs/adr/0002-orca-vs-so.md"
+quote = "sorcar stays a `SupervisorClient`-only client"
+check = "layering"
+
+[[rule]]
+id = "RULE-006"
+source = "docs/adr/0002-orca-vs-so.md"
+quote = "every chat is an SO run (`isolation: none`, `prose_result: true`)"
+check = "chat_001_spawn_params_use_workspace_cwd_isolation_none_and_prose_result"
+
+[[rule]]
+id = "RULE-007"
+source = "docs/adr/0002-orca-vs-so.md"
+quote = "SO is the only account source of truth"
+check = ""
+
+[[rule]]
+id = "RULE-008"
+source = "README.md"
+quote = "never point `CARGO_TARGET_DIR` at `/tmp`"
+check = "build-env"
+
+[[rule]]
+id = "RULE-009"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "`--dry-run` only reports"
+check = ""
+
+[[rule]]
+id = "RULE-010"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "A directory is never removed when any of these is true"
+check = "in_use_is_never_removed"
+
+[[rule]]
+id = "RULE-011"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "Only one cleanup runs at a time"
+check = ""
+
+[[rule]]
+id = "RULE-012"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "They never fail the git command"
+check = "merge_and_checkout_hooks_start_the_cleanup_without_failing_git"
+
+[[rule]]
+id = "RULE-013"
+source = "docs/adr/0004-roadmap.md"
+quote = "every rule that lives only in prose becomes a lint, test or xtask check"
+check = "rules"
+
+[[rule]]
+id = "RULE-014"
+source = "docs/adr/0004-roadmap.md"
+quote = "**one run reports every failure**"
+check = "qual_055_every_step_runs_after_a_failure"
+
+[[rule]]
+id = "RULE-015"
+source = "docs/adr/0005-release-pipeline.md"
+quote = "Every crate has `publish = false`"
+check = "qual_062_release_plz_config_is_git_only_with_one_version_group"
+
+[[rule]]
+id = "RULE-016"
+source = "docs/adr/0005-release-pipeline.md"
+quote = "inherits one workspace version, so versions come from `vX.Y.Z` tags, never crates.io"
+check = "qual_062_release_plz_config_is_git_only_with_one_version_group"
+
+[[rule]]
+id = "RULE-017"
+source = "docs/adr/0005-release-pipeline.md"
+quote = "only `sorcar-cli` carries the tag"
+check = "qual_062_release_plz_config_is_git_only_with_one_version_group"
+
+[[rule]]
+id = "RULE-018"
+source = "crates/sorcar-orchestration/DESIGN.md"
+quote = "Never hold the store lock across an SO call"
+check = ""
+
+[[rule]]
+id = "RULE-019"
+source = "crates/sorcar-orchestration/DESIGN.md"
+quote = "The DAG and engine never import so-core"
+check = "layering"
+
+[[rule]]
+id = "RULE-020"
+source = "docs/adr/0001-foundations.md"
+quote = "Rust (edition 2024, pinned toolchain)"
+check = "manifest"
+
+[[rule]]
+id = "RULE-021"
+source = "docs/adr/0001-foundations.md"
+quote = "git dependency on datamonsterr/so, pinned rev"
+check = "manifest"
+
+[[rule]]
+id = "RULE-022"
+source = "docs/adr/0001-foundations.md"
+quote = "CI runs the full gate on Linux, macOS and Windows from day one"
+check = "ci-policy"
+
+[[rule]]
+id = "RULE-023"
+source = "docs/adr/0001-foundations.md"
+quote = "Headless pure-logic units ported from Orca (parsers, protocol codecs) also get rust-anything oracle recordings"
+check = "features"
+
+[[rule]]
+id = "RULE-024"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "Dependencies are built without debug info"
+check = "manifest"
+
+[[rule]]
+id = "RULE-025"
+source = "docs/adr/0003-build-cache-and-cleanup.md"
+quote = "**No build output in temp dirs** (gate step `build-env`)"
+check = "build-env"
+
+[[rule]]
+id = "RULE-026"
+source = "CONTEXT.md"
+quote = "Every feature needs at least one passing test whose name starts with the lowercase ID"
+check = "features"

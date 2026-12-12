@@ -12,6 +12,7 @@ Goal: make the v1 codebase a clean base for many parallel agents. Done means eac
 6. **Release management** (user decisions): conventional commits enforced by a PR-title / commit-message check; **release-plz** opens a release PR with the version bump and CHANGELOG generated from commits; merging it tags `vX.Y.Z`; **cargo-dist** builds Linux, macOS and Windows artifacts and publishes the GitHub Release. Artifacts: the `sorcar` CLI and `sorcar-ptyd` binaries plus **unsigned** desktop bundles (AppImage/.deb, .dmg, .msi or zip). Code signing and notarization come later, when certificates exist.
 
 ## M1: Chat and orchestration experience (Orca + SO merged)
+<!-- not a rule -->
 Goal: chat feels as good as Orca's native chat, and orchestrating through SO creates a new workspace and chat per worker that the user can watch and talk to. SO's configuration surfaces become sorcar settings next to Orca's. None of this exists in v1 (checked 2026-12-12: only headless account and route-preview logic exists).
 1. **Chat fidelity**: live token and tool streaming, live tool approvals, stop/resume, rewind where the harness allows it. Supersedes ADR-0002's "approvals only via ask_parent": SO's harness drivers are extended (PRs on datamonsterr/so) to pass streaming and approval events through runs.
 2. **Accounts in settings**: account list, add, login, enable/disable, flag, remove, headroom, as Orca's settings UI does, backed by the v1 ACCT logic.
@@ -19,6 +20,7 @@ Goal: chat feels as good as Orca's native chat, and orchestrating through SO cre
 4. **Agent visualization**: parent/child tree of workspaces and agents (coordinator chat, worker workspaces, SO subagents), replacing WS-019's p2 lineage.
 5. **Timeline tab**: a new tab type next to terminal in the new-tab menu, showing a live timeline of SO runs and subagents; a setting turns it on by default for sessions with multiple SO subagents. Only runs started from sorcar are shown, not other SO clients (user decision). Replaces open question 33's link-out and ORCH-029.
 
+<!-- not a rule -->
 6. **Machines (SO mesh), user decision 2026-12-12**: where Orca manages each remote machine separately (one SSH host per connection), sorcar uses SO's **mesh of machines** so one engine spreads runs across many machines and scales horizontally. Spec: datamonsterr/so PR #152 (SPEC.md, SO ADRs 0022-0025); stories US-01..US-10 in stacked PRs #153-#162. Sorcar builds the UI and client side on top:
    - **Add machine**: a Machines settings page and an "Add machine" dialog that wraps `so invite` / `so join`. Sorcar words it as *add a machine / join this machine* and shows the short code (same network), the link (any network) and a QR code; joining one machine connects it to every member (US-01..03).
    - **Machine list**: every machine with status, caps, running runs and holder of each login; per-machine caps and the routing strategy (`fill_first`, `round_robin`, `agent`, `decider`) live next to the smart router settings (item 3, US-07).
