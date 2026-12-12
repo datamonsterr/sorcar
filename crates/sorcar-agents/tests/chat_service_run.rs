@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, ListRunsParams, METHOD_ASK_PARENT};
 use so_core::{Harness, RunState};
-use sorcar_agents::service::SendOutcome;
+use sorcar_agents::service::{SendOutcome, start_failure_view};
 use sorcar_agents::status::ChatStatus;
 use sorcar_agents::tools::ToolState;
 use sorcar_agents::view::ItemView;
@@ -380,4 +380,68 @@ async fn chat_007_question_waits_then_answer_resumes() {
     assert!(v.items.iter().any(|i| matches!(i,
         ItemView::Question { answer: Some(a), .. } if a == "sqlite")));
     fx.svc.stop(&chat).await.unwrap();
+}
+
+#[tokio::test]
+async fn chat_009_contradicting_ref_shows_invalid_params_and_creates_no_run() {
+    let fx = Fx::new(&[("claude-a", finishing())]).await;
+    let mut req = fx.req(PROMPT);
+    // Harness claude, but the ref names codex.
+    req.model_ref = Some("codex/gpt-6.1-sol/high".into());
+
+    let failure = fx.svc.start(req.clone()).await.unwrap_err();
+    assert_eq!(
+        failure.code,
+        Some(so_core::proto::INVALID_PARAMS),
+        "{failure:?}"
+    );
+    assert!(!failure.message.is_empty());
+    assert!(!failure.open_accounts, "not an accounts problem");
+    // The banner shows SO's own message.
+    let banner = start_failure_view(&req, failure.clone()).banner.unwrap();
+    assert_eq!(banner.message, failure.message);
+    // No chat record and no run in SO.
+    assert!(fx.svc.list(None, None).unwrap().is_empty());
+    let runs = fx
+        .conn
+        .list_runs(ListRunsParams::default())
+        .await
+        .unwrap()
+        .runs;
+    assert!(runs.is_empty(), "{runs:?}");
+    assert!(fx.launches("claude-a").is_empty());
+}
+
+#[tokio::test]
+async fn chat_016_new_command_starts_new_chat_same_workspace_and_harness() {
+    let fx = Fx::new(&[("claude-a", finishing())]).await;
+    let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
+    wait_status(&fx.svc, &chat, ChatStatus::Done).await;
+    let old_run = fx.svc.run_id(&chat).unwrap().unwrap();
+    let stdin_before = fx.stdin_lines("claude-a");
+
+    // `/new` is a command: nothing is sent to the old run, no turn is added.
+    let out = fx.svc.send(&chat, "/new").await.unwrap();
+    assert_eq!(
+        out,
+        SendOutcome::Command(sorcar_agents::composer::SlashCommand::New)
+    );
+    assert_eq!(fx.stdin_lines("claude-a"), stdin_before);
+    assert_eq!(user_texts(&fx.svc.view(&chat).unwrap()), vec![PROMPT]);
+
+    // The new chat: same workspace and harness, its own run.
+    let req = fx.svc.new_chat_request(&chat, "a fresh start").unwrap();
+    assert_eq!(req.workspace_path, fx.workspace());
+    assert_eq!(req.harness.as_deref(), Some("claude"));
+    let new_chat = fx.svc.start(req).await.unwrap();
+    assert_ne!(new_chat, chat);
+    let new_run = fx.svc.run_id(&new_chat).unwrap().unwrap();
+    assert_ne!(new_run, old_run);
+    let v = fx.run_view(&new_chat).await;
+    assert_eq!(v.harness, Some(Harness::Claude));
+    assert_eq!(v.cwd.as_deref(), Some(fx.workspace().as_str()));
+    assert!(matches!(
+        fx.svc.new_chat_request("nope", "x"),
+        Err(sorcar_agents::service::ChatError::UnknownChat(_))
+    ));
 }

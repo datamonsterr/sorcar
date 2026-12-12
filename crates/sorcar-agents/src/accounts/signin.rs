@@ -119,11 +119,7 @@ impl SignIn {
 
     /// The terminal to open: `Some` in manual mode only.
     pub fn terminal_request(&self) -> Option<TerminalRequest> {
-        (self.start.mode == AccountLoginMode::Manual).then(|| TerminalRequest {
-            account: self.account.clone(),
-            command: self.start.command.clone(),
-            note: self.start.note.clone(),
-        })
+        terminal_request_for(&self.account, &self.start)
     }
 
     /// One poll of SO's login state.
@@ -144,7 +140,7 @@ impl SignIn {
         loop {
             let p = self.poll().await?;
             on_progress(&p);
-            if let Some(outcome) = outcome_of(&p) {
+            if let Some(outcome) = sign_in_outcome(&p) {
                 return Ok(outcome);
             }
             tokio::time::sleep(self.interval).await;
@@ -161,8 +157,18 @@ impl SignIn {
     }
 }
 
-/// The outcome once the poll shows the login is over (or the account is signed in).
-fn outcome_of(p: &SignInProgress) -> Option<SignInOutcome> {
+/// The terminal a login start asks for: `Some` in manual mode only (pure).
+pub fn terminal_request_for(account: &str, start: &AccountLoginStart) -> Option<TerminalRequest> {
+    (start.mode == AccountLoginMode::Manual).then(|| TerminalRequest {
+        account: account.to_string(),
+        command: start.command.clone(),
+        note: start.note.clone(),
+    })
+}
+
+/// The outcome once the poll shows the login is over (or the account is signed in); `None`
+/// while it is still going (pure).
+pub fn sign_in_outcome(p: &SignInProgress) -> Option<SignInOutcome> {
     match p.state {
         // A manual login runs until the auth file shows up; SO's own login process is only
         // done when it exits (an already signed-in account is not a finished login).

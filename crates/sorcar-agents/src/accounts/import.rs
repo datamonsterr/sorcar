@@ -11,11 +11,48 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use so_accounts::{HostEnv, scan_new_report};
-use so_core::{Harness, Platform};
+use so_core::{Harness, Paths, Platform};
 
 use super::rows::AccountRow;
 use super::service::{AccountError, AccountService};
 use so_core::proto::AccountAddParams;
+
+/// The scan itself, without SO: `paths` is SO's config directory (to tell accounts it already
+/// has), `home_dir` the user's home, `path_var` the `PATH` for SO's Orca CLI lookup. Only
+/// paths and names come back; no credential file is read into the result (ACCT-004).
+pub fn scan_homes(
+    paths: &Paths,
+    home_dir: &Path,
+    path_var: Option<String>,
+) -> Result<ImportScan, AccountError> {
+    let host = HostEnv {
+        home: home_dir.to_path_buf(),
+        path_var,
+        platform: Platform::current(),
+    };
+    let report = scan_new_report(paths, &host).map_err(|e| AccountError::Scan(e.to_string()))?;
+    Ok(ImportScan {
+        logins: report
+            .candidates
+            .into_iter()
+            .map(|c| ImportableLogin {
+                name: c.name,
+                harness: c.harness,
+                home: c.home,
+            })
+            .collect(),
+        duplicates: report
+            .duplicates
+            .into_iter()
+            .map(|d| ImportDuplicate {
+                name: d.name,
+                harness: d.harness,
+                current_home: d.current_home,
+                found_home: d.orca_home,
+            })
+            .collect(),
+    })
+}
 
 /// A signed-in login that is not an SO account yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,40 +92,15 @@ impl AccountService {
     /// service options lets SO ask the Orca CLI for its managed accounts, as SO does.
     pub async fn import_scan(&self, home_dir: &Path) -> Result<ImportScan, AccountError> {
         let paths = self.conn.config().paths.clone();
-        let host = HostEnv {
-            home: home_dir.to_path_buf(),
-            path_var: self
-                .options
-                .path_var
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned()),
-            platform: Platform::current(),
-        };
-        let report = tokio::task::spawn_blocking(move || scan_new_report(&paths, &host))
+        let home = home_dir.to_path_buf();
+        let path_var = self
+            .options
+            .path_var
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned());
+        tokio::task::spawn_blocking(move || scan_homes(&paths, &home, path_var))
             .await
             .map_err(|e| AccountError::Scan(e.to_string()))?
-            .map_err(|e| AccountError::Scan(e.to_string()))?;
-        Ok(ImportScan {
-            logins: report
-                .candidates
-                .into_iter()
-                .map(|c| ImportableLogin {
-                    name: c.name,
-                    harness: c.harness,
-                    home: c.home,
-                })
-                .collect(),
-            duplicates: report
-                .duplicates
-                .into_iter()
-                .map(|d| ImportDuplicate {
-                    name: d.name,
-                    harness: d.harness,
-                    current_home: d.current_home,
-                    found_home: d.orca_home,
-                })
-                .collect(),
-        })
     }
 
     /// Scans the home directory from the service options (`$HOME`).
