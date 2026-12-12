@@ -21,7 +21,6 @@ use crate::model::source_control::{CliGitOps, DiffViewMode, DiffViewModel, GitOp
 use crate::views::diff::DiffView;
 use crate::views::editor::EditorView;
 use crate::views::source_control::{OpenDiff, SourceControlPanel};
-use crate::views::terminal_slot::{RecordingSurface, TerminalPane};
 
 use super::{Shell, tab_kind_key};
 use crate::views::board::BoardView;
@@ -273,6 +272,7 @@ impl Shell {
             .close_tabs(ids, force, |id| dirty_ids.contains(&id));
 
         for closed_id in &outcome.closed {
+            self.discard_terminal_state(closed_id, cx);
             self.editors.remove(closed_id);
             self.editor_placeholders.remove(closed_id);
             self.diffs.remove(closed_id);
@@ -411,10 +411,7 @@ impl Shell {
             }
             TabKind::Terminal { .. } => {
                 if !self.terminals.contains_key(&tab.id) {
-                    let surface = self
-                        .make_terminal_surface(&tab)
-                        .unwrap_or_else(|| Box::new(RecordingSurface::new()));
-                    let pane = cx.new(|cx| TerminalPane::new(surface, cx));
+                    let pane = self.make_terminal_pane(&tab, cx);
                     self.terminals.insert(tab.id.clone(), pane);
                 }
             }

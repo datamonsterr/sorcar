@@ -6,7 +6,10 @@ mod listing;
 pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
+mod terminals;
 
+#[cfg(test)]
+mod terminals_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

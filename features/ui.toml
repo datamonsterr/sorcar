@@ -208,6 +208,7 @@ acceptance = [
 ]
 headless = false
 parity = "spec"
+status = "done"
 priority = "p0"
 
 [[feature]]

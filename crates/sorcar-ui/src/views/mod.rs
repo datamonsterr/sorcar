@@ -11,5 +11,9 @@ pub mod shell;
 pub mod sidebar;
 pub mod source_control;
 pub mod status_bar;
+pub mod terminal_grid;
 pub mod terminal_ptyd;
 pub mod terminal_slot;
+
+#[cfg(test)]
+mod terminal_tests;

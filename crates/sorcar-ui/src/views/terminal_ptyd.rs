@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use sorcar_terminal::emulator::GridSnapshot;
+
 use crate::model::layout::{Tab, TabKind};
 use crate::model::terminal::{TerminalHost, TerminalSession, WorkspaceTerminals};
 use crate::views::shell::TerminalSurfaceFactory;
@@ -37,6 +39,17 @@ impl TerminalSurface for PtydSurface {
     }
     fn visible_lines(&self) -> Vec<String> {
         self.session.visible_lines()
+    }
+    fn grid(&self) -> Option<GridSnapshot> {
+        self.session.grid()
+    }
+    fn history_lines(&self) -> Vec<String> {
+        let mut lines = self.session.scrollback();
+        lines.extend(self.session.visible_lines());
+        lines
+    }
+    fn cwd(&self) -> Option<PathBuf> {
+        Some(self.session.cwd()).filter(|cwd| !cwd.as_os_str().is_empty())
     }
 }
 
