@@ -180,8 +180,12 @@ async fn chat_014_failed_not_marked_done_unread() {
     let fx = Fx::new(&[("claude-a", failing_script())]).await;
     let mut changes = fx.svc.changes();
     let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
-    let v = wait_status(&fx.svc, &chat, ChatStatus::Failed).await;
-    assert!(v.banner.is_some(), "a failed chat shows why: {v:#?}");
+    // The state change to failed and the run-finished event (which carries the reason) are
+    // separate SO events, so wait until the failed chat shows why.
+    wait_view(&fx.svc, &chat, "failed with a banner", |v| {
+        v.status == ChatStatus::Failed && v.banner.is_some()
+    })
+    .await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!fx.svc.list(None, None).unwrap()[0].unread);
     assert!(fx.svc.unread_workspaces().is_empty());
