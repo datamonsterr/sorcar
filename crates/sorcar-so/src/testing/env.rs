@@ -75,6 +75,8 @@ impl SoTestEnv {
         let env = TestEnv::new();
         let repo = env.dir.path().join("repo");
         std::fs::create_dir_all(&repo).expect("create repo dir");
+        // SO reports canonical paths; on macOS /tmp is a link to /private/tmp.
+        let repo = repo.canonicalize().expect("canonical repo dir");
         git(&repo, &["init", "-q", "-b", "main"]);
         git(&repo, &["config", "user.email", "t@example.com"]);
         git(&repo, &["config", "user.name", "t"]);
