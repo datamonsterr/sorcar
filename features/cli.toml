@@ -175,6 +175,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-014"
@@ -187,6 +188,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-015"
@@ -211,6 +213,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "CLI-017"

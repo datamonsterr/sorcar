@@ -106,6 +106,8 @@ fn action_label(a: &Action) -> String {
         Action::ZoomIn => "Zoom In",
         Action::ZoomOut => "Zoom Out",
         Action::ZoomReset => "Reset Zoom",
+        Action::NewChat => "New Chat",
+        Action::OpenBoard => "Orchestration Board",
     }
     .into()
 }

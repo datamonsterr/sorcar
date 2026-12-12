@@ -8,18 +8,70 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui::{Focusable, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
+use serde_json::json;
 use sorcar_core::ProjectKind;
 use sorcar_core::store::Store;
 use sorcar_git::worktree::CreateOptions;
 
+use crate::model::bridge::FakeBridge;
 use crate::model::keymap::{Chord, Platform, to_gpui_keystroke_string};
 use crate::model::layout::{LayoutTabsExt, LayoutTreeExt, Tab, TabKind};
 use crate::model::shell::sidebar::next_workspace_chord;
+use crate::model::shell::so_worktrees::so_workspaces;
 use crate::model::shell::workspace_actions::WorkspaceActions;
 use crate::views::keys;
 use crate::views::terminal_slot::{RecordingSurface, TerminalSurface};
 
 use super::Shell;
+
+#[gpui::test]
+fn orch_008_sidebar_marks_so_worktree_read_only(cx: &mut TestAppContext) {
+    let fake = FakeBridge::new();
+    fake.set_default(
+        "orchestration.worker-list",
+        Ok(json!([{
+            "id":"ctx_a", "taskId":"task_a", "runId":"run_a", "soRunId":"worker_a",
+            "soSessionId":null, "status":"dispatched", "soState":"running", "attempt":1,
+            "harness":null, "account":null, "model":null, "worktreeMode":"new", "cwd":"/repo",
+            "worktree":"/repo/.worktrees/a", "branch":"so/task-a", "warnings":[], "review":false,
+            "checks":[], "reviewBlocked":false, "failedChecks":[], "checkResults":[], "result":null,
+            "createdAt":1, "finishedAt":null
+        }])),
+    );
+    let (shell, visual) = cx.add_window_view(|_, cx| {
+        let mut shell = Shell::new_in(cx);
+        shell.set_bridge(Arc::new(fake.clone()), cx);
+        shell
+    });
+    visual.run_until_parked();
+    let dispatches: Vec<sorcar_orchestration::model::Dispatch> = serde_json::from_value(json!([{
+        "id":"ctx_a", "taskId":"task_a", "runId":"run_a", "soRunId":"worker_a",
+        "soSessionId":null, "status":"dispatched", "soState":"running", "attempt":1,
+        "harness":null, "account":null, "model":null, "worktreeMode":"new", "cwd":"/repo",
+        "worktree":"/repo/.worktrees/a", "branch":"so/task-a", "warnings":[], "review":false,
+        "checks":[], "reviewBlocked":false, "failedChecks":[], "checkResults":[], "result":null,
+        "createdAt":1, "finishedAt":null
+    }]))
+    .unwrap();
+    assert!(!fake.calls_to("orchestration.worker-list").is_empty());
+    let workspaces = so_workspaces("run_a", &dispatches);
+    shell.update(visual, |shell, cx| shell.set_so_workspaces(workspaces, cx));
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("ws-row-so:worker_a").is_some());
+    assert!(shell.read_with(visual, |shell, _| {
+        shell
+            .sidebar_model()
+            .groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .any(|row| row.workspace.is_so_owned())
+    }));
+    let refused = shell.update(visual, |shell, cx| {
+        let id = sorcar_core::WorkspaceId("so:worker_a".into());
+        shell.remove_workspace(&id, false, cx).is_err()
+    });
+    assert!(refused);
+}
 
 pub(super) fn init_git_repo() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");

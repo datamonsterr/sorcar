@@ -470,5 +470,6 @@ fn row_to_workspace(row: &rusqlite::Row<'_>) -> rusqlite::Result<Workspace> {
         is_main: is_main != 0,
         missing: missing != 0,
         unread: unread != 0,
+        so_owner: None,
     })
 }

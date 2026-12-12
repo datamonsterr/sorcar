@@ -1,4 +1,5 @@
 //! Desktop application entry point.
+mod bridge;
 mod runtime;
 
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use sorcar_core::{paths, store::Store};
 use sorcar_rpc::profile::Profile;
 use sorcar_terminal::daemon::endpoint_from;
 use sorcar_terminal::protocol::Endpoint;
+use sorcar_ui::model::bridge::SharedBridge;
 use sorcar_ui::model::terminal::TerminalHost;
 use sorcar_ui::views::shell::{Shell, TerminalSurfaceFactory};
 use sorcar_ui::views::terminal_ptyd::ptyd_surface_factory;
@@ -83,10 +85,18 @@ fn main() {
     };
     let (terminal_factory, terminal_notice) =
         build_terminal_factory(profile.dir(), ptyd_executable());
-    let _runtime = match runtime::EmbeddedRuntime::start(profile) {
+    let _runtime = match runtime::EmbeddedRuntime::start(profile.clone()) {
         Ok(runtime) => Some(runtime),
         Err(error) => {
             eprintln!("sorcar runtime failed to start: {error}");
+            None
+        }
+    };
+
+    let ui_bridge: Option<SharedBridge> = match bridge::RpcBridge::connect(&profile) {
+        Ok(bridge) => Some(Arc::new(bridge)),
+        Err(error) => {
+            eprintln!("sorcar: UI could not connect to the runtime: {error}");
             None
         }
     };
@@ -114,9 +124,13 @@ fn main() {
                 let store = store_for_app.clone();
                 let factory = Arc::clone(&terminal_factory);
                 let notice = terminal_notice.clone();
+                let ui_bridge = ui_bridge.clone();
                 cx.new(|cx| {
                     let mut shell = Shell::new_in(cx);
                     shell.set_terminal_surface_factory(factory);
+                    if let Some(bridge) = ui_bridge {
+                        shell.set_bridge(bridge, cx);
+                    }
                     if let Some(message) = notice {
                         shell.set_notice(message);
                     }

@@ -26,14 +26,19 @@ impl EmbeddedRuntime {
                         return;
                     }
                 };
-                let handle =
-                    match runtime.block_on(sorcar_runtime::RuntimeBuilder::new(profile).start()) {
-                        Ok(handle) => handle,
-                        Err(error) => {
-                            let _ = ready_tx.send(Err(error.to_string()));
-                            return;
-                        }
-                    };
+                let started = runtime.block_on(async move {
+                    sorcar_runtime::RuntimeBuilder::new(profile)
+                        .with_default_modules()?
+                        .start()
+                        .await
+                });
+                let handle = match started {
+                    Ok(handle) => handle,
+                    Err(error) => {
+                        let _ = ready_tx.send(Err(error.to_string()));
+                        return;
+                    }
+                };
                 let _ = ready_tx.send(Ok(()));
                 let _ = stopped.recv();
                 if let Err(error) = runtime.block_on(handle.shutdown()) {
@@ -86,5 +91,34 @@ mod tests {
         assert!(profile.runtime_json().exists());
         runtime.shutdown();
         assert!(!profile.runtime_json().exists());
+    }
+
+    #[test]
+    fn ui_001_app_runtime_serves_every_default_module() {
+        let directory = tempfile::tempdir().expect("temporary profile");
+        let profile = Profile::at(directory.path());
+        let runtime = EmbeddedRuntime::start(profile.clone()).expect("runtime starts");
+        let info = sorcar_rpc::discovery::read_live(&profile).expect("live runtime.json");
+        let status = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio")
+            .block_on(async {
+                let client = sorcar_rpc::client::Client::connect(&info).await?;
+                client.status().await
+            })
+            .expect("status.get");
+        let caps: Vec<String> =
+            serde_json::from_value(status["capabilities"].clone()).expect("capabilities array");
+        for cap in [
+            "orchestration.v1",
+            "chat.v1",
+            "account.v1",
+            "workspace.v1",
+            "terminal.v1",
+        ] {
+            assert!(caps.iter().any(|c| c == cap), "missing {cap} in {caps:?}");
+        }
+        runtime.shutdown();
     }
 }

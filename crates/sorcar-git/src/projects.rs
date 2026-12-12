@@ -128,6 +128,7 @@ fn register_folder_project(store: &Store, canonical: &Path) -> Result<Registered
         is_main: true,
         missing: false,
         unread: false,
+        so_owner: None,
     };
 
     store.insert_project(&project)?;
@@ -244,6 +245,7 @@ fn sync_repo_workspaces_with_entries(
                     is_main,
                     missing,
                     unread: prev.unread,
+                    so_owner: prev.so_owner.clone(),
                 }
             }
             None => Workspace {
@@ -260,6 +262,7 @@ fn sync_repo_workspaces_with_entries(
                 is_main,
                 missing,
                 unread: false,
+                so_owner: None,
             },
         };
         store.upsert_workspace(&updated)?;

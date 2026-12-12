@@ -1,13 +1,19 @@
 //! Main application shell view.
 mod actions;
+mod agents_wiring;
 mod content;
 mod listing;
-mod prompt_input;
+pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
+mod terminals;
 
 #[cfg(test)]
+mod terminals_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_agents;
 #[cfg(test)]
 mod tests_content;
 
@@ -22,6 +28,7 @@ use gpui::{
 use sorcar_core::store::Store;
 use sorcar_core::{ProjectId, Workspace, WorkspaceId};
 
+use crate::model::bridge::SharedBridge;
 use crate::model::files::{OsTrash, TrashBackend, TreeEntry};
 use crate::model::layout::{
     Layout, LayoutTreeExt, SplitDirection, Tab, TabId, TabKind, WorkspaceLayouts,
@@ -30,6 +37,8 @@ use crate::model::shell::palette::PaletteItem;
 use crate::model::shell::sidebar::{AgentState, SidebarModel};
 use crate::model::shell::theme::{Appearance, Palette, ThemeMode, resolve as resolve_theme};
 use crate::model::shell::toasts::Toasts;
+use crate::views::board::BoardView;
+use crate::views::chat::ChatView;
 use crate::views::diff::DiffView;
 use crate::views::editor::EditorView;
 use crate::views::palette::{PaletteEvent, PaletteOverlay};
@@ -101,6 +110,8 @@ pub(crate) fn tab_kind_key(kind: &TabKind) -> &'static str {
         TabKind::Editor { .. } => "editor",
         TabKind::Diff { .. } => "diff",
         TabKind::SourceControl => "source_control",
+        TabKind::Chat { .. } => "chat",
+        TabKind::Board { .. } => "board",
         TabKind::Placeholder => "placeholder",
     }
 }
@@ -122,6 +133,7 @@ pub struct Shell {
     pub(crate) workspace_id: String,
     pub(crate) store: Option<Rc<Store>>,
     pub(crate) sidebar: SidebarModel,
+    pub(crate) so_workspaces: Vec<Workspace>,
     pub(crate) agent_states: BTreeMap<WorkspaceId, AgentState>,
     pub(crate) sidebar_prompt: SidebarPrompt,
     pub(crate) prompt_input: Option<Entity<InlineTextInput>>,
@@ -134,6 +146,9 @@ pub struct Shell {
     pub(crate) editor_placeholders: BTreeMap<TabId, String>,
     pub(crate) diffs: BTreeMap<TabId, Entity<DiffView>>,
     pub(crate) terminals: BTreeMap<TabId, Entity<TerminalPane>>,
+    pub(crate) bridge: Option<SharedBridge>,
+    pub(crate) chats: BTreeMap<TabId, Entity<ChatView>>,
+    pub(crate) boards: BTreeMap<TabId, Entity<BoardView>>,
     pub(crate) source_control: Option<Entity<SourceControlPanel>>,
     pub(crate) source_control_sub: Option<Subscription>,
     pub(crate) source_control_dirty: bool,
@@ -175,6 +190,7 @@ impl Shell {
             workspace_id: "default".into(),
             store: None,
             sidebar: SidebarModel::default(),
+            so_workspaces: Vec::new(),
             agent_states: BTreeMap::new(),
             sidebar_prompt: SidebarPrompt::None,
             prompt_input: None,
@@ -187,6 +203,9 @@ impl Shell {
             editor_placeholders: BTreeMap::new(),
             diffs: BTreeMap::new(),
             terminals: BTreeMap::new(),
+            bridge: None,
+            chats: BTreeMap::new(),
+            boards: BTreeMap::new(),
             source_control: None,
             source_control_sub: None,
             source_control_dirty: false,

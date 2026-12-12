@@ -51,6 +51,18 @@ pub enum TabKind {
     },
     /// Source control view.
     SourceControl,
+    /// Agent chat (an SO run); `None` until the first message starts it.
+    Chat {
+        /// Chat id from `chat.start`.
+        chat_id: Option<String>,
+        /// Workspace path the chat runs in.
+        cwd: String,
+    },
+    /// Orchestration board for one run; `None` shows the run picker.
+    Board {
+        /// Orchestration run id.
+        run_id: Option<String>,
+    },
     /// Empty pane placeholder.
     Placeholder,
 }

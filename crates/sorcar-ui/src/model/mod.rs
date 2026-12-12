@@ -2,6 +2,9 @@
 //!
 //! Nothing under `model` may use gpui; views in [`crate::views`] render these models.
 
+pub mod board;
+pub mod bridge;
+pub mod chat;
 pub mod editor;
 pub mod files;
 pub mod highlight;

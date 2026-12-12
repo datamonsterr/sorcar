@@ -76,6 +76,10 @@ pub enum Action {
     ZoomOut,
     /// Reset zoom.
     ZoomReset,
+    /// Open a new agent chat tab.
+    NewChat,
+    /// Open the orchestration board tab.
+    OpenBoard,
 }
 /// Keybinding context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

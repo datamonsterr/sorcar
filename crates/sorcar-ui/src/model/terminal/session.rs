@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sorcar_terminal::client::PtydClient;
-use sorcar_terminal::emulator::Emulator;
+use sorcar_terminal::emulator::{Emulator, GridSnapshot};
 use sorcar_terminal::protocol::{TerminalInfo, TerminalState};
 
 use super::TerminalHost;
@@ -147,6 +147,13 @@ impl TerminalSession {
             .lock()
             .map(|inner| inner.emulator.visible_text())
             .unwrap_or_default()
+    }
+    /// Styled snapshot of the visible screen (scrollback text is omitted to keep repaints cheap).
+    pub fn grid(&self) -> Option<GridSnapshot> {
+        let inner = self.state.inner.lock().ok()?;
+        let mut snapshot = inner.emulator.snapshot();
+        snapshot.scrollback = Vec::new();
+        Some(snapshot)
     }
     /// Retained emulator scrollback lines, oldest first.
     pub fn scrollback(&self) -> Vec<String> {

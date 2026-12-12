@@ -129,6 +129,7 @@ acceptance = [
 ]
 headless = true
 parity = "oracle"
+status = "done"
 priority = "p1"
 
 [[feature]]

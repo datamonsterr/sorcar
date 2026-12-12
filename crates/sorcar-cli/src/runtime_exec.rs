@@ -2,10 +2,11 @@
 //! running runtime over JSON-RPC.
 
 use serde_json::{Map, Value, json};
-use sorcar_rpc::{CallOptions, Client, Profile, RpcError, discovery};
+use sorcar_rpc::{Client, Profile, RpcError, discovery};
 use sorcar_runtime::RuntimeBuilder;
 
 use crate::args::{CliError, FlagValue, ParsedArgs};
+use crate::compose;
 use crate::run::Executor;
 use crate::spec::CommandSpec;
 
@@ -57,7 +58,7 @@ impl Executor for RuntimeExecutor {
             obj.entry("cwd")
                 .or_insert_with(|| Value::String(cwd.to_string_lossy().into_owned()));
         }
-        self.rt.block_on(call(&profile, method, params))
+        self.rt.block_on(call(&profile, spec.path, method, params))
     }
 }
 
@@ -80,13 +81,18 @@ async fn serve(profile: Profile) -> Result<Value, CliError> {
     Ok(json!({ "runtimeId": info.runtime_id, "stopped": true }))
 }
 
-async fn call(profile: &Profile, method: &str, params: Value) -> Result<Value, CliError> {
+async fn call(
+    profile: &Profile,
+    path: &[&str],
+    method: &str,
+    params: Value,
+) -> Result<Value, CliError> {
     let info = discovery::read_live(profile).map_err(from_rpc)?;
     let client = Client::connect(&info).await.map_err(from_rpc)?;
-    client
-        .call(method, params, CallOptions::default())
-        .await
-        .map_err(from_rpc)
+    match compose::run(&client, path, method, params.clone()).await {
+        Some(outcome) => outcome,
+        None => compose::rpc(&client, method, params).await,
+    }
 }
 
 /// Turns validated flags into an RPC params object: `--x v` -> `{"x": "v"}`, switches -> `true`.
