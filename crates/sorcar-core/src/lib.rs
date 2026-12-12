@@ -14,7 +14,8 @@ pub mod types;
 
 pub use error::{CoreError, ErrorCode};
 pub use ids::{
-    ChatId, DispatchId, MessageId, RequestId, RunId, SoRunId, SoSessionId, TaskId, TerminalHandle,
+    ChatId, DispatchId, GateId, MessageId, RequestId, RunId, SoEventId, SoRunId, SoSessionId,
+    TaskId, TerminalHandle,
 };
 pub use store::selector_suggestions;
 pub use types::{

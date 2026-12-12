@@ -142,6 +142,8 @@ string_ids!(
     /// qual_004_takes_task_id(RunId::new("run-1"));
     /// ```
     TaskId,
+    /// Decision gate ID.
+    GateId,
     /// Worker dispatch ID.
     DispatchId,
     /// Message ID, including a question or its reply.
@@ -152,6 +154,8 @@ string_ids!(
     SoRunId,
     /// SO session ID.
     SoSessionId,
+    /// SO event ID used for deduplication.
+    SoEventId,
     /// Agent chat ID.
     ChatId,
     /// Terminal handle.
@@ -176,10 +180,12 @@ mod tests {
 
         round_trip(RunId::new("run-1"), r#""run-1""#)?;
         round_trip(TaskId::new("task-1"), r#""task-1""#)?;
+        round_trip(GateId::new("gate-1"), r#""gate-1""#)?;
         round_trip(DispatchId::new("dispatch-1"), r#""dispatch-1""#)?;
         round_trip(MessageId::new("message-1"), r#""message-1""#)?;
         round_trip(RequestId::new("request-1"), r#""request-1""#)?;
         round_trip(SoRunId::new("so-1"), r#""so-1""#)?;
+        round_trip(SoEventId::new("event-1"), r#""event-1""#)?;
         round_trip(SoSessionId::new("session-1"), r#""session-1""#)?;
         round_trip(ChatId::new("chat-1"), r#""chat-1""#)?;
         round_trip(TerminalHandle::new("terminal-1"), r#""terminal-1""#)?;

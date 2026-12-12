@@ -1,5 +1,5 @@
 use rusqlite::{OptionalExtension, params};
-use sorcar_core::RequestId;
+use sorcar_core::{RequestId, SoEventId};
 
 use crate::error::Result;
 
@@ -43,7 +43,7 @@ impl<'c> OrchStore<'c> {
 
     /// Records `event_id` in `orch_seen_events` if new, returning `true` when inserted and
     /// `false` if it was already seen.
-    pub fn mark_event_seen(&self, event_id: &str, created_at: i64) -> Result<bool> {
+    pub fn mark_event_seen(&self, event_id: &SoEventId, created_at: i64) -> Result<bool> {
         let changes = self.conn.execute(
             "INSERT OR IGNORE INTO orch_seen_events (event_id, created_at) VALUES (?1, ?2)",
             params![event_id, created_at],

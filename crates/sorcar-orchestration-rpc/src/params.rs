@@ -281,7 +281,7 @@ pub(crate) fn parse_gate_create(map: &Map<String, Value>) -> Result<GateCreateIn
 
 pub(crate) fn parse_gate_resolve(map: &Map<String, Value>) -> Result<GateResolveInput, RpcError> {
     Ok(GateResolveInput {
-        id: req_string_any(map, &["id", "gate", "gate-id"], "id")?,
+        id: req_string_any(map, &["id", "gate", "gate-id"], "id")?.into(),
         resolution: req_string_any(map, &["resolution", "answer"], "resolution")?,
     })
 }

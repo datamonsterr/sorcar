@@ -23,7 +23,7 @@ fn setup() -> (Orch, FakeBackend) {
 
 fn ev(so_run: &str, kind: &str, data: serde_json::Value) -> SoEvent {
     SoEvent {
-        id: format!("ev_{}", uuid::Uuid::new_v4().simple()),
+        id: format!("ev_{}", uuid::Uuid::new_v4().simple()).into(),
         session_id: "so_sess_1".into(),
         run_id: Some(so_run.into()),
         ts_ms: 1,

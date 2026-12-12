@@ -6,7 +6,7 @@ mod tests;
 use std::collections::{HashSet, VecDeque};
 
 use rusqlite::Connection;
-use sorcar_core::{RunId, TaskId};
+use sorcar_core::{GateId, RunId, TaskId};
 
 use crate::error::{OrchError, Result, codes};
 use crate::model::{DispatchStatus, Gate, GateStatus, Task, TaskStatus, new_id, now_ms, prefix};
@@ -272,7 +272,7 @@ pub fn create_gate(
         .ok_or_else(|| OrchError::not_found(format!("Task {task_id} not found")))?;
 
     let gate = Gate {
-        id: new_id(prefix::GATE),
+        id: new_id(prefix::GATE).into(),
         run_id: task.run_id.clone(),
         task_id: task.id.clone(),
         question,
@@ -297,7 +297,7 @@ pub fn create_gate(
 /// Replaying the same answer succeeds idempotently; a different answer fails with
 /// [`codes::ANSWER_CONFLICT`]. Once all pending gates for a `blocked` task are resolved, the task
 /// moves to `ready` if its dependencies are met (or `pending` otherwise).
-pub fn resolve_gate(conn: &Connection, gate_id: &str, resolution: &str) -> Result<Gate> {
+pub fn resolve_gate(conn: &Connection, gate_id: &GateId, resolution: &str) -> Result<Gate> {
     let store = OrchStore::new(conn);
     let mut gate = store
         .get_gate(gate_id)?

@@ -231,7 +231,7 @@ fn store_gates_requests_seen_events_and_app_kv() {
         .unwrap();
 
     let mut gate = Gate {
-        id: "gate_1".to_string(),
+        id: "gate_1".into(),
         run_id: "run_1".into(),
         task_id: "task_1".into(),
         question: "Proceed?".to_string(),
@@ -241,7 +241,7 @@ fn store_gates_requests_seen_events_and_app_kv() {
         created_at: 100,
     };
     store.insert_gate(&gate).unwrap();
-    assert_eq!(store.get_gate("gate_1").unwrap(), Some(gate.clone()));
+    assert_eq!(store.get_gate(&gate.id).unwrap(), Some(gate.clone()));
     assert_eq!(
         store.list_gates_for_task(&"task_1".into()).unwrap().len(),
         1
@@ -250,7 +250,7 @@ fn store_gates_requests_seen_events_and_app_kv() {
     gate.status = GateStatus::Resolved;
     gate.resolution = Some("yes".to_string());
     store.update_gate(&gate).unwrap();
-    assert_eq!(store.get_gate("gate_1").unwrap(), Some(gate));
+    assert_eq!(store.get_gate(&gate.id).unwrap(), Some(gate));
 
     let req = RequestRecord {
         request_id: "req_1".into(),
@@ -262,8 +262,9 @@ fn store_gates_requests_seen_events_and_app_kv() {
     store.put_request(&req).unwrap();
     assert_eq!(store.get_request(&"req_1".into()).unwrap(), Some(req));
 
-    assert!(store.mark_event_seen("evt_1", 100).unwrap());
-    assert!(!store.mark_event_seen("evt_1", 101).unwrap());
+    let event_id = "evt_1".into();
+    assert!(store.mark_event_seen(&event_id, 100).unwrap());
+    assert!(!store.mark_event_seen(&event_id, 101).unwrap());
 
     assert_eq!(store.get_app("default_run:coord").unwrap(), None);
     store.set_app("default_run:coord", "run_1").unwrap();

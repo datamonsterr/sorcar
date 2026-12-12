@@ -7,11 +7,12 @@
 //! ("unless the whole operation is one serialised mutation").
 //!
 //! Lock order: store, then sessions, then operator. Never take the store lock while holding a
-//! session lock.
+//! session lock. `OrderedMutex` checks this order in debug builds.
 
 mod board;
 mod events;
 mod mail;
+mod ordered;
 mod review;
 mod state;
 mod tasks;
@@ -29,13 +30,15 @@ use std::sync::{Arc, Weak};
 use rusqlite::Connection;
 use sorcar_core::store::Store;
 use sorcar_core::{DispatchId, RunId, SoSessionId};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::{Mutex, Notify};
 
 use crate::backend::{SoBackend, SoError, SoEvent, SoSession};
 use crate::error::{OrchError, Result};
 use crate::model::Run;
 use crate::store::OrchStore;
+
+use self::ordered::{Level, OrderedMutex};
 
 pub use types::*;
 
@@ -51,9 +54,9 @@ pub const WAIT_DEFAULT_MS: u64 = 600_000;
 /// Coordinator/worker orchestration over an SO backend. See the module docs.
 pub struct Orchestrator<B: SoBackend> {
     backend: B,
-    store: Mutex<Store>,
-    sessions: Mutex<HashMap<RunId, Arc<B::Session>>>,
-    operator: Mutex<Option<Arc<B::Session>>>,
+    store: OrderedMutex<Store>,
+    sessions: OrderedMutex<HashMap<RunId, Arc<B::Session>>>,
+    operator: OrderedMutex<Option<Arc<B::Session>>>,
     inbox: Notify,
     answers: Notify,
     inbox_wakes: AtomicU64,
@@ -72,9 +75,9 @@ impl<B: SoBackend> Orchestrator<B> {
     pub fn new(backend: B, store: Store) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             backend,
-            store: Mutex::new(store),
-            sessions: Mutex::new(HashMap::new()),
-            operator: Mutex::new(None),
+            store: OrderedMutex::new(Level::Store, store),
+            sessions: OrderedMutex::new(Level::Sessions, HashMap::new()),
+            operator: OrderedMutex::new(Level::Operator, None),
             inbox: Notify::new(),
             answers: Notify::new(),
             inbox_wakes: AtomicU64::new(0),
