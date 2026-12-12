@@ -27,13 +27,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use rusqlite::Connection;
-use serde_json::json;
 use sorcar_core::store::Store;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Mutex, Notify};
 
 use crate::backend::{SoBackend, SoError, SoEvent, SoSession};
-use crate::error::{OrchError, Result, codes};
+use crate::error::{OrchError, Result};
 use crate::model::Run;
 use crate::store::OrchStore;
 
@@ -172,7 +171,7 @@ impl<B: SoBackend> Orchestrator<B> {
 /// Maps an SO failure to `so_error`, keeping SO's message unchanged (ORCH-030) and its numeric
 /// code in `data.soCode`.
 pub(crate) fn so_error(e: SoError) -> OrchError {
-    OrchError::new(codes::SO_ERROR, e.message).with_data(json!({ "soCode": e.code }))
+    e.into()
 }
 
 /// Resolves `--run`, defaulting to the newest run (ORCH-001).

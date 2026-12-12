@@ -89,6 +89,7 @@ impl SoTestEnv {
         config.report.key_file = no_key.to_string_lossy().into_owned();
         // The supervisor strips its children's environment; keep coverage profiles flowing.
         config.accounts.pass_env = vec!["LLVM_PROFILE_FILE".into()];
+        config.notifications.desktop = false;
         Self {
             shared: Arc::new(Shared {
                 env,

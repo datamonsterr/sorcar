@@ -8,17 +8,30 @@ mod workers;
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sorcar_core::store::Store;
 
-use crate::backend::{SoEvent, SoEventKind};
+use crate::backend::{SO_DEPTH_LIMIT, SoError, SoEvent, SoEventKind};
 use crate::engine::types::*;
-use crate::engine::{COORDINATOR, Orchestrator};
+use crate::engine::{COORDINATOR, Orchestrator, so_error};
+use crate::error::codes;
 use crate::fake::FakeBackend;
 use crate::model::{Dispatch, Message, Run, Task};
 use crate::store::OrchStore;
 
 type Orch = Arc<Orchestrator<FakeBackend>>;
+
+#[test]
+fn qual_001_rpc_error_keeps_so_message_and_code() {
+    let err = so_error(SoError::Rpc {
+        code: SO_DEPTH_LIMIT,
+        message: "too deep".into(),
+    });
+
+    assert_eq!(err.code, codes::SO_ERROR);
+    assert_eq!(err.message, "too deep");
+    assert_eq!(err.data, Some(json!({ "soCode": SO_DEPTH_LIMIT })));
+}
 
 fn setup() -> (Orch, FakeBackend) {
     let fake = FakeBackend::new();

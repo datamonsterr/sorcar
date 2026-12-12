@@ -135,11 +135,7 @@ fn init_supervisor_engine(
 ) -> Result<Arc<Orchestrator<SupervisorBackend>>, RpcError> {
     let store = Store::open(db_path(profile_dir))
         .map_err(|e| map_orch_error(OrchError::new(codes::STORE, e.to_string())))?;
-    let backend = SupervisorBackend::from_env().map_err(|e| {
-        map_orch_error(
-            OrchError::new(codes::SO_ERROR, e.message).with_data(json!({ "soCode": e.code })),
-        )
-    })?;
+    let backend = SupervisorBackend::from_env().map_err(|err| map_orch_error(err.into()))?;
     let engine = Orchestrator::new(backend, store);
     {
         let mut guard = status.lock().unwrap_or_else(|e| e.into_inner());

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use so_core::proto::{GetRunParams, ListRunsParams, SpawnParams};
 use so_core::{EventType, Isolation};
+use sorcar_so::session::SupervisorBackend;
 use sorcar_so::testing::{PROMPT, SoTestEnv, WAIT_TIMEOUT, finishing_script};
 use sorcar_so::{SoConnection, SoError, SoEvent};
 use tokio::sync::broadcast::Receiver;
@@ -49,6 +50,22 @@ fn is_finish_of(run_id: &str) -> impl FnMut(&SoEvent) -> bool + '_ {
         matches!(ev, SoEvent::Run(e)
             if e.event_type == EventType::RunFinished && e.run_id.as_deref() == Some(run_id))
     }
+}
+
+#[tokio::test]
+async fn qual_001_config_opens_scoped_and_operator_sessions() {
+    let env = SoTestEnv::new();
+    env.start_supervisor().await.unwrap();
+    let backend = SupervisorBackend::from_config(&env.so_config_failing_spawn());
+
+    let session = backend.open_session(env.repo()).await.unwrap();
+    assert!(!session.session_id().is_empty());
+    assert!(session.take_events().is_some());
+
+    let operator = backend.operator().await.unwrap();
+    let error = operator.get_run("missing-run", false).await.unwrap_err();
+    assert!(error.is_not_found(), "{error}");
+    env.stop_supervisor().await;
 }
 
 #[tokio::test]

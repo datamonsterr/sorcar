@@ -11,20 +11,20 @@ mod support;
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, METHOD_ASK_PARENT};
 use sorcar_orchestration::backend::{
-    SO_DEPTH_LIMIT, SoBackend, SoEventKind, SoIsolation, SoMessageKind, SoRunState, SoSession,
+    SO_DEPTH_LIMIT, SoEventKind, SoIsolation, SoMessageKind, SoRunState,
 };
+use sorcar_so::testing::{expect_stdin, script};
 use support::{
-    Env, assert_rpc_code, expect_stdin, idle_script, ok_script, turn, wait_event, wait_run_info,
-    wait_state_event,
+    Env, assert_rpc_code, idle_script, ok_script, turn, wait_event, wait_run_info, wait_state_event,
 };
 
 #[tokio::test]
 async fn so_backend_spawn_isolation_none_finishes_with_summary() {
     let env = Env::new();
     env.account("claude-a", 2, &ok_script(&[]));
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     assert!(!session.session_id().is_empty());
 
     let mut events = session.take_events().expect("first take_events succeeds");
@@ -57,7 +57,7 @@ async fn so_backend_spawn_isolation_none_finishes_with_summary() {
     assert_eq!(info.summary.as_deref(), Some("done"));
     assert!(info.worktree.is_none());
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
@@ -66,9 +66,9 @@ async fn so_backend_spawn_worktree_creates_so_branch() {
     let commit =
         json!({"shell": "git -c user.name=t -c user.email=t@e commit -q --allow-empty -m work"});
     env.account("claude-a", 2, &ok_script(&[commit]));
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events = session.take_events().unwrap();
 
     let receipt = session
@@ -101,16 +101,16 @@ async fn so_backend_spawn_worktree_creates_so_branch() {
         info.branch
     );
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn so_backend_ask_parent_and_answer() {
     let env = Env::new();
     env.account("claude-a", 2, &idle_script());
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events = session.take_events().unwrap();
 
     let receipt = session
@@ -119,7 +119,7 @@ async fn so_backend_ask_parent_and_answer() {
         .unwrap();
     wait_state_event(&mut events, &receipt.run_id, SoRunState::Running).await;
 
-    let run_client = env.as_run_client(&h, &receipt.run_id).await;
+    let run_client = env.as_run_client(&receipt.run_id).await;
     let asker = tokio::spawn(async move {
         run_client
             .call::<_, AskParentResult>(
@@ -161,7 +161,7 @@ async fn so_backend_ask_parent_and_answer() {
     .await;
 
     session.cancel(&receipt.run_id).await.unwrap();
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
@@ -181,13 +181,13 @@ async fn so_backend_review_diff_reject_and_accept() {
         "claude-a",
         2,
         &ok_script(&[first_commit]),
-        Some(&support::script(&resume_steps)),
+        Some(&script(&resume_steps)),
         None,
     );
 
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events = session.take_events().unwrap();
 
     let mut spec = env.spawn_spec("claude-a", SoIsolation::Worktree);
@@ -222,7 +222,7 @@ async fn so_backend_review_diff_reject_and_accept() {
     let accepted = session.accept(&receipt.run_id, true).await.unwrap();
     assert!(accepted.merged, "{accepted:?}");
     assert_eq!(
-        std::fs::read_to_string(env.repo.join("bar.txt")).unwrap(),
+        std::fs::read_to_string(env.inner.repo().join("bar.txt")).unwrap(),
         "bar"
     );
 
@@ -242,18 +242,18 @@ async fn so_backend_review_diff_reject_and_accept() {
     .await;
     assert_eq!(done.state, SoRunState::Succeeded);
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn so_backend_operator_accepts_other_session_run() {
     let env = Env::new();
     env.account("claude-a", 2, &ok_script(&[]));
-    let h = env.start().await;
-    let backend = env.backend(&h);
+    env.start().await;
+    let backend = env.backend();
 
-    let session_a = backend.open_session(&env.repo).await.unwrap();
-    let session_b = backend.open_session(&env.repo).await.unwrap();
+    let session_a = backend.open_session(env.inner.repo()).await.unwrap();
+    let session_b = backend.open_session(env.inner.repo()).await.unwrap();
     let operator = backend.operator().await.unwrap();
     assert!(operator.session_id().is_empty());
     let mut op_events = operator.take_events().unwrap();
@@ -282,16 +282,16 @@ async fn so_backend_operator_accepts_other_session_run() {
     .await;
     assert_eq!(info.session_id, session_b.session_id());
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn so_backend_cancel_stops_running_run() {
     let env = Env::new();
     env.account("claude-a", 2, &idle_script());
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events = session.take_events().unwrap();
 
     let receipt = session
@@ -313,16 +313,16 @@ async fn so_backend_cancel_stops_running_run() {
     .await;
     assert_eq!(info.state, SoRunState::Cancelled);
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn so_backend_depth_limit_returns_32001() {
     let env = Env::new();
     env.account("claude-a", 4, &idle_script());
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session0 = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session0 = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events0 = session0.take_events().unwrap();
 
     let r1 = session0
@@ -332,7 +332,7 @@ async fn so_backend_depth_limit_returns_32001() {
     wait_state_event(&mut events0, &r1.run_id, SoRunState::Running).await;
 
     let session1 = backend
-        .open_run_session(&env.repo, &r1.run_id, &env.run_token(&r1.run_id))
+        .open_run_session(env.inner.repo(), &r1.run_id, &env.run_token(&r1.run_id))
         .await
         .unwrap();
     let r2 = session1
@@ -343,7 +343,7 @@ async fn so_backend_depth_limit_returns_32001() {
     assert_eq!(session0.get_run(&r2.run_id, false).await.unwrap().depth, 2);
 
     let session2 = backend
-        .open_run_session(&env.repo, &r2.run_id, &env.run_token(&r2.run_id))
+        .open_run_session(env.inner.repo(), &r2.run_id, &env.run_token(&r2.run_id))
         .await
         .unwrap();
     let depth_err = session2
@@ -356,7 +356,7 @@ async fn so_backend_depth_limit_returns_32001() {
         ev.run_id.as_deref() == Some(r1.run_id.as_str()) && ev.kind == SoEventKind::RunFinished
     })
     .await;
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
@@ -370,12 +370,12 @@ async fn so_backend_send_message_resumes_finished_run() {
         "claude-a",
         2,
         &ok_script(&[]),
-        Some(&support::script(&resume_steps)),
+        Some(&script(&resume_steps)),
         None,
     );
-    let h = env.start().await;
-    let backend = env.backend(&h);
-    let session = backend.open_session(&env.repo).await.unwrap();
+    env.start().await;
+    let backend = env.backend();
+    let session = backend.open_session(env.inner.repo()).await.unwrap();
     let mut events = session.take_events().unwrap();
 
     let receipt = session
@@ -403,17 +403,15 @@ async fn so_backend_send_message_resumes_finished_run() {
     .await;
     assert_eq!(info.state, SoRunState::Succeeded);
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn so_backend_missing_socket_returns_error_without_code() {
     let env = Env::new();
-    let missing = env.inner.dir.path().join("missing.sock");
-    let backend = sorcar_orchestration::so_backend::SupervisorBackend::new(
-        so_supervisor::transport::Endpoint::new(missing),
-        env.inner.paths.clone(),
-    );
-    let err = backend.open_session(&env.repo).await.unwrap_err();
-    assert_eq!(err.code, None);
+    let config = env.inner.so_config_failing_spawn();
+    let backend =
+        sorcar_orchestration::so_backend::SupervisorBackend::new(config.endpoint, config.paths);
+    let err = backend.open_session(env.inner.repo()).await.unwrap_err();
+    assert_eq!(err.rpc_code(), None);
 }

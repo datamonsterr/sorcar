@@ -119,7 +119,11 @@ impl FakeBackend {
 
     /// Scripts the next `spawn` to fail with `code` and `message`.
     pub fn push_spawn_error(&self, code: Option<i64>, message: &str) {
-        self.push_spawn_result(Err(SoError::new(code, message)));
+        let error = match code {
+            Some(code) => SoError::rpc(code, message),
+            None => SoError::Other(message.into()),
+        };
+        self.push_spawn_result(Err(error));
     }
 
     /// Sets what `get_run(run_id)` returns.
@@ -137,7 +141,7 @@ impl FakeBackend {
     pub fn forget_run(&self, run_id: &str) {
         self.set_run_error(
             run_id,
-            SoError::new(Some(SO_NOT_FOUND), format!("run {run_id} not found")),
+            SoError::rpc(SO_NOT_FOUND, format!("run {run_id} not found")),
         );
     }
 
@@ -302,8 +306,8 @@ impl SoSession for FakeSession {
         data.get_runs.push((run_id.to_string(), diff));
         match data.runs.get(run_id) {
             Some(result) => result.clone(),
-            None => Err(SoError::new(
-                Some(SO_NOT_FOUND),
+            None => Err(SoError::rpc(
+                SO_NOT_FOUND,
                 format!("run {run_id} not found"),
             )),
         }

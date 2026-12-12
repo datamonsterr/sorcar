@@ -353,7 +353,7 @@ impl<B: SoBackend> Orchestrator<B> {
                 }
                 Err(e) if e.is_not_found() => {
                     let changed = self
-                        .with_store(|conn| mark_lost(conn, &d.id, &e.message))
+                        .with_store(|conn| mark_lost(conn, &d.id, &e.into_message()))
                         .await?;
                     if changed {
                         self.wake_inbox();

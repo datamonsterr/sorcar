@@ -7,6 +7,7 @@
     reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
 )]
 
+#[expect(dead_code, reason = "some helpers are only used in so_backend_e2e")]
 mod support;
 
 use std::future::Future;
@@ -16,7 +17,7 @@ use std::time::Duration;
 use serde_json::json;
 use so_core::proto::{AskParentParams, AskParentResult, METHOD_ASK_PARENT};
 use sorcar_core::store::Store;
-use sorcar_orchestration::backend::{SoBackend, SoRunState};
+use sorcar_orchestration::backend::SoRunState;
 use sorcar_orchestration::engine::Orchestrator;
 use sorcar_orchestration::engine::types::{
     AcceptInput, CheckInput, DispatchSelector, ReplyInput, RunCreateInput, TaskCancelInput,
@@ -28,8 +29,8 @@ use support::{Env, PROMPT, WAIT_TIMEOUT, idle_script, ok_script, wait_run_info};
 
 type Engine = Arc<Orchestrator<SupervisorBackend>>;
 
-fn open_engine(env: &Env, h: &so_supervisor::SupervisorHandle, store: Store) -> Engine {
-    Orchestrator::new(env.backend(h), store)
+fn open_engine(env: &Env, store: Store) -> Engine {
+    Orchestrator::new(env.backend(), store)
 }
 
 async fn setup_task(engine: &Engine, env: &Env) -> (String, String) {
@@ -37,7 +38,7 @@ async fn setup_task(engine: &Engine, env: &Env) -> (String, String) {
         .run_create(RunCreateInput {
             objective: "e2e run".into(),
             from: Some("coord".into()),
-            cwd: Some(env.repo.display().to_string()),
+            cwd: Some(env.inner.repo().display().to_string()),
         })
         .await
         .unwrap();
@@ -100,8 +101,8 @@ async fn task_view_of(engine: &Engine, run_id: &str, task_id: &str) -> TaskView 
 async fn orch_005_e2e_worker_start_spawns_real_so_run() {
     let env = Env::new();
     env.account("claude-a", 2, &ok_script(&[]));
-    let h = env.start().await;
-    let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
+    env.start().await;
+    let engine = open_engine(&env, Store::open_in_memory().unwrap());
     let (run_id, task_id) = setup_task(&engine, &env).await;
 
     let receipt = engine
@@ -142,7 +143,7 @@ async fn orch_005_e2e_worker_start_spawns_real_so_run() {
             .any(|m| m.msg_type == MessageType::WorkerDone)
     );
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
@@ -151,8 +152,8 @@ async fn orch_007_e2e_worktree_new_records_so_branch() {
     let commit =
         json!({"shell": "git -c user.name=t -c user.email=t@e commit -q --allow-empty -m work"});
     env.account("claude-a", 2, &ok_script(&[commit]));
-    let h = env.start().await;
-    let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
+    env.start().await;
+    let engine = open_engine(&env, Store::open_in_memory().unwrap());
     let (run_id, task_id) = setup_task(&engine, &env).await;
 
     let receipt = engine
@@ -185,15 +186,15 @@ async fn orch_007_e2e_worktree_new_records_so_branch() {
     let view = task_view_of(&engine, &run_id, &task_id).await;
     assert_eq!(view.branch, dispatch.branch);
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn orch_013_e2e_ask_parent_reaches_inbox_and_reply_answers() {
     let env = Env::new();
     env.account("claude-a", 2, &idle_script());
-    let h = env.start().await;
-    let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
+    env.start().await;
+    let engine = open_engine(&env, Store::open_in_memory().unwrap());
     let (run_id, task_id) = setup_task(&engine, &env).await;
 
     let receipt = engine
@@ -214,7 +215,7 @@ async fn orch_013_e2e_ask_parent_reaches_inbox_and_reply_answers() {
     })
     .await;
 
-    let run_client = env.as_run_client(&h, &receipt.so_run_id).await;
+    let run_client = env.as_run_client(&receipt.so_run_id).await;
     let asker = tokio::spawn(async move {
         run_client
             .call::<_, AskParentResult>(
@@ -271,7 +272,7 @@ async fn orch_013_e2e_ask_parent_reaches_inbox_and_reply_answers() {
         })
         .await
         .unwrap();
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
@@ -281,8 +282,8 @@ async fn orch_018_e2e_review_gate_pending_review_then_accept() {
         "shell": "printf 'hello' > feature.txt && git add feature.txt && git -c user.name=t -c user.email=t@e commit -q -m feature"
     });
     env.account("claude-a", 2, &ok_script(&[commit]));
-    let h = env.start().await;
-    let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
+    env.start().await;
+    let engine = open_engine(&env, Store::open_in_memory().unwrap());
     let (run_id, task_id) = setup_task(&engine, &env).await;
 
     let receipt = engine
@@ -333,22 +334,22 @@ async fn orch_018_e2e_review_gate_pending_review_then_accept() {
         .unwrap();
     assert!(accepted.merged, "{accepted:?}");
     assert_eq!(
-        std::fs::read_to_string(env.repo.join("feature.txt")).unwrap(),
+        std::fs::read_to_string(env.inner.repo().join("feature.txt")).unwrap(),
         "hello"
     );
 
     let done = task_view_of(&engine, &run_id, &task_id).await;
     assert_eq!(done.task.status, TaskStatus::Completed);
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn orch_025_e2e_cancel_fails_task() {
     let env = Env::new();
     env.account("claude-a", 2, &idle_script());
-    let h = env.start().await;
-    let engine = open_engine(&env, &h, Store::open_in_memory().unwrap());
+    env.start().await;
+    let engine = open_engine(&env, Store::open_in_memory().unwrap());
     let (run_id, task_id) = setup_task(&engine, &env).await;
 
     let receipt = engine
@@ -379,7 +380,7 @@ async fn orch_025_e2e_cancel_fails_task() {
     assert_eq!(cancelled.status, TaskStatus::Failed);
     assert_eq!(cancelled.result.as_deref(), Some("cancelled"));
 
-    let op = env.backend(&h).operator().await.unwrap();
+    let op = env.backend().operator().await.unwrap();
     let info = wait_run_info(&op, &receipt.so_run_id, "cancelled", |i| {
         i.state == SoRunState::Cancelled
     })
@@ -390,21 +391,21 @@ async fn orch_025_e2e_cancel_fails_task() {
     assert_eq!(dispatch.status, DispatchStatus::Failed);
     assert_eq!(dispatch.so_state, "cancelled");
 
-    h.shutdown().await;
+    env.stop().await;
 }
 
 #[tokio::test]
 async fn orch_028_e2e_reconcile_after_restart() {
     let env = Env::new();
-    let marker = env.inner.dir.path().join("allow-finish");
+    let marker = env.inner.dir().join("allow-finish");
     let wait_for_marker = json!({
         "shell": format!("while [ ! -f '{}' ]; do sleep 0.02; done", marker.display())
     });
     env.account("claude-a", 2, &ok_script(&[wait_for_marker]));
-    let h = env.start().await;
+    env.start().await;
 
-    let db_path = env.inner.dir.path().join("sorcar.db");
-    let engine_a = open_engine(&env, &h, Store::open(&db_path).unwrap());
+    let db_path = env.inner.dir().join("sorcar.db");
+    let engine_a = open_engine(&env, Store::open(&db_path).unwrap());
     let (run_id, task_id) = setup_task(&engine_a, &env).await;
 
     let receipt = engine_a
@@ -429,7 +430,7 @@ async fn orch_028_e2e_reconcile_after_restart() {
     drop(engine_a);
     std::fs::write(&marker, "go").unwrap();
 
-    let op = env.backend(&h).operator().await.unwrap();
+    let op = env.backend().operator().await.unwrap();
     wait_run_info(&op, &receipt.so_run_id, "succeeded", |i| {
         i.state == SoRunState::Succeeded
     })
@@ -437,7 +438,7 @@ async fn orch_028_e2e_reconcile_after_restart() {
     drop(op);
 
     // Restart: new engine over the same store settles via the operator connection.
-    let engine_b = open_engine(&env, &h, Store::open(&db_path).unwrap());
+    let engine_b = open_engine(&env, Store::open(&db_path).unwrap());
     let report = engine_b.reconcile().await.unwrap();
     assert_eq!(report.settled, vec![receipt.dispatch_id.clone()]);
     assert!(report.lost.is_empty());
@@ -451,5 +452,5 @@ async fn orch_028_e2e_reconcile_after_restart() {
     assert_eq!(dispatch.status, DispatchStatus::Completed);
     assert_eq!(dispatch.so_state, "succeeded");
 
-    h.shutdown().await;
+    env.stop().await;
 }
