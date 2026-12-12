@@ -75,6 +75,10 @@ pub struct HighlightState {
     pub string_quote: Option<char>,
 }
 /// Tokenize one line and return spans and updated multiline state.
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub fn highlight_line(
     lang: Language,
     mut state: HighlightState,
@@ -245,7 +249,6 @@ fn is_keyword(lang: Language, w: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     #[test]
     fn edit_012_all_supported_languages_match_recorded_fixtures() {
         let paths = [

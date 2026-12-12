@@ -1,5 +1,4 @@
 //! GPUI shell tests: layout, drag-and-drop, sidebar, keybindings, palette, and terminal passthrough.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::any::Any;
 use std::fs;

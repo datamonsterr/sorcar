@@ -2,11 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use super::schema::{Feature, Status};
+use super::schema::{Feature, Parity, Status};
+use crate::allowlist::Violation;
 
 /// Result of matching the catalogue against the workspace's tests.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Outcome {
+pub(super) struct Outcome {
     /// Matching tests per feature, in catalogue order.
     pub tests: Vec<(String, Vec<String>)>,
     /// Done features without a matching test.
@@ -19,7 +20,7 @@ pub struct Outcome {
 
 impl Outcome {
     /// Fails on any missing, orphan or ignored test.
-    pub fn verdict(&self) -> Result<(), String> {
+    pub(super) fn verdict(&self) -> Result<(), String> {
         let mut problems: Vec<String> = Vec::new();
         for id in &self.missing {
             let prefix = super::schema::test_prefix(id);
@@ -44,7 +45,7 @@ impl Outcome {
 }
 
 /// Matches tests to features by the last path segment of each test name.
-pub fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> Outcome {
+pub(super) fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> Outcome {
     let ids: BTreeSet<&str> = features.iter().map(|f| f.id.as_str()).collect();
     let mut outcome = Outcome {
         ignored: ignored.to_vec(),
@@ -73,7 +74,7 @@ pub fn evaluate(features: &[Feature], tests: &[String], ignored: &[String]) -> O
 }
 
 /// The feature ID a test name claims, if it starts with `<area>_<nnn>_` (`ws_001_x` -> `WS-001`).
-pub fn feature_id_of(test: &str) -> Option<String> {
+pub(super) fn feature_id_of(test: &str) -> Option<String> {
     let mut parts = test.splitn(3, '_');
     let area = parts.next()?;
     let num = parts.next()?;
@@ -88,12 +89,66 @@ fn short_name(test: &str) -> &str {
 }
 
 /// Extracts test names from libtest `--list --format terse` output (`name: test`).
-pub fn parse_test_list(output: &str) -> Vec<String> {
+pub(super) fn parse_test_list(output: &str) -> Vec<String> {
     output
         .lines()
         .filter_map(|line| line.strip_suffix(": test"))
         .map(str::to_string)
         .collect()
+}
+
+/// Checks that every `done` feature with `parity = "oracle"` has both
+/// `parity/<ID>/cases.jsonl` and a `<id>_oracle_replay*` test.
+pub(super) fn check_oracle(
+    features: &[Feature],
+    tests: &[String],
+    has_recording: impl Fn(&str) -> bool,
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for feature in features {
+        if feature.status != Status::Done || feature.parity != Parity::Oracle {
+            continue;
+        }
+        let recording_ok = has_recording(&feature.id);
+        let replay_prefix = format!("{}oracle_replay", feature.test_prefix());
+        let replay_ok = tests
+            .iter()
+            .any(|t| short_name(t).starts_with(&replay_prefix));
+        let mut missing = Vec::new();
+        if !recording_ok {
+            missing.push(format!("parity/{}/cases.jsonl", feature.id));
+        }
+        if !replay_ok {
+            missing.push(format!("test `{replay_prefix}*`"));
+        }
+        if !missing.is_empty() {
+            violations.push(Violation::new(
+                feature.id.clone(),
+                format!(
+                    "{} is done with parity=oracle but is missing {}",
+                    feature.id,
+                    missing.join(" and ")
+                ),
+            ));
+        }
+    }
+    violations
+}
+
+/// Combines the test-ratchet outcome with the oracle-parity check into a single verdict.
+pub(super) fn merge_verdicts(outcome: &Outcome, oracle: Result<(), String>) -> Result<(), String> {
+    let mut errors = Vec::new();
+    if let Err(err) = outcome.verdict() {
+        errors.push(err);
+    }
+    if let Err(err) = oracle {
+        errors.push(err);
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 #[cfg(test)]
@@ -166,5 +221,77 @@ mod tests {
         assert_eq!(feature_id_of("ws_01_x"), None);
         assert_eq!(feature_id_of("parses_terse_list_output"), None);
         assert_eq!(feature_id_of("steps_run_in_order"), None);
+    }
+
+    fn done_oracle_git() -> Vec<Feature> {
+        let toml = SAMPLE
+            .replace("WS-001", "GIT-001")
+            .replace("parity = \"spec\"", "parity = \"oracle\"");
+        parse_all(&src(&format!("{toml}status = \"done\"\n"))).unwrap()
+    }
+
+    #[test]
+    fn qual_045_done_oracle_feature_without_recording_names_the_missing_file() {
+        let features = done_oracle_git();
+        let tests = names(&["a::git_001_oracle_replay_basic"]);
+        let violations = check_oracle(&features, &tests, |_| false);
+        let allowlist = crate::allowlist::Allowlist::default();
+        let err = merge_verdicts(
+            &evaluate(&features, &tests, &[]),
+            allowlist.check("oracle-parity", &violations),
+        )
+        .unwrap_err();
+        assert!(err.contains("parity/GIT-001/cases.jsonl"), "{err}");
+    }
+
+    #[test]
+    fn qual_045_done_oracle_feature_without_replay_test_fails() {
+        let features = done_oracle_git();
+        let tests = names(&["a::git_001_status"]);
+        let violations = check_oracle(&features, &tests, |id| id == "GIT-001");
+        let allowlist = crate::allowlist::Allowlist::default();
+        let err = allowlist.check("oracle-parity", &violations).unwrap_err();
+        assert!(err.contains("git_001_oracle_replay"), "{err}");
+    }
+
+    #[test]
+    fn qual_045_recording_and_replay_test_pass() {
+        let features = done_oracle_git();
+        let tests = names(&["a::git_001_oracle_replay"]);
+        let violations = check_oracle(&features, &tests, |id| id == "GIT-001");
+        assert!(violations.is_empty(), "{violations:?}");
+        let allowlist = crate::allowlist::Allowlist::default();
+        assert!(
+            merge_verdicts(
+                &evaluate(&features, &tests, &[]),
+                allowlist.check("oracle-parity", &violations),
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn qual_045_planned_or_spec_features_need_no_recording() {
+        let planned_oracle = SAMPLE.replace("parity = \"spec\"", "parity = \"oracle\"");
+        let done_spec = format!("{}status = \"done\"\n", SAMPLE.replace("WS-001", "UI-002"));
+        let sources = vec![
+            ("a.toml".to_string(), planned_oracle),
+            ("b.toml".to_string(), done_spec),
+        ];
+        let features = parse_all(&sources).unwrap();
+        let violations = check_oracle(&features, &[], |_| false);
+        assert!(violations.is_empty(), "{violations:?}");
+    }
+
+    #[test]
+    fn qual_045_stale_allowlist_entry_fails() {
+        let features = done_oracle_git();
+        let tests = names(&["a::git_001_oracle_replay"]);
+        let violations = check_oracle(&features, &tests, |id| id == "GIT-001");
+        let allowlist =
+            crate::allowlist::Allowlist::parse("xtask/allow/oracle-parity.txt", "GIT-001\n")
+                .unwrap();
+        let err = allowlist.check("oracle-parity", &violations).unwrap_err();
+        assert!(err.contains("stale entry `GIT-001`"), "{err}");
     }
 }

@@ -4,7 +4,8 @@
     missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
-    clippy::panic
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
 )]
 
 //! Shared setup for `SupervisorBackend` end-to-end tests against an in-process SO supervisor.
@@ -22,7 +23,9 @@ use so_supervisor::transport::Endpoint;
 use so_supervisor::{
     Supervisor, SupervisorClient, SupervisorHandle, SupervisorOptions, default_handlers,
 };
-pub use so_testkit::{TestEnv, WAIT_TIMEOUT, expect_stdin, first_turn, script, stdout_steps};
+pub(crate) use so_testkit::{
+    TestEnv, WAIT_TIMEOUT, expect_stdin, first_turn, script, stdout_steps,
+};
 use sorcar_orchestration::backend::{
     SoError, SoEvent, SoEventKind, SoIsolation, SoRunInfo, SoRunState, SoSession, SpawnSpec,
 };
@@ -30,10 +33,10 @@ use sorcar_orchestration::so_backend::{SupervisorBackend, SupervisorSession};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 /// Default prompt used by fake-harness scripts in this suite.
-pub const PROMPT: &str = "do the task";
+pub(crate) const PROMPT: &str = "do the task";
 
 /// Builds `fake-harness` from the `so-harness` manifest via `cargo metadata` into `<target>/so-fakes`.
-pub fn fake_harness() -> PathBuf {
+pub(crate) fn fake_harness() -> PathBuf {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(build_fake_harness).clone()
 }
@@ -111,7 +114,7 @@ fn build_fake_harness() -> PathBuf {
 }
 
 /// Runs `git` inside `dir`, asserting success and returning trimmed stdout.
-pub fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let out = so_supervisor::runs::worktree::git_command(dir)
         .args(args)
         .output()
@@ -125,29 +128,29 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 /// A successful turn after `PROMPT` was read on stdin.
-pub fn ok_script(extra_before: &[Value]) -> String {
+pub(crate) fn ok_script(extra_before: &[Value]) -> String {
     so_testkit::ok_script(PROMPT, extra_before)
 }
 
 /// A run that reads `PROMPT` and then waits to be cancelled or messaged.
-pub fn idle_script() -> String {
+pub(crate) fn idle_script() -> String {
     script(&[expect_stdin(PROMPT), json!({"stdout": first_turn()[0]})])
 }
 
 /// A fake-harness turn built from the recorded Claude transcript.
-pub fn turn() -> Vec<Value> {
+pub(crate) fn turn() -> Vec<Value> {
     stdout_steps(&first_turn())
 }
 
 /// Isolated temp environment with a git repository, fake accounts, and an in-process supervisor.
-pub struct Env {
+pub(crate) struct Env {
     pub inner: TestEnv,
     pub repo: PathBuf,
     pub config: Config,
 }
 
 impl Env {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let inner = TestEnv::new();
         let repo = inner.dir.path().join("repo");
         std::fs::create_dir_all(&repo).unwrap();
@@ -182,12 +185,12 @@ impl Env {
     }
 
     /// Writes a claude fake account replaying `script_text`.
-    pub fn account(&self, name: &str, cap: u32, script_text: &str) {
+    pub(crate) fn account(&self, name: &str, cap: u32, script_text: &str) {
         self.account_resumable(name, cap, script_text, None, None);
     }
 
     /// Writes a claude fake account with optional `--resume` and `--fork-session` scripts.
-    pub fn account_resumable(
+    pub(crate) fn account_resumable(
         &self,
         name: &str,
         cap: u32,
@@ -232,7 +235,7 @@ impl Env {
     }
 
     /// Starts an in-process supervisor against this environment.
-    pub async fn start(&self) -> SupervisorHandle {
+    pub(crate) async fn start(&self) -> SupervisorHandle {
         let host = HostEnv {
             home: self.inner.home.clone(),
             path_var: Some("/usr/bin:/bin".into()),
@@ -252,12 +255,12 @@ impl Env {
     }
 
     /// Creates a `SupervisorBackend` pointed at the running supervisor.
-    pub fn backend(&self, h: &SupervisorHandle) -> SupervisorBackend {
+    pub(crate) fn backend(&self, h: &SupervisorHandle) -> SupervisorBackend {
         SupervisorBackend::new(Endpoint::new(h.socket_path()), self.inner.paths.clone())
     }
 
     /// Default `SpawnSpec` targeting `account` in `self.repo`.
-    pub fn spawn_spec(&self, account: &str, isolation: SoIsolation) -> SpawnSpec {
+    pub(crate) fn spawn_spec(&self, account: &str, isolation: SoIsolation) -> SpawnSpec {
         SpawnSpec {
             prompt: PROMPT.into(),
             harness: Some("claude".into()),
@@ -274,12 +277,16 @@ impl Env {
     }
 
     /// Reads the live RPC token for `run_id` from `<paths.run_dir(run_id)>/rpc-token`.
-    pub fn run_token(&self, run_id: &str) -> String {
+    pub(crate) fn run_token(&self, run_id: &str) -> String {
         std::fs::read_to_string(self.inner.paths.run_dir(run_id).join("rpc-token")).unwrap()
     }
 
     /// Opens a raw `SupervisorClient` authenticated as `run_id` via its `rpc-token`.
-    pub async fn as_run_client(&self, h: &SupervisorHandle, run_id: &str) -> SupervisorClient {
+    pub(crate) async fn as_run_client(
+        &self,
+        h: &SupervisorHandle,
+        run_id: &str,
+    ) -> SupervisorClient {
         let token = self.run_token(run_id);
         let client = SupervisorClient::connect(h.socket_path()).await.unwrap();
         let _: HelloResult = client
@@ -302,7 +309,7 @@ impl Env {
 }
 
 /// Waits on `events` until `pred` matches an event, failing on timeout or channel close.
-pub async fn wait_event<F>(
+pub(crate) async fn wait_event<F>(
     events: &mut UnboundedReceiver<SoEvent>,
     desc: &str,
     mut pred: F,
@@ -323,7 +330,7 @@ where
 }
 
 /// Waits for a `StateChanged` event putting `run_id` into `state`.
-pub async fn wait_state_event(
+pub(crate) async fn wait_state_event(
     events: &mut UnboundedReceiver<SoEvent>,
     run_id: &str,
     state: SoRunState,
@@ -338,7 +345,7 @@ pub async fn wait_state_event(
 }
 
 /// Polls `session.get_run(run_id, false)` until `pred` returns `true`.
-pub async fn wait_run_info<F>(
+pub(crate) async fn wait_run_info<F>(
     session: &SupervisorSession,
     run_id: &str,
     desc: &str,
@@ -363,7 +370,7 @@ where
 }
 
 /// Asserts that `res` is a `SoError` with JSON-RPC error code `code`.
-pub fn assert_rpc_code<T: std::fmt::Debug>(res: Result<T, SoError>, code: i64) {
+pub(crate) fn assert_rpc_code<T: std::fmt::Debug>(res: Result<T, SoError>, code: i64) {
     let err = res.expect_err("expected SoError");
     assert_eq!(err.code, Some(code), "unexpected error: {err:?}");
 }

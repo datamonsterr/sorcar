@@ -58,6 +58,10 @@ fn engine_res<T>(res: Result<T, OrchError>) -> Result<T, RpcError> {
     res.map_err(map_orch_error)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub(crate) fn register_all<B: SoBackend>(
     registry: &mut Registry,
     inner: &Arc<ModuleInner<B>>,

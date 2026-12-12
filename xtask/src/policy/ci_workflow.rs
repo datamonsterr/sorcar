@@ -9,29 +9,35 @@ use super::{Report, Violation};
 use crate::ci::{Options, STEPS, Step};
 
 /// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
-pub const LINT_STEPS: [Step; 8] = [
+pub(super) const LINT_STEPS: [Step; 14] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
+    Step::Manifest,
+    Step::DocRefs,
+    Step::Rules,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
 ];
 
 /// The aggregate job branch protection requires.
-pub const CI_OK: &str = "ci-ok";
+pub(super) const CI_OK: &str = "ci-ok";
 
 /// The job that decides whether a pull request touches more than prose (output `code`).
-pub const CHANGES: &str = "changes";
+pub(super) const CHANGES: &str = "changes";
 
 /// Files of a docs-only pull request, as the `grep -E` pattern of the `changes` job: the paths
 /// the other pull-request workflows ignore (`workflow::PR_PATHS_IGNORE`).
-pub const DOCS_ONLY_PATTERN: &str = r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$";
+pub(super) const DOCS_ONLY_PATTERN: &str = r"^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$";
 
 /// The condition a build job needs so a docs-only pull request skips it.
-pub const CODE_CHANGED: &str = "needs.changes.outputs.code == 'true'";
+pub(super) const CODE_CHANGED: &str = "needs.changes.outputs.code == 'true'";
 
 /// Every OS a job runs on (`runs-on`, expanded through `matrix.os`).
 fn oses(job: &Value) -> Vec<String> {
@@ -91,7 +97,11 @@ fn truthy(v: Option<&Value>) -> bool {
 }
 
 /// Checks `ci.yml`.
-pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
+pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
     let doc = parse(file, text)?;
     let mut r = Report::new(file, text);
     let all = jobs(&doc);
@@ -237,7 +247,7 @@ pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
             }
         }
     }
-    for os in ["macos", "windows"] {
+    for os in ["ubuntu", "macos", "windows"] {
         if !tested_oses.iter().any(|o| o.contains(os)) {
             r.at(
                 "jobs:",
@@ -359,7 +369,7 @@ jobs:
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny,dup-types,spawn,allow-attrs,manifest,doc-refs,rules
       - if: always()
         run: sccache --show-stats
   test-linux:
@@ -603,5 +613,27 @@ jobs:
             .unwrap()
             .1;
         assert!(gate_steps(os_job).unwrap().contains(&Step::Clippy));
+    }
+
+    #[test]
+    fn qual_031_gate_matrix_needs_all_three_oses() {
+        let no_ubuntu = good().replace(
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test,",
+            "    runs-on: freebsd-latest\n    steps:\n      - run: cargo xtask ci --only test,",
+        );
+        assert_eq!(
+            one(&no_ubuntu),
+            "ci.yml:8: os-matrix: no job runs the tests on ubuntu"
+        );
+        let no_macos = good().replace("macos-latest, ", "");
+        assert_eq!(
+            one(&no_macos),
+            "ci.yml:8: os-matrix: no job runs the tests on macos"
+        );
+        let no_windows = good().replace(", windows-latest", "");
+        assert_eq!(
+            one(&no_windows),
+            "ci.yml:8: os-matrix: no job runs the tests on windows"
+        );
     }
 }

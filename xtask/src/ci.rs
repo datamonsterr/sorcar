@@ -13,16 +13,25 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::{build_env, changed, features, layering, lint_size, policy, util};
+use crate::{
+    allow_attrs, build_env, changed, doc_refs, dup_types, features, layering, lint_size, manifest,
+    policy, rules, spawn, util,
+};
 
 /// One gate step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
+pub(crate) enum Step {
     BuildEnv,
     CiPolicy,
     Fmt,
     LintSize,
     Layering,
+    DupTypes,
+    Spawn,
+    AllowAttrs,
+    Manifest,
+    DocRefs,
+    Rules,
     Clippy,
     ClippyWindows,
     Deny,
@@ -33,12 +42,18 @@ pub enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub const STEPS: [Step; 11] = [
+pub(crate) const STEPS: [Step; 17] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
+    Step::Manifest,
+    Step::DocRefs,
+    Step::Rules,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
@@ -48,35 +63,47 @@ pub const STEPS: [Step; 11] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub const FAST_STEPS: [Step; 7] = [
+pub(crate) const FAST_STEPS: [Step; 13] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::DupTypes,
+    Step::Spawn,
+    Step::AllowAttrs,
+    Step::Manifest,
+    Step::DocRefs,
+    Step::Rules,
     Step::Clippy,
     Step::Test,
 ];
 
 /// Target of the `clippy-windows` step: Windows-only code checked from a Linux host.
-pub const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
+pub(crate) const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
 
 /// Crates `clippy-windows` leaves to the Windows job: gpui's Windows backend does not
 /// cross-check from Linux.
-pub const WINDOWS_CROSS_EXCLUDED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
+pub(crate) const WINDOWS_CROSS_EXCLUDED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
 
 /// `cargo deny` arguments. The inclusion graph of every duplicate is thousands of log lines.
-pub const DENY_ARGS: [&str; 3] = ["deny", "check", "--hide-inclusion-graph"];
+pub(crate) const DENY_ARGS: [&str; 3] = ["deny", "check", "--hide-inclusion-graph"];
 
 impl Step {
     /// Short name, as printed and as accepted by `--only` and `--skip`.
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Step::BuildEnv => "build-env",
             Step::CiPolicy => "ci-policy",
             Step::Fmt => "fmt",
             Step::LintSize => "lint-size",
             Step::Layering => "layering",
+            Step::DupTypes => "dup-types",
+            Step::Spawn => "spawn",
+            Step::AllowAttrs => "allow-attrs",
+            Step::Manifest => "manifest",
+            Step::DocRefs => "doc-refs",
+            Step::Rules => "rules",
             Step::Clippy => "clippy",
             Step::ClippyWindows => "clippy-windows",
             Step::Deny => "deny",
@@ -87,7 +114,7 @@ impl Step {
     }
 
     /// The step called `name`.
-    pub fn parse(name: &str) -> Result<Step, String> {
+    pub(crate) fn parse(name: &str) -> Result<Step, String> {
         STEPS.into_iter().find(|s| s.name() == name).ok_or_else(|| {
             let all: Vec<&str> = STEPS.iter().map(|s| s.name()).collect();
             format!("unknown step `{name}`; steps: {}", all.join(", "))
@@ -97,7 +124,7 @@ impl Step {
 
 /// Parsed `cargo xtask ci` options.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     /// `--only`: when set, only these steps run.
     pub only: Option<Vec<Step>>,
     /// `--skip`: these steps never run.
@@ -110,7 +137,7 @@ pub struct Options {
 
 impl Options {
     /// Parses the arguments after `ci`.
-    pub fn parse(args: &[String]) -> Result<Options, String> {
+    pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
         let mut opts = Options::default();
         let mut it = args.iter();
         while let Some(arg) = it.next() {
@@ -140,7 +167,7 @@ impl Options {
     }
 
     /// The steps to run, in gate order.
-    pub fn selected(&self) -> Vec<Step> {
+    pub(crate) fn selected(&self) -> Vec<Step> {
         let base: &[Step] = if self.fast { &FAST_STEPS } else { &STEPS };
         base.iter()
             .copied()
@@ -151,7 +178,7 @@ impl Options {
 }
 
 /// Parses `a,b,c` into steps.
-pub fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
+pub(crate) fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
     list.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -161,7 +188,7 @@ pub fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
 
 /// What one step did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     /// The step.
     pub step: Step,
     /// `Err` with the reason when the step failed.
@@ -171,7 +198,7 @@ pub struct Outcome {
 }
 
 /// Runs every step with `run_one`, including those after a failure.
-pub fn run_all(
+pub(crate) fn run_all(
     steps: &[Step],
     mut run_one: impl FnMut(Step) -> Result<(), String>,
 ) -> Vec<Outcome> {
@@ -195,7 +222,7 @@ pub fn run_all(
 }
 
 /// The end-of-gate summary: one line per step, then the verdict.
-pub fn summary(outcomes: &[Outcome]) -> String {
+pub(crate) fn summary(outcomes: &[Outcome]) -> String {
     let mut out = String::from("gate summary:\n");
     for o in outcomes {
         let secs = o.duration.as_secs_f64();
@@ -227,7 +254,7 @@ fn failed_steps(outcomes: &[Outcome]) -> Vec<&'static str> {
 }
 
 /// Runs the selected steps, all of them, and fails at the end if any failed.
-pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let opts = Options::parse(args)?;
     let steps = opts.selected();
     if opts.list {
@@ -264,11 +291,11 @@ fn append_step_summary(markdown: &str) {
 }
 
 /// Where the `ci` nextest profile writes its JUnit report.
-pub const JUNIT_PATH: &str = "target/nextest/ci/junit.xml";
+pub(crate) const JUNIT_PATH: &str = "target/nextest/ci/junit.xml";
 
 /// The failed test cases of a nextest JUnit report, as `binary test`. Flaky tests that passed
 /// on a retry (`<flakyFailure>`) are not failures.
-pub fn junit_failures(xml: &str) -> Vec<String> {
+pub(crate) fn junit_failures(xml: &str) -> Vec<String> {
     let mut failures = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<testcase") {
@@ -335,6 +362,12 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Fmt => util::cargo(root, &["fmt", "--all", "--check"]),
         Step::LintSize => lint_size::run(root),
         Step::Layering => layering::run(root),
+        Step::DupTypes => dup_types::run(root),
+        Step::Spawn => spawn::run(root),
+        Step::AllowAttrs => allow_attrs::run(root),
+        Step::Manifest => manifest::run(root),
+        Step::DocRefs => doc_refs::run(root),
+        Step::Rules => rules::run(root),
         Step::Clippy => util::cargo(root, &clippy_args(None)),
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
@@ -379,11 +412,12 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
 }
 
 /// `cargo test --doc` arguments; every doctest runs even after one fails.
-pub const DOCTEST_ARGS: [&str; 5] = ["test", "--doc", "--workspace", "--locked", "--no-fail-fast"];
+pub(crate) const DOCTEST_ARGS: [&str; 5] =
+    ["test", "--doc", "--workspace", "--locked", "--no-fail-fast"];
 
 /// `cargo clippy` arguments, for the host or for a cross `target`. `--keep-going` checks
 /// every crate it can even after one has errors.
-pub fn clippy_args(target: Option<&str>) -> Vec<&str> {
+pub(crate) fn clippy_args(target: Option<&str>) -> Vec<&str> {
     let mut args = vec!["clippy", "--workspace", "--keep-going"];
     if let Some(target) = target {
         for krate in WINDOWS_CROSS_EXCLUDED {
@@ -398,7 +432,7 @@ pub fn clippy_args(target: Option<&str>) -> Vec<&str> {
 /// The test command, which runs every test even after one fails (`--no-fail-fast`).
 /// `packages` limits it to those crates (`--fast`); CI uses the `ci` nextest profile
 /// (JUnit report).
-pub fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<String> {
+pub(crate) fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<String> {
     let mut args: Vec<String> = if nextest {
         vec!["nextest".into(), "run".into()]
     } else {
@@ -461,6 +495,12 @@ mod tests {
                 "fmt",
                 "lint-size",
                 "layering",
+                "dup-types",
+                "spawn",
+                "allow-attrs",
+                "manifest",
+                "doc-refs",
+                "rules",
                 "clippy",
                 "clippy-windows",
                 "deny",
@@ -469,6 +509,22 @@ mod tests {
                 "features",
             ]
         );
+    }
+
+    #[test]
+    fn qual_032_readme_lists_gate_steps() {
+        let readme_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("README.md");
+        let text = std::fs::read_to_string(&readme_path).unwrap();
+        let (_, rest) = text.split_once("<!-- gate-steps -->").unwrap();
+        let (block, _) = rest.split_once("<!-- /gate-steps -->").unwrap();
+        let listed: Vec<&str> = block
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert_eq!(listed, names(&STEPS));
     }
 
     #[test]
@@ -500,6 +556,12 @@ mod tests {
                 "fmt",
                 "lint-size",
                 "layering",
+                "dup-types",
+                "spawn",
+                "allow-attrs",
+                "manifest",
+                "doc-refs",
+                "rules",
                 "clippy",
                 "test"
             ]

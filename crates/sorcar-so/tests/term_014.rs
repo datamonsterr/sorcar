@@ -1,5 +1,10 @@
 //! TERM-014: an agent launched in a terminal uses an SO account (`so exec <account> -- ...`).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::path::Path;
 

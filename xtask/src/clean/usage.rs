@@ -4,11 +4,12 @@ use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
 /// Lock files cargo holds while it builds in a target (or build) directory.
-pub const CARGO_LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+pub(crate) const CARGO_LOCKS: [&str; 3] =
+    [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
 
 /// Paths that running processes use: their cwd, open files and mapped files.
 #[derive(Debug, Clone, Default)]
-pub struct ProcessPaths {
+pub(crate) struct ProcessPaths {
     /// `None` when processes cannot be inspected: then everything counts as in use.
     paths: Option<Vec<PathBuf>>,
 }
@@ -16,17 +17,17 @@ pub struct ProcessPaths {
 impl ProcessPaths {
     /// A fixed set of paths (tests).
     #[cfg(test)]
-    pub fn from_paths(paths: Vec<PathBuf>) -> Self {
+    pub(crate) fn from_paths(paths: Vec<PathBuf>) -> Self {
         Self { paths: Some(paths) }
     }
 
     /// Unknown process state: every directory counts as in use.
-    pub fn unknown() -> Self {
+    pub(crate) fn unknown() -> Self {
         Self { paths: None }
     }
 
     /// Scans the running processes. Only Linux (`/proc`) is supported; elsewhere the state is unknown.
-    pub fn scan() -> Self {
+    pub(crate) fn scan() -> Self {
         if cfg!(target_os = "linux") {
             Self::from_proc(Path::new("/proc"))
         } else {
@@ -35,7 +36,7 @@ impl ProcessPaths {
     }
 
     /// Reads `<proc>/<pid>/{cwd,fd/*,maps}`. Processes that vanish or deny access are skipped.
-    pub fn from_proc(proc_root: &Path) -> Self {
+    pub(crate) fn from_proc(proc_root: &Path) -> Self {
         let Ok(entries) = std::fs::read_dir(proc_root) else {
             return Self::unknown();
         };
@@ -66,7 +67,7 @@ impl ProcessPaths {
     }
 
     /// True when any process uses `dir` or anything below it.
-    pub fn uses(&self, dir: &Path) -> bool {
+    pub(crate) fn uses(&self, dir: &Path) -> bool {
         match &self.paths {
             None => true,
             Some(paths) => paths.iter().any(|p| p.starts_with(dir)),
@@ -82,7 +83,7 @@ fn strip_deleted(path: PathBuf) -> PathBuf {
 }
 
 /// The file paths in a `/proc/<pid>/maps` listing (the sixth column, when absolute).
-pub fn parse_maps(maps: &str) -> Vec<PathBuf> {
+pub(crate) fn parse_maps(maps: &str) -> Vec<PathBuf> {
     maps.lines()
         .filter_map(|line| {
             let path = line.splitn(6, ' ').nth(5)?.trim_start();
@@ -93,7 +94,7 @@ pub fn parse_maps(maps: &str) -> Vec<PathBuf> {
 }
 
 /// True when a cargo process holds a build lock in `target` (its root, profile or triple dirs).
-pub fn cargo_lock_busy(target: &Path) -> bool {
+pub(crate) fn cargo_lock_busy(target: &Path) -> bool {
     let children = subdirs(target);
     let grandchildren: Vec<PathBuf> = children.iter().flat_map(|d| subdirs(d)).collect();
     std::iter::once(target.to_path_buf())
@@ -127,7 +128,7 @@ fn lock_held(lock: &Path) -> bool {
 }
 
 /// Worktree paths of live Orca workers, from `orca orchestration worker-list --environment local`.
-pub fn parse_orca_live(listing: &str) -> Vec<PathBuf> {
+pub(crate) fn parse_orca_live(listing: &str) -> Vec<PathBuf> {
     listing
         .lines()
         .filter(|line| line.split_whitespace().any(|f| f == "liveness=live"))
@@ -158,7 +159,7 @@ const SO_SETTLED: [&str; 12] = [
 ];
 
 /// Worktree-name suffixes (`-<last 8 hex of the run id>`) of active SO runs, from `so runs list`.
-pub fn parse_so_active(listing: &str) -> Vec<String> {
+pub(crate) fn parse_so_active(listing: &str) -> Vec<String> {
     listing
         .lines()
         .filter_map(|line| {
@@ -176,7 +177,7 @@ pub fn parse_so_active(listing: &str) -> Vec<String> {
 
 /// External agents that keep a worktree busy even when no process has it open right now.
 #[derive(Debug, Clone, Default)]
-pub struct Agents {
+pub(crate) struct Agents {
     /// Worktrees of live Orca workers.
     pub orca_live: Vec<PathBuf>,
     /// `-<suffix>` of active SO run worktrees.
@@ -185,7 +186,7 @@ pub struct Agents {
 
 impl Agents {
     /// Asks the `orca` and `so` CLIs when they are installed; a missing CLI contributes nothing.
-    pub fn query() -> Self {
+    pub(crate) fn query() -> Self {
         let run = |cmd: &str, args: &[&str]| {
             crate::util::command(cmd)
                 .args(args)
@@ -207,7 +208,7 @@ impl Agents {
 
     /// True when `worktree` is a live worker's worktree, one of its `<name>-worktrees/*` runs,
     /// or the worktree of an active SO run.
-    pub fn busy(&self, worktree: &Path) -> bool {
+    pub(crate) fn busy(&self, worktree: &Path) -> bool {
         let name = worktree
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())

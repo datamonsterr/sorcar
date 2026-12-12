@@ -145,11 +145,11 @@ impl Drop for Inner {
 }
 
 impl Inner {
-    pub fn lock(&self) -> MutexGuard<'_, HashMap<ChatId, Slot>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, HashMap<ChatId, Slot>> {
         self.chats.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn notify(&self, chat_id: &str, kind: ChangeKind) {
+    pub(crate) fn notify(&self, chat_id: &str, kind: ChangeKind) {
         // Nobody listening is fine.
         let _ = self.changes.send(ChatChange {
             chat_id: chat_id.to_string(),
@@ -158,7 +158,7 @@ impl Inner {
     }
 
     /// Writes the chat record from the session; `touch` also bumps the last activity time.
-    pub fn persist(&self, slot: &mut Slot, touch: bool) {
+    pub(crate) fn persist(&self, slot: &mut Slot, touch: bool) {
         let r = &mut slot.record;
         r.run_id = slot.session.run_id.clone();
         r.harness = slot.session.header.harness;
@@ -174,7 +174,7 @@ impl Inner {
     }
 
     /// Writes one user turn (new or with a new send state).
-    pub fn persist_turn(&self, slot: &Slot, turn_id: &str) {
+    pub(crate) fn persist_turn(&self, slot: &Slot, turn_id: &str) {
         let Some(turn) = slot.session.transcript.turn(turn_id) else {
             return;
         };
@@ -184,7 +184,7 @@ impl Inner {
     }
 
     /// Writes every user turn (after Stop marked some of them).
-    pub fn persist_all_turns(&self, slot: &Slot) {
+    pub(crate) fn persist_all_turns(&self, slot: &Slot) {
         for item in &slot.session.transcript.items {
             if let crate::transcript::Item::User(u) = item {
                 self.persist_turn(slot, &u.id);
@@ -192,7 +192,7 @@ impl Inner {
         }
     }
 
-    pub fn persist_queue(&self, slot: &Slot) {
+    pub(crate) fn persist_queue(&self, slot: &Slot) {
         if let Err(e) = self
             .store
             .set_queue(&slot.record.id, slot.session.composer.cards())
@@ -201,7 +201,7 @@ impl Inner {
         }
     }
 
-    pub fn next_id(&self, prefix: &str) -> String {
+    pub(crate) fn next_id(&self, prefix: &str) -> String {
         let n = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         format!("{prefix}-{}-{n}", uuid::Uuid::new_v4().simple())
     }

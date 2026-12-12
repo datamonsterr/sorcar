@@ -62,6 +62,10 @@ fn escalate_once(conn: &Connection, d: &mut Dispatch) -> Result<bool> {
 }
 
 /// Applies the store side of one event. Returns the follow-up and whether the inbox changed.
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn apply_event(conn: &Connection, event: &SoEvent) -> Result<(Followup, bool)> {
     let store = OrchStore::new(conn);
     if !store.mark_event_seen(&event.id, event.ts_ms)? {

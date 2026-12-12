@@ -1,5 +1,10 @@
 //! The local chat record (CHAT-010): store round trips and the merge with SO's transcript.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::json;

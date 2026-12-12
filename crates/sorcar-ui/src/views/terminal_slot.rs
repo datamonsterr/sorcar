@@ -466,7 +466,6 @@ pub fn terminal_placeholder(surface: &dyn TerminalSurface) -> AnyElement {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers as GpuiModifiers};

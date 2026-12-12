@@ -6,6 +6,10 @@ use crate::model::shell::theme::Palette;
 use crate::views::shell::{RightSidebarTab, Shell, SidebarPrompt};
 
 /// Renders the interactive left workspace sidebar wired to [`Shell`].
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub(crate) fn render_left_sidebar(
     shell: &Shell,
     theme: &Palette,
@@ -169,6 +173,10 @@ pub(crate) fn render_left_sidebar(
     root.into_any_element()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn render_sidebar_prompt(
     shell: &Shell,
     theme: &Palette,
@@ -406,6 +414,10 @@ pub(crate) fn render_right_sidebar(
         .into_any_element()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> AnyElement {
     let mut list = div()
         .id("right-explorer-body")

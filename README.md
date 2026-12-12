@@ -13,13 +13,17 @@ cargo xtask ci --list      # the steps; select with --only a,b / --skip a,b
 cargo xtask install-hooks  # fast gate before every `git push`, build cleanup after merge/checkout
 ```
 
-`cargo xtask ci` checks that build output is not in a temp dir and that the CI workflows and
-nextest configuration follow their rules (`ci-policy`), then runs fmt, the 600-line file cap, the
-gpui layering check, clippy (host, plus Windows for the headless crates), cargo-deny, the tests
-(cargo-nextest), the doctests and the feature-coverage check over [`features/*.toml`](features/).
-It never stops early: every step and every test runs, and the gate ends with a summary of all
-failed steps, so one run lists everything to fix. Install `cargo-deny` and `cargo-nextest` locally to run it in
-full. On Linux, gpui needs the system libraries listed in [the CI workflow](.github/workflows/ci.yml).
+The gate runs these steps in this order (generated from `cargo xtask ci --list`; a test keeps
+this list equal to the code):
+
+<!-- gate-steps -->
+build-env, ci-policy, fmt, lint-size, layering, dup-types, spawn, allow-attrs, manifest, doc-refs, rules, clippy, clippy-windows, deny, test, doctest, features
+<!-- /gate-steps -->
+
+Every step and every test runs, and the gate ends with a summary of all failed steps, so one run
+lists everything to fix. Install `cargo-deny` and `cargo-nextest` locally to run it in full. On
+Linux, gpui needs the system libraries listed in [the CI workflow](.github/workflows/ci.yml).
+Each prose rule and the check that enforces it is listed in [docs/rules.toml](docs/rules.toml).
 
 CI ([`ci.yml`](.github/workflows/ci.yml)) splits the gate into jobs that start together:
 `lint` and `test (ubuntu)` on every pull request, macOS and Windows tests once a pull request is
@@ -43,7 +47,7 @@ cargo xtask install-cleanup-timer    # hourly systemd user timer (Linux)
 
 See [ADR-0003](docs/adr/0003-build-cache-and-cleanup.md).
 
-## Reference clones (read-only)
+## Reference clones (read-only) <!-- not a rule -->
 
 - Orca: `~/dev/sorcar/refs/orca`
 - SO: `~/dev/sorcar/refs/so`

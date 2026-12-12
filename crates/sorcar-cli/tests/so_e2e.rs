@@ -1,7 +1,12 @@
 //! `sorcar` chat, orchestration, account and status commands against a real runtime
 //! (`sorcar serve`) and an in-process fake SO supervisor.
 #![cfg(unix)]
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 mod so_support;
 

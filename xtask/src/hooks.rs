@@ -6,13 +6,13 @@
 use std::path::Path;
 
 /// Directory holding the tracked hooks, relative to the workspace root.
-pub const HOOKS_DIR: &str = ".githooks";
+pub(crate) const HOOKS_DIR: &str = ".githooks";
 
 /// The hooks `install` requires.
-pub const HOOKS: [&str; 4] = ["pre-push", "commit-msg", "post-merge", "post-checkout"];
+pub(crate) const HOOKS: [&str; 4] = ["pre-push", "commit-msg", "post-merge", "post-checkout"];
 
 /// Sets `core.hooksPath` so every hook in [`HOOKS`] runs, in this and every other worktree.
-pub fn install(root: &Path) -> Result<(), String> {
+pub(crate) fn install(root: &Path) -> Result<(), String> {
     for name in HOOKS {
         let hook = root.join(HOOKS_DIR).join(name);
         if !hook.is_file() {

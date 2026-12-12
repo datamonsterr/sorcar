@@ -98,6 +98,10 @@ async fn frame_eof_and_truncation_handling() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 async fn term_009_transport_roundtrip_over_local_socket() {
     let dir = tempfile::tempdir().unwrap();
     let endpoint = unique_endpoint(&dir, "roundtrip");

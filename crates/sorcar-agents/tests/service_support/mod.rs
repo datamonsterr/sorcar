@@ -1,6 +1,12 @@
 //! Fixtures for the chat service tests: a real in-process SO supervisor (fake-harness
 //! accounts) plus a `ChatService` over a temp SQLite store.
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -19,10 +25,10 @@ use sorcar_so::testing::{
     result_msg, script, stdout_steps, write_executable,
 };
 
-pub use sorcar_so::testing::idle_script;
+pub(crate) use sorcar_so::testing::idle_script;
 
 /// A running supervisor, a service over it and the pieces tests poke at.
-pub struct Fx {
+pub(crate) struct Fx {
     pub env: SoTestEnv,
     pub conn: SoConnection,
     pub svc: ChatService,
@@ -31,7 +37,7 @@ pub struct Fx {
 
 impl Fx {
     /// Accounts `(name, script)` of harness claude (cap 4), then the supervisor and a service.
-    pub async fn new(accounts: &[(&str, String)]) -> Self {
+    pub(crate) async fn new(accounts: &[(&str, String)]) -> Self {
         let env = SoTestEnv::new();
         for (name, s) in accounts {
             env.write_account(name, "claude", 4, s);
@@ -40,7 +46,7 @@ impl Fx {
     }
 
     /// A service over an environment whose accounts are already written.
-    pub async fn with_env(env: SoTestEnv) -> Self {
+    pub(crate) async fn with_env(env: SoTestEnv) -> Self {
         env.start_supervisor().await.unwrap();
         let conn = SoConnection::new(env.so_config_failing_spawn());
         let db = tempfile::tempdir().unwrap();
@@ -50,18 +56,18 @@ impl Fx {
     }
 
     /// Another service over the same store file and supervisor, as after an app restart.
-    pub fn restarted(&self) -> (ChatService, SoConnection) {
+    pub(crate) fn restarted(&self) -> (ChatService, SoConnection) {
         let conn = SoConnection::new(self.env.so_config_failing_spawn());
         let store = ChatStore::open(self.db.path().join("chats.db")).unwrap();
         (ChatService::new(conn.clone(), store), conn)
     }
 
-    pub fn workspace(&self) -> String {
+    pub(crate) fn workspace(&self) -> String {
         self.env.repo().display().to_string()
     }
 
     /// A claude chat start request in the test repo.
-    pub fn req(&self, prompt: &str) -> ChatStartRequest {
+    pub(crate) fn req(&self, prompt: &str) -> ChatStartRequest {
         ChatStartRequest {
             workspace_path: self.workspace(),
             harness: Some("claude".into()),
@@ -70,7 +76,7 @@ impl Fx {
         }
     }
 
-    pub async fn run_view(&self, chat: &str) -> RunView {
+    pub(crate) async fn run_view(&self, chat: &str) -> RunView {
         let run = self.svc.run_id(chat).unwrap().expect("chat has a run");
         self.conn
             .get_run(GetRunParams {
@@ -84,7 +90,7 @@ impl Fx {
     }
 
     /// Argv of every launch of the account's fake harness, oldest first.
-    pub fn launches(&self, account: &str) -> Vec<Vec<String>> {
+    pub(crate) fn launches(&self, account: &str) -> Vec<Vec<String>> {
         log_records(&self.env, account)
             .iter()
             .filter_map(|v| {
@@ -98,7 +104,7 @@ impl Fx {
     }
 
     /// Every stdin line the account's fake harness read.
-    pub fn stdin_lines(&self, account: &str) -> Vec<String> {
+    pub(crate) fn stdin_lines(&self, account: &str) -> Vec<String> {
         log_records(&self.env, account)
             .iter()
             .filter_map(|v| v["stdin"].as_str().map(String::from))
@@ -117,7 +123,7 @@ fn log_records(env: &SoTestEnv, account: &str) -> Vec<Value> {
 }
 
 /// An account whose first launch replays `first` and whose resumed launches replay `resume`.
-pub fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
+pub(crate) fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
     let dir = env.dir();
     let first_p: PathBuf = dir.join(format!("{name}.first.jsonl"));
     let resume_p: PathBuf = dir.join(format!("{name}.resume.jsonl"));
@@ -136,24 +142,24 @@ pub fn write_resumable(env: &SoTestEnv, name: &str, first: &str, resume: &str) {
 }
 
 /// The claude turn fixture (a Bash tool call, its result, the reply "done") after the prompt.
-pub fn turn() -> Vec<Value> {
+pub(crate) fn turn() -> Vec<Value> {
     stdout_steps(&first_turn())
 }
 
 /// Reads one stdin line (whatever it is), then replays a full turn.
-pub fn any_then_turn() -> String {
+pub(crate) fn any_then_turn() -> String {
     let mut steps = vec![expect_stdin("")];
     steps.extend(turn());
     script(&steps)
 }
 
 /// Reads the prompt, then dies without a result: the run fails (not a quota failure).
-pub fn failing_script() -> String {
+pub(crate) fn failing_script() -> String {
     script(&[expect_stdin(PROMPT), json!({"exit": 1})])
 }
 
 /// Reads the prompt and ends on a claude usage limit.
-pub fn quota_script() -> String {
+pub(crate) fn quota_script() -> String {
     script(&[
         expect_stdin(PROMPT),
         json!({"stdout": init_msg()}),
@@ -161,12 +167,12 @@ pub fn quota_script() -> String {
     ])
 }
 
-pub fn finishing() -> String {
+pub(crate) fn finishing() -> String {
     finishing_script()
 }
 
 /// Polls the chat view until `pred` holds; panics with the last view after the timeout.
-pub async fn wait_view(
+pub(crate) async fn wait_view(
     svc: &ChatService,
     chat: &str,
     what: &str,
@@ -186,7 +192,11 @@ pub async fn wait_view(
     }
 }
 
-pub async fn wait_status(svc: &ChatService, chat: &str, status: ChatStatus) -> ChatViewModel {
+pub(crate) async fn wait_status(
+    svc: &ChatService,
+    chat: &str,
+    status: ChatStatus,
+) -> ChatViewModel {
     wait_view(svc, chat, &format!("status {status:?}"), |v| {
         v.status == status
     })
@@ -194,7 +204,7 @@ pub async fn wait_status(svc: &ChatService, chat: &str, status: ChatStatus) -> C
 }
 
 /// Polls an async condition (SO side effects) until it holds.
-pub async fn eventually<T, F, Fut>(what: &str, mut cond: F) -> T
+pub(crate) async fn eventually<T, F, Fut>(what: &str, mut cond: F) -> T
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,
@@ -209,7 +219,7 @@ where
     }
 }
 
-pub fn assistant_texts(v: &ChatViewModel) -> Vec<String> {
+pub(crate) fn assistant_texts(v: &ChatViewModel) -> Vec<String> {
     v.items
         .iter()
         .filter_map(|i| match i {
@@ -219,7 +229,7 @@ pub fn assistant_texts(v: &ChatViewModel) -> Vec<String> {
         .collect()
 }
 
-pub fn user_texts(v: &ChatViewModel) -> Vec<String> {
+pub(crate) fn user_texts(v: &ChatViewModel) -> Vec<String> {
     v.items
         .iter()
         .filter_map(|i| match i {

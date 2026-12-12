@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::util;
 
 /// Runs the check against cargo's resolved target and build directories.
-pub fn run(root: &Path) -> Result<(), String> {
+pub(crate) fn run(root: &Path) -> Result<(), String> {
     let json = util::cargo_output(root, &["metadata", "--format-version", "1", "--no-deps"])?;
     let meta: serde_json::Value =
         serde_json::from_str(&json).map_err(|e| format!("bad cargo metadata: {e}"))?;
@@ -30,7 +30,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 /// Temp roots on this machine.
-pub fn temp_roots() -> Vec<PathBuf> {
+pub(crate) fn temp_roots() -> Vec<PathBuf> {
     let mut roots = vec![std::env::temp_dir()];
     if cfg!(unix) {
         roots.push(PathBuf::from("/tmp"));
@@ -43,7 +43,7 @@ pub fn temp_roots() -> Vec<PathBuf> {
 }
 
 /// An error message when `dir` lies under one of `roots`.
-pub fn in_temp(dir: &Path, roots: &[PathBuf]) -> Option<String> {
+pub(crate) fn in_temp(dir: &Path, roots: &[PathBuf]) -> Option<String> {
     let resolved = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     // Both sides canonical: on macOS /tmp is a link to /private/tmp.
     let root = roots.iter().find(|r| {

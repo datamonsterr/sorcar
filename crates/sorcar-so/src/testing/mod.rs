@@ -4,7 +4,12 @@
 //! `so_testkit::fake_harness()` runs `cargo build -p so-harness --features test-support`, which
 //! cannot work from a workspace that merely depends on SO. [`build`] locates SO's checkout via
 //! `cargo metadata` and builds the binaries with `--manifest-path` instead.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 pub mod build;
 mod env;

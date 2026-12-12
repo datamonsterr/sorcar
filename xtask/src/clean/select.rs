@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 
 /// What a candidate directory is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+pub(crate) enum Kind {
     /// `<worktree>/target`. `gone` means the worktree itself no longer exists as a checkout.
     Worktree {
         /// The directory only holds leftover build output.
@@ -17,7 +17,7 @@ pub enum Kind {
 
 /// A build directory that may be removed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Candidate {
+pub(crate) struct Candidate {
     /// The directory to remove.
     pub path: PathBuf,
     /// The worktree it belongs to (for shared entries: the entry itself).
@@ -32,7 +32,7 @@ pub struct Candidate {
 
 /// Thresholds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Policy {
+pub(crate) struct Policy {
     /// A directory untouched for at least this long is idle.
     pub min_idle: Duration,
     /// Shared caches are pruned (oldest idle entry first) until they total at most this.
@@ -41,7 +41,7 @@ pub struct Policy {
 
 /// Why a directory is removed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Remove {
+pub(crate) enum Remove {
     /// Its worktree is gone.
     WorktreeGone,
     /// Not modified for `min_idle`.
@@ -52,7 +52,7 @@ pub enum Remove {
 
 /// Why a directory is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Keep {
+pub(crate) enum Keep {
     /// A process, cargo lock, Orca worker or SO run uses it. Never removed.
     InUse,
     /// Modified within `min_idle`.
@@ -63,7 +63,7 @@ pub enum Keep {
 
 /// The verdict for one candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     /// Delete it.
     Remove(Remove),
     /// Leave it.
@@ -71,7 +71,7 @@ pub enum Action {
 }
 
 /// Decides every candidate. `in_use` is consulted first and always wins.
-pub fn select(
+pub(crate) fn select(
     candidates: &[Candidate],
     in_use: &dyn Fn(&Candidate) -> bool,
     now: SystemTime,

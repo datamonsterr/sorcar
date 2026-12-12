@@ -1,6 +1,9 @@
 //! Unix integration tests for terminal launch and shell integration.
 #![cfg(unix)]
-#![allow(clippy::expect_used)]
+#![allow(
+    clippy::expect_used,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -84,7 +84,6 @@ pub fn ptyd_surface_factory(host: Arc<TerminalHost>) -> TerminalSurfaceFactory {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use sorcar_terminal::daemon::{SpecBuilder, serve};

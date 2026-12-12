@@ -1,6 +1,12 @@
 //! Shared fixture: a real detached `sorcar-ptyd` per test, killed on drop.
 
-#![allow(dead_code, clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    dead_code,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -13,20 +19,20 @@ use sorcar_terminal::protocol::{Endpoint, Event, SpawnRequest};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 /// Upper bound for any wait in these tests.
-pub const DEADLINE: Duration = Duration::from_secs(10);
+pub(crate) const DEADLINE: Duration = Duration::from_secs(10);
 
 #[cfg(windows)]
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// A daemon started for one test. Dropping it kills the daemon if the test did not shut it down.
-pub struct Fixture {
+pub(crate) struct Fixture {
     pub dir: tempfile::TempDir,
     pub endpoint: Endpoint,
     pub daemon_pid: u32,
 }
 
 impl Fixture {
-    pub async fn start() -> (Self, PtydClient) {
+    pub(crate) async fn start() -> (Self, PtydClient) {
         let dir = tempfile::tempdir().expect("tempdir");
         let endpoint = endpoint(dir.path());
         let client = PtydClient::connect_or_spawn(&endpoint, &daemon_exe(), DEADLINE)
@@ -40,12 +46,12 @@ impl Fixture {
         (fixture, client)
     }
 
-    pub async fn connect(&self) -> PtydClient {
+    pub(crate) async fn connect(&self) -> PtydClient {
         PtydClient::connect(&self.endpoint).await.expect("connect")
     }
 
     /// The workspace directory terminals start in (canonical, so `pwd` output matches).
-    pub fn workspace(&self) -> PathBuf {
+    pub(crate) fn workspace(&self) -> PathBuf {
         let path = self.dir.path().join("ws");
         std::fs::create_dir_all(&path).expect("workspace dir");
         dunce(path.canonicalize().expect("canonical"))
@@ -85,7 +91,12 @@ fn dunce(path: PathBuf) -> PathBuf {
 }
 
 /// A spawn request for `program args` in `cwd`.
-pub fn request(handle: &str, program: Option<&str>, args: &[&str], cwd: &Path) -> SpawnRequest {
+pub(crate) fn request(
+    handle: &str,
+    program: Option<&str>,
+    args: &[&str],
+    cwd: &Path,
+) -> SpawnRequest {
     SpawnRequest {
         handle: handle.to_owned(),
         program: program.map(str::to_owned),
@@ -99,7 +110,7 @@ pub fn request(handle: &str, program: Option<&str>, args: &[&str], cwd: &Path) -
 }
 
 /// An interactive shell request for this platform.
-pub fn shell(handle: &str, cwd: &Path) -> SpawnRequest {
+pub(crate) fn shell(handle: &str, cwd: &Path) -> SpawnRequest {
     if cfg!(windows) {
         request(handle, Some("cmd.exe"), &[], cwd)
     } else {
@@ -108,7 +119,7 @@ pub fn shell(handle: &str, cwd: &Path) -> SpawnRequest {
 }
 
 /// A one-shot shell command request (`sh -c` / `cmd /c`).
-pub fn command(handle: &str, script: &str, cwd: &Path) -> SpawnRequest {
+pub(crate) fn command(handle: &str, script: &str, cwd: &Path) -> SpawnRequest {
     if cfg!(windows) {
         request(handle, Some("cmd.exe"), &["/c", script], cwd)
     } else {
@@ -117,7 +128,7 @@ pub fn command(handle: &str, script: &str, cwd: &Path) -> SpawnRequest {
 }
 
 /// Polls `read` until the terminal's output contains `needle`.
-pub async fn wait_output(client: &PtydClient, handle: &str, needle: &str) -> String {
+pub(crate) async fn wait_output(client: &PtydClient, handle: &str, needle: &str) -> String {
     let deadline = Instant::now() + DEADLINE;
     loop {
         let read = client.read(handle, None).await.expect("read");
@@ -134,7 +145,10 @@ pub async fn wait_output(client: &PtydClient, handle: &str, needle: &str) -> Str
 }
 
 /// Waits for the next exit event of `handle`.
-pub async fn wait_exit(events: &mut UnboundedReceiver<TerminalEvent>, handle: &str) -> Option<i32> {
+pub(crate) async fn wait_exit(
+    events: &mut UnboundedReceiver<TerminalEvent>,
+    handle: &str,
+) -> Option<i32> {
     let wait = async {
         while let Some(event) = events.recv().await {
             if let (true, Event::Exit { code }) = (event.handle == handle, event.event) {
@@ -149,7 +163,7 @@ pub async fn wait_exit(events: &mut UnboundedReceiver<TerminalEvent>, handle: &s
 }
 
 /// Polls `check` until it holds.
-pub async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
+pub(crate) async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
     let deadline = Instant::now() + DEADLINE;
     while !check().await {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
@@ -159,7 +173,7 @@ pub async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
 
 /// Whether `pid` is a live (non-zombie) process.
 #[cfg(unix)]
-pub fn alive(pid: u32) -> bool {
+pub(crate) fn alive(pid: u32) -> bool {
     std::process::Command::new("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
         .output()

@@ -9,7 +9,7 @@ Status: accepted (2026-12-11). Numbers refer to `features/OPEN_QUESTIONS.md`.
 - **Coordinator = human board + agent chat** (Q13): the runtime is the single writer of the sorcar-owned task DAG; a human drives it through the board UI, and an agent chat can drive it through `sorcar orchestration`.
 - **PTYs live in `sorcar-ptyd`** (Q16): a detached child process owns PTYs; the app reattaches after restart; no live handover across versions.
 
-## Defaults (the recommendations in OPEN_QUESTIONS.md, until the user overrides)
+## Defaults (the recommendations in `features/OPEN_QUESTIONS.md`, until the user overrides)
 
 - sorcar owns the task DAG; each dispatch is one SO `spawn_agent` (Q1). One sorcar Run = one SO session connection (Q2).
 - SO is the only account source of truth; no Orca keychain/auto-switch; SO failover replaces auto-continue (Q6, Q7).
