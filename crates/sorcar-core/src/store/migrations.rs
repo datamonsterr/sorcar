@@ -163,8 +163,11 @@ mod tests {
         let conn = open_sqlite(&db, &["PRAGMA journal_mode = WAL;"], &TEST_MIGRATIONS).unwrap();
         let version: u32 = conn.pragma_query_one(None, "user_version").unwrap();
         assert_eq!(version, 2);
-        conn.execute("INSERT INTO items (id, val, extra) VALUES (1, 'a', 'b')", [])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO items (id, val, extra) VALUES (1, 'a', 'b')",
+            [],
+        )
+        .unwrap();
         drop(conn);
 
         // Reopen is a no-op and preserves existing data.

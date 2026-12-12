@@ -241,17 +241,7 @@ CREATE TABLE IF NOT EXISTS queue (
                 first_message, created_at, last_activity, unread, status)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             rusqlite::params![
-                "c-old",
-                "/w",
-                "Legacy",
-                "codex",
-                "acct",
-                "gpt",
-                "run-old",
-                "hello",
-                ts,
-                ts,
-                1i64,
+                "c-old", "/w", "Legacy", "codex", "acct", "gpt", "run-old", "hello", ts, ts, 1i64,
                 "waiting",
             ],
         )

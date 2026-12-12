@@ -16,7 +16,7 @@ test-fake = []
 
 [dependencies]
 sorcar-core.workspace = true
-sorcar-so = { path = "../sorcar-so" }
+sorcar-so.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,4 +29,4 @@ tempfile.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
 so-core.workspace = true
-sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+sorcar-so = { workspace = true, features = ["test-support"] }
