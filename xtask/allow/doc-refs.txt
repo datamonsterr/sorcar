@@ -21,7 +21,6 @@ features/quality.toml -> parity/orca.lock
 features/quality.toml -> xtask/allow/ignored-results.txt
 features/quality.toml -> xtask/allow/struct-size.txt
 features/quality.toml -> xtask/allow/test-sleeps.txt
-features/quality.toml -> xtask/allow/typed-ids.txt
 release-plz.toml -> ./CHANGELOG.md
 release-plz.toml -> CHANGELOG.md
 xtask/src/commit_lint.rs -> CHANGELOG.md
