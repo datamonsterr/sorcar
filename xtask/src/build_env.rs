@@ -45,7 +45,11 @@ pub fn temp_roots() -> Vec<PathBuf> {
 /// An error message when `dir` lies under one of `roots`.
 pub fn in_temp(dir: &Path, roots: &[PathBuf]) -> Option<String> {
     let resolved = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    let root = roots.iter().find(|r| resolved.starts_with(r))?;
+    // Both sides canonical: on macOS /tmp is a link to /private/tmp.
+    let root = roots.iter().find(|r| {
+        let canonical = r.canonicalize().unwrap_or_else(|_| r.to_path_buf());
+        resolved.starts_with(&canonical) || resolved.starts_with(r)
+    })?;
     Some(format!(
         "build output {} is inside the temp directory {}: unset CARGO_TARGET_DIR / \
          CARGO_BUILD_BUILD_DIR (keep the default target/) - see docs/adr/0003-build-cache-and-cleanup.md",
