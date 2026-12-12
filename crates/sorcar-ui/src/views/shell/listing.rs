@@ -7,8 +7,16 @@ use crate::model::files::{
     sort_tree_entries,
 };
 
+/// The canonical form of `path` as tabs store it. A path that no longer exists (the old side of
+/// a rename) is resolved through its parent, so it still matches the canonical path a tab
+/// recorded while the file existed (macOS `/var` is `/private/var`).
 pub(super) fn normalize_path_string(path: &Path) -> String {
-    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| {
+        match (path.parent().map(fs::canonicalize), path.file_name()) {
+            (Some(Ok(parent)), Some(name)) => parent.join(name),
+            _ => path.to_path_buf(),
+        }
+    });
     let s = resolved.to_string_lossy();
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_owned()
 }
@@ -94,5 +102,31 @@ pub(super) fn collect_files_recursive(
         } else {
             out.push(rel_str);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_009_missing_path_normalizes_through_its_canonical_parent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let real = dir.path().join("real");
+        fs::create_dir(&real).expect("mkdir");
+        #[cfg(unix)]
+        let via = {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&real, &link).expect("symlink");
+            link
+        };
+        #[cfg(not(unix))]
+        let via = real.clone();
+        let file = real.join("a.txt");
+        fs::write(&file, "x").expect("write");
+        let tab_path = normalize_path_string(&via.join("a.txt"));
+        fs::remove_file(&file).expect("remove");
+        // Gone now, as after a rename: still the same string as when it existed.
+        assert_eq!(normalize_path_string(&via.join("a.txt")), tab_path);
     }
 }
