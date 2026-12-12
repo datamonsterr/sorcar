@@ -113,9 +113,10 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
         .replace('\'', "''");
     let ps_cmd = format!(
         "$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '{pipe_name}', \
-         [System.IO.Pipes.PipeDirection]::InOut); $c.Connect(5000); \
-         $c.GetAccessControl().GetSecurityDescriptorSddlForm(\
-         [System.Security.AccessControl.AccessControlSections]::Access); $c.Dispose()"
+         [System.IO.Pipes.PipeDirection]::InOut); $c.Connect(5000); $acl = $c.GetAccessControl(); \
+         $acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access); \
+         $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | \
+         ForEach-Object {{ $_.IdentityReference.Value }}; $c.Dispose()"
     );
     // PSModulePath from a PowerShell 7 parent (the CI shell) points Windows PowerShell 5.1 at
     // modules it cannot load; let it build its own default.
@@ -129,7 +130,12 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
         return Err(format!("PowerShell pipe ACL read failed: {stderr}").into());
     }
 
-    let sddl = String::from_utf8(output.stdout)?.trim().to_string();
+    // First line: the DACL in SDDL; then the full SID of each access rule (SDDL abbreviates
+    // well-known accounts, e.g. `LA` for the built-in Administrator the CI runner uses).
+    let stdout = String::from_utf8(output.stdout)?;
+    let mut lines = stdout.lines().map(str::trim).filter(|l| !l.is_empty());
+    let sddl = lines.next().unwrap_or_default().to_string();
+    let rule_sids: Vec<&str> = lines.collect();
     let (flags, aces) = parse_sddl_dacl(&sddl)?;
     assert!(
         flags.contains('P'),
@@ -152,8 +158,9 @@ fn rpc_002_windows_pipe_dacl_grants_only_current_user() -> TestResult {
 
     let current_sid = SecurityIdentifier::get_current_user_sid()?.to_string();
     assert_eq!(
-        ace_parts[5], current_sid,
-        "expected ACE SID `{current_sid}` in `{sddl}`"
+        rule_sids,
+        [current_sid.as_str()],
+        "expected one rule for SID `{current_sid}` in `{sddl}`"
     );
 
     drop(listener);
