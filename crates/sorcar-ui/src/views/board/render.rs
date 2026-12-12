@@ -181,7 +181,7 @@ impl BoardView {
             .gap_1()
             .child(div().child(format!("Inbox ({})", inbox.len())));
         for msg in inbox {
-            let id = msg.id.clone();
+            let id = msg.id.to_string();
             let is_question = msg.msg_type == sorcar_orchestration::model::MessageType::Question;
             let mut item = div()
                 .flex()
