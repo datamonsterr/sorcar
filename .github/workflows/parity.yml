@@ -32,17 +32,18 @@ jobs:
         name: Read parity/orca.lock
         shell: bash
         run: |
-          for k in orca_repo orca_commit node rust_anything; do
+          for k in orca_repo orca_commit node pnpm rust_anything; do
             echo "$k=$(sed -n "s/^$k=//p" parity/orca.lock)" >> "$GITHUB_OUTPUT"
           done
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.lock.outputs.node }}
-      - name: Install rust-anything
+      - name: Install rust-anything and pnpm
         shell: bash
         env:
           VERSION: ${{ steps.lock.outputs.rust_anything }}
-        run: npm install --global "rust-anything@$VERSION"
+          PNPM: ${{ steps.lock.outputs.pnpm }}
+        run: npm install --global "rust-anything@$VERSION" "pnpm@$PNPM"
       - name: Check out Orca at the locked commit
         shell: bash
         env:
@@ -53,6 +54,12 @@ jobs:
           git -C "$RUNNER_TEMP/orca" remote add origin "$REPO"
           git -C "$RUNNER_TEMP/orca" fetch --quiet --depth 1 origin "$COMMIT"
           git -C "$RUNNER_TEMP/orca" checkout --quiet FETCH_HEAD
+      # Some drivers import Orca's npm dependencies (@xterm/headless for TERM-010/022).
+      # --ignore-scripts skips Electron's download; nothing recorded needs a native addon.
+      - name: Install Orca's dependencies
+        shell: bash
+        working-directory: ${{ runner.temp }}/orca
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Re-record and diff every unit
         shell: bash
         run: ORCA_DIR="$RUNNER_TEMP/orca" parity/record.sh --check
