@@ -27,7 +27,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
+sorcar-so = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 sorcar-git = { workspace = true, features = ["test-support"] }
