@@ -10,42 +10,7 @@ use uuid::Uuid;
 use crate::profile::Profile;
 use crate::proto::{ErrorCode, RpcError};
 
-/// Transport kind of a runtime endpoint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum EndpointKind {
-    /// Unix domain socket.
-    Unix,
-    /// Windows named pipe.
-    NamedPipe,
-}
-
-/// Transport endpoint advertised in `runtime.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Endpoint {
-    /// Transport mechanism.
-    pub kind: EndpointKind,
-    /// Socket path or named pipe name.
-    pub path: String,
-}
-
-impl Endpoint {
-    /// Constructs a Unix domain socket endpoint.
-    pub fn unix(path: impl Into<String>) -> Self {
-        Self {
-            kind: EndpointKind::Unix,
-            path: path.into(),
-        }
-    }
-
-    /// Constructs a Windows named pipe endpoint.
-    pub fn named_pipe(path: impl Into<String>) -> Self {
-        Self {
-            kind: EndpointKind::NamedPipe,
-            path: path.into(),
-        }
-    }
-}
+pub use crate::transport::{Endpoint, EndpointKind};
 
 /// Runtime discovery metadata written to `runtime.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

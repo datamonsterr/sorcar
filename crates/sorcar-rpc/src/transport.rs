@@ -2,9 +2,16 @@
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::discovery::{Endpoint, EndpointKind};
+mod endpoint;
+pub mod local;
+
+pub use endpoint::EndpointKind;
+
 use crate::profile::Profile;
 use crate::proto::{ErrorCode, RpcError};
+
+/// Local IPC endpoint advertised in runtime discovery, with a UTF-8 path.
+pub type Endpoint = endpoint::Endpoint<String>;
 
 /// Combined async read/write stream trait for IPC connections.
 pub trait AsyncStream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -18,19 +25,16 @@ pub type BoxedStream = Box<dyn AsyncStream>;
 ///
 /// On Windows, the named pipe uses a protected DACL granting `GENERIC_ALL` only to the current
 /// user's SID and rejects remote clients.
-pub struct Listener {
-    #[cfg(unix)]
-    inner: tokio::net::UnixListener,
+pub struct RuntimeListener {
+    inner: local::Listener,
     #[cfg(unix)]
     socket_path: std::path::PathBuf,
-    #[cfg(windows)]
-    server: interprocess::os::windows::named_pipe::tokio::PipeListener<
-        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
-        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
-    >,
 }
 
-impl Listener {
+/// Local IPC listener for runtime RPC.
+pub use RuntimeListener as Listener;
+
+impl RuntimeListener {
     /// Binds a local IPC listener for `profile` and `runtime_id`.
     ///
     /// On Unix, creates `<dir>/run` with mode `0700` if absent, refuses to start if an existing
@@ -56,29 +60,21 @@ impl Listener {
     /// Accepts the next incoming IPC connection.
     pub async fn accept(&mut self) -> Result<BoxedStream, RpcError> {
         #[cfg(unix)]
-        {
-            let (stream, _addr) = self.inner.accept().await.map_err(|e| {
-                RpcError::new(ErrorCode::Internal, format!("socket accept failed: {e}"))
-            })?;
-            Ok(Box::new(stream))
-        }
+        let medium = "socket";
         #[cfg(windows)]
-        {
-            let stream = self.server.accept().await.map_err(|e| {
-                RpcError::new(
-                    ErrorCode::Internal,
-                    format!("named pipe accept failed: {e}"),
-                )
-            })?;
-            Ok(Box::new(stream))
-        }
+        let medium = "named pipe";
+        self.inner
+            .accept()
+            .await
+            .map(local::Connection::into_boxed)
+            .map_err(|e| RpcError::new(ErrorCode::Internal, format!("{medium} accept failed: {e}")))
     }
 }
 
 #[cfg(unix)]
-impl Drop for Listener {
+impl Drop for RuntimeListener {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.socket_path);
+        let _ = std::fs::remove_file(&self.socket_path); // ignore: best-effort socket cleanup on drop
     }
 }
 
@@ -162,7 +158,7 @@ fn bind_unix(profile: &Profile) -> Result<(Listener, Endpoint), RpcError> {
         }
     }
 
-    let listener = tokio::net::UnixListener::bind(&socket_path).map_err(|e| {
+    let inner = local::Listener::bind_unix(&socket_path).map_err(|e| {
         RpcError::new(
             ErrorCode::Internal,
             format!("failed to bind socket {}: {e}", socket_path.display()),
@@ -177,13 +173,7 @@ fn bind_unix(profile: &Profile) -> Result<(Listener, Endpoint), RpcError> {
     })?;
 
     let endpoint = Endpoint::unix(socket_path.to_string_lossy().into_owned());
-    Ok((
-        Listener {
-            inner: listener,
-            socket_path,
-        },
-        endpoint,
-    ))
+    Ok((Listener { inner, socket_path }, endpoint))
 }
 
 #[cfg(windows)]
@@ -216,24 +206,15 @@ fn owner_only_security_descriptor()
 
 #[cfg(windows)]
 fn bind_windows(runtime_id: &str) -> Result<(Listener, Endpoint), RpcError> {
-    use interprocess::os::windows::named_pipe::{PipeListenerOptions, pipe_mode};
-
     let pipe_name = format!(r"\\.\pipe\sorcar-{runtime_id}");
     let sd = owner_only_security_descriptor()?;
-    let server = PipeListenerOptions::new()
-        .path(pipe_name.as_str())
-        .accept_remote(false)
-        .security_descriptor(Some(sd))
-        .create_tokio_duplex::<pipe_mode::Bytes>()
-        .map_err(|e| {
-            RpcError::new(
-                ErrorCode::Internal,
-                format!("failed to bind named pipe {pipe_name}: {e}"),
-            )
-        })?;
-
-    let endpoint = Endpoint::named_pipe(pipe_name);
-    Ok((Listener { server }, endpoint))
+    let inner = local::Listener::bind_windows(&pipe_name, Some(sd)).map_err(|e| {
+        RpcError::new(
+            ErrorCode::Internal,
+            format!("failed to bind named pipe {pipe_name}: {e}"),
+        )
+    })?;
+    Ok((Listener { inner }, Endpoint::named_pipe(pipe_name)))
 }
 
 /// Connects to a running runtime's IPC [`Endpoint`].
@@ -246,13 +227,10 @@ pub async fn connect(endpoint: &Endpoint) -> Result<BoxedStream, RpcError> {
 
 #[cfg(unix)]
 async fn connect_unix(path: &str) -> Result<BoxedStream, RpcError> {
-    let stream = tokio::net::UnixStream::connect(path).await.map_err(|_| {
-        RpcError::new(
-            ErrorCode::RuntimeUnavailable,
-            "Cannot reach the sorcar runtime",
-        )
-    })?;
-    Ok(Box::new(stream))
+    local::connect_unix(std::path::Path::new(path))
+        .await
+        .map(local::Connection::into_boxed)
+        .map_err(|_| cannot_reach_runtime())
 }
 
 #[cfg(not(unix))]
@@ -266,24 +244,18 @@ async fn connect_unix(_path: &str) -> Result<BoxedStream, RpcError> {
 #[cfg(windows)]
 async fn connect_windows(pipe_name: &str) -> Result<BoxedStream, RpcError> {
     use std::time::Duration;
-    use tokio::net::windows::named_pipe::ClientOptions;
+    let delays = std::iter::repeat_n(Some(Duration::from_millis(10)), 50);
+    local::connect_windows(pipe_name, delays)
+        .await
+        .map(local::Connection::into_boxed)
+        .map_err(|_| cannot_reach_runtime())
+}
 
-    const ERROR_PIPE_BUSY: i32 = 231;
-
-    for _ in 0..50 {
-        match ClientOptions::new().open(pipe_name) {
-            Ok(client) => return Ok(Box::new(client)),
-            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            Err(_) => break,
-        }
-    }
-
-    Err(RpcError::new(
+fn cannot_reach_runtime() -> RpcError {
+    RpcError::new(
         ErrorCode::RuntimeUnavailable,
         "Cannot reach the sorcar runtime",
-    ))
+    )
 }
 
 #[cfg(not(windows))]

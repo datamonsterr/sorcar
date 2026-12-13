@@ -8,11 +8,15 @@ use crate::allowlist::{Allowlist, Violation};
 use crate::scan;
 
 const ALLOWLIST_NAME: &str = "dup-types";
+const IPC_TYPES: [&str; 2] = ["Endpoint", "Listener"];
+type Declarations = BTreeMap<String, Vec<(String, String)>>;
 
 /// Runs the `dup-types` check against the workspace.
 pub(crate) fn run(root: &Path) -> Result<(), String> {
     let list = Allowlist::load(root, ALLOWLIST_NAME)?;
-    let violations = scan_workspace(root)?;
+    let declarations = scan_workspace(root)?;
+    check_ipc_types(&declarations)?;
+    let violations = duplicate_types(declarations);
     list.check(ALLOWLIST_NAME, &violations)?;
     println!(
         "{ALLOWLIST_NAME}: no unallowlisted duplicate public types ({} allowlisted)",
@@ -21,10 +25,9 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Scans `crates/*/src/**/*.rs` and returns one [`Violation`] per type name declared `pub` in two
-/// or more distinct crates.
-pub(crate) fn scan_workspace(root: &Path) -> Result<Vec<Violation>, String> {
-    let mut by_name: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+/// Collects public type declarations from `crates/*/src/**/*.rs`.
+fn scan_workspace(root: &Path) -> Result<Declarations, String> {
+    let mut by_name = Declarations::new();
     for (krate, src_dir) in scan::crate_src_dirs(root)? {
         for path in scan::rust_files(&src_dir)? {
             if scan::has_dir_component(&path, "tests") || scan::is_test_file_name(&path) {
@@ -40,6 +43,36 @@ pub(crate) fn scan_workspace(root: &Path) -> Result<Vec<Violation>, String> {
             }
         }
     }
+    Ok(by_name)
+}
+
+fn check_ipc_types(declarations: &Declarations) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for name in IPC_TYPES {
+        let locs = declarations.get(name).map_or(&[][..], Vec::as_slice);
+        match locs {
+            [(krate, _)] if krate == "sorcar-rpc" => {}
+            _ => {
+                let locations: Vec<_> = locs.iter().map(|(_, loc)| loc.as_str()).collect();
+                let found = if locations.is_empty() {
+                    "no declarations".to_owned()
+                } else {
+                    locations.join(", ")
+                };
+                errors.push(format!(
+                    "{ALLOWLIST_NAME}: {name} must be defined exactly once in sorcar-rpc; found {found}"
+                ));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+fn duplicate_types(by_name: Declarations) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (name, locs) in by_name {
         let crates: BTreeSet<&str> = locs.iter().map(|(c, _)| c.as_str()).collect();
@@ -49,7 +82,7 @@ pub(crate) fn scan_workspace(root: &Path) -> Result<Vec<Violation>, String> {
             violations.push(Violation::new(name, detail));
         }
     }
-    Ok(violations)
+    violations
 }
 
 fn extract_pub_types(text: &str) -> Vec<(usize, String)> {
@@ -99,6 +132,14 @@ mod tests {
         std::fs::write(path, content).unwrap();
     }
 
+    fn write_ipc_types(root: &Path) {
+        write_file(
+            root,
+            "crates/sorcar-rpc/src/transport.rs",
+            "pub struct Listener;\npub struct Endpoint<P>(P);\n",
+        );
+    }
+
     #[test]
     fn qual_002_reports_both_locations() {
         let dir = tempfile::tempdir().unwrap();
@@ -112,7 +153,7 @@ mod tests {
             "crates/b/src/proto.rs",
             "\n  pub struct ErrorCode {\n    code: u32,\n}\n",
         );
-        let violations = scan_workspace(dir.path()).unwrap();
+        let violations = duplicate_types(scan_workspace(dir.path()).unwrap());
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].key, "ErrorCode");
         assert!(violations[0].detail.contains("crates/a/src/err.rs:1"));
@@ -124,7 +165,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_file(dir.path(), "crates/a/src/one.rs", "pub struct Shared;\n");
         write_file(dir.path(), "crates/a/src/two.rs", "pub struct Shared;\n");
-        assert!(scan_workspace(dir.path()).unwrap().is_empty());
+        assert!(duplicate_types(scan_workspace(dir.path()).unwrap()).is_empty());
     }
 
     #[test]
@@ -141,12 +182,13 @@ mod tests {
             "pub(super) enum Internal {}\n",
         );
         write_file(dir.path(), "crates/c/src/lib.rs", "pub struct Internal;\n");
-        assert!(scan_workspace(dir.path()).unwrap().is_empty());
+        assert!(duplicate_types(scan_workspace(dir.path()).unwrap()).is_empty());
     }
 
     #[test]
     fn qual_002_stale_entry_fails() {
         let dir = tempfile::tempdir().unwrap();
+        write_ipc_types(dir.path());
         write_file(dir.path(), "crates/a/src/lib.rs", "pub struct Unique;\n");
         write_file(
             dir.path(),
@@ -160,6 +202,7 @@ mod tests {
     #[test]
     fn qual_002_allowlisted_duplicate_passes() {
         let dir = tempfile::tempdir().unwrap();
+        write_ipc_types(dir.path());
         write_file(dir.path(), "crates/a/src/lib.rs", "pub struct ErrorCode;\n");
         write_file(dir.path(), "crates/b/src/lib.rs", "pub enum ErrorCode {}\n");
         write_file(
@@ -168,5 +211,41 @@ mod tests {
             "# shrink only\nErrorCode # a, b\n",
         );
         run(dir.path()).unwrap();
+    }
+
+    #[test]
+    fn qual_003_ipc_duplicates_fail_even_if_allowlisted() {
+        let dir = tempfile::tempdir().unwrap();
+        write_ipc_types(dir.path());
+        write_file(
+            dir.path(),
+            "crates/sorcar-terminal/src/protocol.rs",
+            "pub enum Listener {}\npub struct Endpoint;\n",
+        );
+        write_file(
+            dir.path(),
+            "xtask/allow/dup-types.txt",
+            "Endpoint\nListener\n",
+        );
+
+        let err = run(dir.path()).unwrap_err();
+        assert!(err.contains("Endpoint must be defined exactly once in sorcar-rpc"));
+        assert!(err.contains("Listener must be defined exactly once in sorcar-rpc"));
+        assert!(err.contains("crates/sorcar-terminal/src/protocol.rs:1"));
+        assert!(err.contains("crates/sorcar-rpc/src/transport.rs:2"));
+    }
+
+    #[test]
+    fn qual_003_ipc_types_must_exist_in_sorcar_rpc() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(
+            dir.path(),
+            "crates/other/src/lib.rs",
+            "pub struct Endpoint;\n",
+        );
+
+        let err = check_ipc_types(&scan_workspace(dir.path()).unwrap()).unwrap_err();
+        assert!(err.contains("found crates/other/src/lib.rs:1"));
+        assert!(err.contains("found no declarations"));
     }
 }
