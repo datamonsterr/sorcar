@@ -15,6 +15,8 @@ pub mod model {
         }
     }
 }
+#[cfg(all(test, unix))]
+mod chat_runtime_tests;
 #[cfg(test)]
 mod runtime_tests;
 pub mod views;

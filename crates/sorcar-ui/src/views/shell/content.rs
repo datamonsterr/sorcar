@@ -24,7 +24,7 @@ use crate::views::source_control::{OpenDiff, SourceControlPanel};
 
 use super::{Shell, tab_kind_key};
 use crate::views::board::BoardView;
-use crate::views::chat::ChatView;
+use crate::views::chat::{ChatView, ChatViewEvent};
 
 const NO_RUNTIME: &str = "Runtime not connected";
 
@@ -420,7 +420,18 @@ impl Shell {
                     && let Some(bridge) = self.bridge.clone()
                 {
                     let (chat_id, cwd) = (chat_id.clone(), cwd.clone());
+                    let tab_id = tab.id.clone();
                     let view = cx.new(|cx| ChatView::new(bridge, chat_id, cwd, cx));
+                    cx.subscribe(&view, move |shell, _, ev: &ChatViewEvent, cx| match ev {
+                        ChatViewEvent::ChatChanged(id) => {
+                            shell.set_chat_tab_id(&tab_id, id.clone(), cx);
+                        }
+                        ChatViewEvent::TitleChanged(title) => {
+                            shell.set_chat_tab_title(&tab_id, title.clone(), cx);
+                        }
+                        ChatViewEvent::OpenAccounts => {}
+                    })
+                    .detach();
                     self.chats.insert(tab.id.clone(), view);
                 }
             }

@@ -14,6 +14,8 @@ mod terminals_tests;
 mod tests;
 #[cfg(test)]
 mod tests_agents;
+#[cfg(all(test, unix))]
+mod tests_chat_journey;
 #[cfg(test)]
 mod tests_content;
 #[cfg(test)]
@@ -341,6 +343,9 @@ impl Shell {
         {
             self.select_workspace(&id, cx);
         }
+        if let Some(tab) = self.layout.active_tab().cloned() {
+            self.ensure_tab_view(&tab.id, cx);
+        }
         cx.notify();
     }
 
@@ -367,6 +372,75 @@ impl Shell {
     /// Clears the inline message banner.
     pub fn clear_inline_message(&mut self) {
         self.inline_message = None;
+    }
+
+    /// Persists the active workspace layout into the attached profile store.
+    pub(crate) fn persist_workspace_layouts(&mut self) {
+        if self.workspace_id.is_empty() {
+            return;
+        }
+        self.workspace_layouts
+            .save_active(self.workspace_id.clone(), self.layout.clone());
+        if let Some(store) = &self.store
+            && let Err(error) = self
+                .workspace_layouts
+                .persist(store, "ui.workspace_layouts")
+        {
+            self.inline_message = Some(error.to_string());
+        }
+    }
+
+    /// Updates a chat tab's associated `chat_id` and persists the workspace layout.
+    pub(crate) fn set_chat_tab_id(
+        &mut self,
+        tab_id: &str,
+        chat_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut changed = false;
+        for pane in self.layout.panes.values_mut() {
+            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id)
+                && let TabKind::Chat { chat_id: slot, .. } = &mut tab.kind
+            {
+                *slot = chat_id.clone();
+                if chat_id.is_none() {
+                    tab.title = "Chat".to_owned();
+                }
+                changed = true;
+                break;
+            }
+        }
+        if changed {
+            self.persist_workspace_layouts();
+            cx.notify();
+        }
+    }
+
+    /// Updates a chat tab's title and persists the workspace layout.
+    pub(crate) fn set_chat_tab_title(
+        &mut self,
+        tab_id: &str,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        if title.trim().is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for pane in self.layout.panes.values_mut() {
+            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id)
+                && matches!(tab.kind, TabKind::Chat { .. })
+                && tab.title != title
+            {
+                tab.title = title;
+                changed = true;
+                break;
+            }
+        }
+        if changed {
+            self.persist_workspace_layouts();
+            cx.notify();
+        }
     }
 
     /// Switches workspace by string identifier and restores its saved pane layout.

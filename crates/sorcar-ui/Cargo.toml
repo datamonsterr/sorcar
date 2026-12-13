@@ -24,8 +24,11 @@ sorcar-orchestration.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+so-core.workspace = true
+sorcar-agents-rpc = { path = "../sorcar-agents-rpc" }
 sorcar-git = { workspace = true, features = ["test-support"] }
-tempfile.workspace = true
 sorcar-orchestration = { workspace = true, features = ["test-fake"] }
 sorcar-rpc.workspace = true
 sorcar-runtime.workspace = true
+sorcar-so = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
