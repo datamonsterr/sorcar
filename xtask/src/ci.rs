@@ -460,71 +460,73 @@ fn run_step(root: &Path, step: Step, fast: bool, draft: bool) -> Result<(), Stri
             true => util::cargo(root, &DENY_ARGS),
             false => Ok(()),
         },
-        Step::Test => {
-            let packages = if draft {
-                match changed::crates_since_first_parent(root)? {
-                    Some(p) if p.is_empty() => {
-                        eprintln!("test: no crate changed from the PR base; skipping");
-                        return Ok(());
-                    }
-                    other => other,
-                }
-            } else if fast {
-                match changed::crates(root)? {
-                    Some(p) if p.is_empty() => {
-                        eprintln!("test: no crate changed since the merge base; skipping");
-                        return Ok(());
-                    }
-                    other => other,
-                }
-            } else {
-                None
-            };
-            let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
-            let ci = util::in_ci();
-            let args = test_args(nextest, ci, packages.as_deref(), draft);
-            let started = Instant::now();
-            let result = util::cargo_test_hermetic(
-                root,
-                &args.iter().map(String::as_str).collect::<Vec<_>>(),
-                !draft,
-            );
-            if nextest && ci {
-                let process_wall_time = started.elapsed();
-                report_failed_tests(root);
-                match junit_wall_time(root) {
-                    Some(junit_wall_time) => {
-                        report_test_wall_time(junit_wall_time, process_wall_time);
-                        if is_linux_ci()
-                            && linux_wall_time_exceeded(junit_wall_time)
-                            && result.is_ok()
-                        {
-                            return Err(format!(
-                                "QUAL-042: Linux nextest JUnit wall time {:.1}s exceeded the 120s budget",
-                                junit_wall_time.as_secs_f64()
-                            ));
-                        }
-                    }
-                    None if result.is_ok() => {
-                        return Err(
-                            "QUAL-042: nextest JUnit report has no root testsuites time".into()
-                        );
-                    }
-                    None => {
-                        append_step_summary(
-                            "### Nextest wall time\n\nJUnit root `testsuites@time` was unavailable.\n\n",
-                        );
-                    }
-                }
-            }
-            result
-        }
+        Step::Test => run_test_step(root, fast, draft),
         Step::Doctest => util::cargo(root, &DOCTEST_ARGS),
         Step::Features => features::run(root),
         Step::TestLayout => test_discipline::layout(root),
         Step::Flaky => test_discipline::flaky(root),
         Step::TestReport => test_discipline::report(root),
     }
+}
+
+fn run_test_step(root: &Path, fast: bool, draft: bool) -> Result<(), String> {
+    let packages = if draft {
+        match changed::crates_since_first_parent(root)? {
+            Some(p) if p.is_empty() => {
+                eprintln!("test: no crate changed from the PR base; skipping");
+                return Ok(());
+            }
+            other => other,
+        }
+    } else if fast {
+        match changed::crates(root)? {
+            Some(p) if p.is_empty() => {
+                eprintln!("test: no crate changed since the merge base; skipping");
+                return Ok(());
+            }
+            other => other,
+        }
+    } else {
+        None
+    };
+    let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
+    let ci = util::in_ci();
+    let args = test_args(nextest, ci, packages.as_deref(), draft);
+    let started = Instant::now();
+    let result = util::cargo_test_hermetic(
+        root,
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        !draft,
+    );
+    if nextest && ci {
+        let process_wall_time = started.elapsed();
+        report_failed_tests(root);
+        match junit_wall_time(root) {
+            Some(junit_wall_time) => {
+                report_test_wall_time(junit_wall_time, process_wall_time);
+                if is_linux_ci()
+                    && linux_wall_time_exceeded(junit_wall_time)
+                    && result.is_ok()
+                {
+                    return Err(format!(
+                        "QUAL-042: Linux nextest JUnit wall time {:.1}s exceeded the 120s budget",
+                        junit_wall_time.as_secs_f64()
+                    ));
+                }
+            }
+            None if result.is_ok() => {
+                return Err(
+                    "QUAL-042: nextest JUnit report has no root testsuites time".into()
+                );
+            }
+            None => {
+                append_step_summary(
+                    "### Nextest wall time\n\nJUnit root `testsuites@time` was unavailable.\n\n",
+                );
+            }
+        }
+    }
+    result
 }
 
 /// Reads nextest's root suite wall time. Per-testcase `time` values are parallel elapsed times
