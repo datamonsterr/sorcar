@@ -177,6 +177,8 @@ pub(crate) struct Options {
     pub list: bool,
     /// `--fast`: the pre-push subset.
     pub fast: bool,
+    /// Draft PR gate: test only crates changed from the first parent of GitHub's merge ref.
+    pub draft: bool,
 }
 
 impl Options {
@@ -188,6 +190,7 @@ impl Options {
             match arg.as_str() {
                 "--list" => opts.list = true,
                 "--fast" => opts.fast = true,
+                "--draft" => opts.draft = true,
                 "--only" | "--skip" => {
                     let value = it
                         .next()
@@ -202,7 +205,7 @@ impl Options {
                 other => {
                     return Err(format!(
                         "unknown option `{other}`; usage: cargo xtask ci [--fast] [--list] \
-                         [--only a,b] [--skip a,b]"
+                         [--draft] [--only a,b] [--skip a,b]"
                     ));
                 }
             }
@@ -307,7 +310,7 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         return Ok(());
     }
-    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast));
+    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast, opts.draft));
     let text = summary(&outcomes);
     eprint!("{text}");
     append_step_summary(&format!("### cargo xtask ci\n\n```\n{text}```\n"));
@@ -402,7 +405,7 @@ fn report_failed_tests(root: &Path) {
     append_step_summary(&md);
 }
 
-fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
+fn run_step(root: &Path, step: Step, fast: bool, draft: bool) -> Result<(), String> {
     match step {
         Step::BuildEnv => build_env::run(root),
         Step::CiPolicy => policy::run(root),
@@ -423,7 +426,24 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Manifest => manifest::run(root),
         Step::DocRefs => doc_refs::run(root),
         Step::Rules => rules::run(root),
-        Step::Clippy => util::cargo(root, &clippy_args(None)),
+        Step::Clippy => {
+            if draft {
+                match changed::crates_since_first_parent(root)? {
+                    Some(packages) if packages.is_empty() => Ok(()),
+                    Some(packages) => {
+                        let mut args = vec!["clippy", "--keep-going", "--all-targets", "--locked"];
+                        for package in &packages {
+                            args.extend(["-p", package]);
+                        }
+                        args.extend(["--", "-D", "warnings"]);
+                        util::cargo(root, &args)
+                    }
+                    None => util::cargo(root, &clippy_args(None)),
+                }
+            } else {
+                util::cargo(root, &clippy_args(None))
+            }
+        }
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
                 && (cfg!(windows) || util::on_path("x86_64-w64-mingw32-gcc"));
@@ -441,7 +461,15 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             false => Ok(()),
         },
         Step::Test => {
-            let packages = if fast {
+            let packages = if draft {
+                match changed::crates_since_first_parent(root)? {
+                    Some(p) if p.is_empty() => {
+                        eprintln!("test: no crate changed from the PR base; skipping");
+                        return Ok(());
+                    }
+                    other => other,
+                }
+            } else if fast {
                 match changed::crates(root)? {
                     Some(p) if p.is_empty() => {
                         eprintln!("test: no crate changed since the merge base; skipping");
@@ -454,11 +482,12 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             };
             let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
             let ci = util::in_ci();
-            let args = test_args(nextest, ci, packages.as_deref());
+            let args = test_args(nextest, ci, packages.as_deref(), draft);
             let started = Instant::now();
             let result = util::cargo_test_hermetic(
                 root,
                 &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                !draft,
             );
             if nextest && ci {
                 let process_wall_time = started.elapsed();
@@ -567,7 +596,12 @@ pub(crate) fn clippy_args(target: Option<&str>) -> Vec<&str> {
 /// The test command, which runs every test even after one fails (`--no-fail-fast`).
 /// `packages` limits it to those crates (`--fast`); CI uses the `ci` nextest profile
 /// (JUnit report).
-pub(crate) fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<String> {
+pub(crate) fn test_args(
+    nextest: bool,
+    ci: bool,
+    packages: Option<&[String]>,
+    unit_only: bool,
+) -> Vec<String> {
     let mut args: Vec<String> = if nextest {
         vec!["nextest".into(), "run".into()]
     } else {
@@ -581,11 +615,54 @@ pub(crate) fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) ->
         }
         None => args.push("--workspace".into()),
     }
+    if unit_only {
+        if nextest {
+            args.extend(["--filter-expr".into(), "kind(lib) | kind(bin)".into()]);
+        } else {
+            args.extend(["--lib".into(), "--bins".into()]);
+        }
+    }
     args.extend(["--locked".into(), "--no-fail-fast".into()]);
     if nextest && ci {
         args.extend(["--profile".into(), "ci".into()]);
     }
     args
+}
+
+#[cfg(test)]
+mod draft_test_args_tests {
+    use super::test_args;
+
+    #[test]
+    fn qual_053_draft_nextest_selects_only_unit_test_kinds() {
+        let packages = ["example".to_string()];
+        let args = test_args(true, true, Some(&packages), true);
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--filter-expr", "kind(lib) | kind(bin)"])
+        );
+        assert!(args.contains(&"-p".into()));
+        assert!(args.contains(&"example".into()));
+        assert!(args.contains(&"--no-fail-fast".into()));
+    }
+
+    #[test]
+    fn qual_053_draft_cargo_fallback_selects_only_unit_targets() {
+        let packages = ["example".to_string()];
+        let args = test_args(false, false, Some(&packages), true);
+        assert!(args.contains(&"--lib".into()));
+        assert!(args.contains(&"--bins".into()));
+        assert!(!args.contains(&"--test".into()));
+    }
+
+    #[test]
+    fn qual_053_regular_and_pre_push_tests_keep_full_target_selection() {
+        let packages = ["example".to_string()];
+        let nextest = test_args(true, true, Some(&packages), false);
+        assert!(!nextest.iter().any(|arg| arg == "--filter-expr"));
+        let cargo = test_args(false, false, Some(&packages), false);
+        assert!(!cargo.iter().any(|arg| arg == "--lib" || arg == "--bins"));
+    }
 }
 
 /// Decides whether to use an optional tool. Missing locally: warn and fall back.

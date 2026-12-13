@@ -45,12 +45,20 @@ pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<(), String> {
 
 /// Runs the test command with an empty HOME and hostile Git repository variables, then proves
 /// that the decoy repository's HEAD, index, and local config were not changed.
-pub(crate) fn cargo_test_hermetic(root: &Path, args: &[&str]) -> Result<(), String> {
+pub(crate) fn cargo_test_hermetic(
+    root: &Path,
+    args: &[&str],
+    prebuild_so_fixtures: bool,
+) -> Result<(), String> {
     let sandbox = TestSandbox::new()?;
     let head_before = sandbox.prepare_decoy()?;
     precompile_test_binaries(root, args, &sandbox)?;
     #[cfg(unix)]
-    prebuild_so_test_bins(root, &sandbox)?;
+    if prebuild_so_fixtures {
+        prebuild_so_test_bins(root, &sandbox)?;
+    }
+    #[cfg(not(unix))]
+    let _ = prebuild_so_fixtures;
 
     eprintln!(
         "$ cargo {} (empty HOME, hostile Git environment)",
@@ -228,7 +236,9 @@ fn cargo_test_no_run_args(args: &[&str]) -> Vec<String> {
     };
     while index < args.len() {
         match args[index] {
-            "--workspace" | "--locked" => compile.push(args[index].to_string()),
+            "--workspace" | "--locked" | "--lib" | "--bins" => {
+                compile.push(args[index].to_string());
+            }
             "-p" if index + 1 < args.len() => {
                 compile.push("-p".to_string());
                 compile.push(args[index + 1].to_string());

@@ -269,6 +269,46 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
                     format!("the `lint` job must run step `{}`", step.name()),
                 );
             }
+            let draft = run_text(lint);
+            if !draft.contains("--draft") || !draft.contains("--only fmt,clippy") {
+                r.at(
+                    "  lint:",
+                    "draft-gate",
+                    "draft pull requests must run fmt and changed-crate clippy on Linux",
+                );
+            }
+        }
+    }
+    if let Some((_, test)) = all.iter().find(|(n, _)| n == "test-linux") {
+        let run = run_text(test);
+        if !run.contains("--only test --draft") {
+            r.at(
+                "  test-linux:",
+                "draft-gate",
+                "draft pull requests must run changed-crate unit tests on Linux",
+            );
+        }
+        if !run.contains("test-layout,flaky,test,doctest,features,test-report") {
+            r.at(
+                "  test-linux:",
+                "full-gate",
+                "ready PRs and merge/main runs must retain the full Linux test gate",
+            );
+        }
+    }
+    for name in ["lint", "test-linux"] {
+        if let Some((_, job)) = all.iter().find(|(n, _)| n == name) {
+            let shallow_checkout = steps(job).into_iter().any(|step| {
+                uses(step).starts_with("actions/checkout@")
+                    && with(step, "fetch-depth").and_then(Value::as_i64) == Some(2)
+            });
+            if !shallow_checkout {
+                r.at(
+                    &format!("  {name}:"),
+                    "draft-base-checkout",
+                    format!("job `{name}` must fetch depth 2 for the draft PR first-parent diff"),
+                );
+            }
         }
     }
     for os in ["ubuntu", "macos", "windows"] {

@@ -39,6 +39,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       parity: ${{ steps.filter.outputs.parity }}
+      draft: ${{ steps.filter.outputs.draft }}
     steps:
       # The pull_request checkout is the merge commit; its first parent is the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,8 +56,10 @@ jobs:
           if [ "$EVENT" != pull_request ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "parity=true" >> "$GITHUB_OUTPUT"
+            echo "draft=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "draft=${{ github.event.pull_request.draft }}" >> "$GITHUB_OUTPUT"
           changed="$(git diff --name-only HEAD^1 HEAD)"
           echo "$changed"
           if grep -Evq '^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$' <<<"$changed"; then
@@ -79,10 +82,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       # Installs the toolchain and components pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       # clippy-windows checks the headless crates' Windows code from Linux (QUAL-054).
       - run: rustup target add x86_64-pc-windows-gnu
+        if: needs.changes.outputs.draft != 'true'
       # gpui's Linux libraries (https://gpui.rs/docs/platforms/linux/) and MinGW for the C parts
       # of the Windows cross-check.
       - name: Install system libraries
@@ -94,14 +100,19 @@ jobs:
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-deny
+        if: needs.changes.outputs.draft != 'true'
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
       - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,theme,components,ui-blocking,runtime-builder,errors,struct-size,clippy,clippy-windows,deny,dup-types,typed-ids,spawn,sql,allow-attrs,manifest,doc-refs,rules
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only fmt,clippy --draft
+        if: needs.changes.outputs.draft == 'true'
       # Release configuration (release-plz, dist, packager, commit types) stays consistent;
       # the tag check itself runs in release-check.yml on tags.
       - run: cargo xtask release-check --config
+        if: needs.changes.outputs.draft != 'true'
       - name: sccache stats
         if: always()
         run: sccache --show-stats
@@ -114,6 +125,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - run: rustup toolchain install
       - name: Install system libraries
         run: |
@@ -128,6 +141,9 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only test --draft
+        if: needs.changes.outputs.draft == 'true'
       - name: Upload JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
