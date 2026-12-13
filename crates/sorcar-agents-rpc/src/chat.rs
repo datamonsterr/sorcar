@@ -102,7 +102,8 @@ async fn list(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<Va
     let search = p.opt_str("search")?;
     let svc = shared.chats(&ctx).await?;
     let chats = svc
-        .list(scope.as_deref(), search.as_deref())
+        .list_async(scope.as_deref(), search.as_deref())
+        .await
         .map_err(|e| chat_error(&e))?;
     Ok(json!({ "chats": to_json(&chats)? }))
 }
@@ -157,13 +158,16 @@ async fn delete_card(
 ) -> Result<Value, RpcError> {
     let (svc, p, chat) = target(&shared, &ctx, params).await?;
     let card = p.str("card")?;
-    let removed = svc.delete_card(&chat, &card).map_err(|e| chat_error(&e))?;
+    let removed = svc
+        .delete_card_async(&chat, &card)
+        .await
+        .map_err(|e| chat_error(&e))?;
     Ok(json!({ "chatId": chat, "removed": removed }))
 }
 
 async fn focus(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<Value, RpcError> {
     let (svc, _, chat) = target(&shared, &ctx, params).await?;
-    svc.focus(&chat).map_err(|e| chat_error(&e))?;
+    svc.focus_async(&chat).await.map_err(|e| chat_error(&e))?;
     Ok(json!({ "chatId": chat, "focused": true }))
 }
 

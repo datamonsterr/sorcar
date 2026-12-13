@@ -13,12 +13,90 @@ use chrono::Utc;
 use so_core::proto::ListRunsParams;
 use so_core::{Harness, RunState};
 use sorcar_agents::accounts::earliest_reset_for_harness;
-use sorcar_agents::service::{ChangeKind, SendOutcome, start_failure_view};
+use sorcar_agents::service::{ChangeKind, ChatError, SendOutcome, start_failure_view};
 use sorcar_agents::status::ChatStatus;
+use sorcar_agents::store::{ChatStore, StoreError};
 use sorcar_agents::view::ItemView;
 use sorcar_so::testing::{PROMPT, SoTestEnv};
 
 use crate::service_support::*;
+
+#[tokio::test(flavor = "current_thread")]
+async fn qual_008_busy_store_does_not_stall_send_or_reorder_queued_cards() {
+    let fx = Fx::new(&[("claude-a", idle_script())]).await;
+    let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
+    wait_status(&fx.svc, &chat, ChatStatus::Working).await;
+
+    let path = fx.db.path().join("chats.db");
+    let lock_path = path.clone();
+    let (locked, ready) = tokio::sync::oneshot::channel();
+    let (release, unlock) = std::sync::mpsc::channel();
+    let locker = std::thread::spawn(move || {
+        let db = rusqlite::Connection::open(lock_path).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        locked.send(()).unwrap();
+        // Release after a bounded wait even if a synchronous send blocks the runtime.
+        let released_on_tick = unlock.recv_timeout(Duration::from_secs(2)).is_ok();
+        db.execute_batch("ROLLBACK").unwrap();
+        released_on_tick
+    });
+    ready.await.unwrap();
+
+    let mut sends = std::pin::pin!(async {
+        tokio::join!(biased; fx.svc.send(&chat, "first"), fx.svc.send(&chat, "second"))
+    });
+    let mut ticks = tokio::time::interval(Duration::from_millis(10));
+    let mut previous_tick = ticks.tick().await;
+    tokio::select! {
+        biased;
+        result = &mut sends => panic!("send completed while SQLite was locked: {result:?}"),
+        () = async {
+            for _ in 0..5 {
+                ticks.tick().await;
+                let now = tokio::time::Instant::now();
+                assert!(now - previous_tick < Duration::from_millis(50));
+                previous_tick = now;
+                fx.svc.view(&chat).unwrap();
+            }
+        } => {}
+    }
+    release.send(()).unwrap();
+    let (first, second) = sends.await;
+    assert!(locker.join().unwrap());
+    assert!(matches!(first.unwrap(), SendOutcome::Queued { .. }));
+    assert!(matches!(second.unwrap(), SendOutcome::Queued { .. }));
+    let store = ChatStore::open(path).unwrap();
+    let cards = store.queue_async(chat.clone()).await.unwrap();
+    assert_eq!(
+        cards.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+}
+
+#[tokio::test]
+async fn qual_009_resync_warns_and_preserves_local_turns_on_a_store_read_error() {
+    let fx = Fx::new(&[("claude-a", idle_script())]).await;
+    let db = rusqlite::Connection::open(fx.db.path().join("chats.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER corrupt_turn_kind AFTER INSERT ON turns BEGIN
+           UPDATE turns SET kind = 'invalid kind' WHERE chat_id = NEW.chat_id AND id = NEW.id;
+         END;",
+    )
+    .unwrap();
+    let mut changes = fx.svc.changes();
+    let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
+
+    assert_eq!(user_texts(&fx.svc.view(&chat).unwrap()), [PROMPT]);
+    assert!(std::iter::from_fn(|| changes.try_recv().ok()).any(|change| {
+        change.chat_id == chat
+            && matches!(change.kind, ChangeKind::Warning(message) if message.contains("corrupt value: invalid kind"))
+    }));
+    let (restarted, _) = fx.restarted();
+    assert!(matches!(
+        restarted.restore().await,
+        Err(ChatError::Store(StoreError::Corrupt(_)))
+    ));
+}
 
 #[tokio::test]
 async fn chat_010_restores_turns_after_restart() {
@@ -138,6 +216,29 @@ async fn chat_012_delete_working_chat_cancels_and_hides() {
         saw_deleted |= c.chat_id == chat && c.kind == ChangeKind::Deleted;
     }
     assert!(saw_deleted);
+}
+
+#[tokio::test]
+async fn qual_009_delete_store_failure_keeps_the_chat_available_for_retry() {
+    let fx = Fx::new(&[("claude-a", idle_script())]).await;
+    let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
+    let db = rusqlite::Connection::open(fx.db.path().join("chats.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER reject_chat_delete BEFORE DELETE ON chats BEGIN
+           SELECT RAISE(ABORT, 'cannot delete chat');
+         END;",
+    )
+    .unwrap();
+
+    assert!(matches!(
+        fx.svc.delete(&chat).await,
+        Err(ChatError::Store(StoreError::Sqlite(_)))
+    ));
+    assert_eq!(user_texts(&fx.svc.view(&chat).unwrap()), [PROMPT]);
+    assert_eq!(fx.svc.list_async(None, None).await.unwrap()[0].id, chat);
+    db.execute_batch("DROP TRIGGER reject_chat_delete").unwrap();
+    fx.svc.delete(&chat).await.unwrap();
+    assert!(fx.svc.list_async(None, None).await.unwrap().is_empty());
 }
 
 #[tokio::test]

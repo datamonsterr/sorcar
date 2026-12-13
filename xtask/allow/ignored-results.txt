@@ -1,6 +1,5 @@
 # Existing ignored results and statement forms that this syntax check cannot type.
 # New ignore sites need a local reason. This list shrinks as existing sites are resolved.
-crates/sorcar-agents-rpc/src/state.rs|let _ = svc.restore().await;
 crates/sorcar-agents/src/service/mod.rs|let _ = self.changes.send(ChatChange { chat_id: chat_id.to_string(), kind, });
 crates/sorcar-git/src/status/mod.rs|let _ = parser.push(&bytes);
 crates/sorcar-git/src/worktree/remove.rs|let _ = delete_ref(&git, branch, head);

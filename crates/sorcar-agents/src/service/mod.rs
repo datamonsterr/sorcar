@@ -6,6 +6,7 @@
 //! [`ChatChange`]s from [`ChatService::changes`] to clients.
 
 mod events;
+mod persistence;
 mod restore;
 mod send;
 mod start;
@@ -19,6 +20,7 @@ use sorcar_so::{SoConnection, SoError};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
+use self::persistence::Persistence;
 use crate::composer::SlashCommand;
 use crate::history::ChatRecord;
 use crate::notify::Notifier;
@@ -66,7 +68,7 @@ pub enum ChangeKind {
     },
     /// The chat was deleted.
     Deleted,
-    /// Something went wrong that the chat itself does not show (a local store write failed).
+    /// Something went wrong that the chat itself does not show (for example, a store failure).
     Warning(String),
 }
 
@@ -134,6 +136,7 @@ pub(crate) struct Inner {
     pub changes: broadcast::Sender<ChatChange>,
     pub seq: AtomicU64,
     pub listener: tokio::sync::Mutex<Option<JoinHandle<()>>>,
+    persistence: Persistence,
 }
 
 impl Drop for Inner {
@@ -157,53 +160,24 @@ impl Inner {
         });
     }
 
-    /// Writes the chat record from the session; `touch` also bumps the last activity time.
-    pub(crate) fn persist(&self, slot: &mut Slot, touch: bool) {
-        let r = &mut slot.record;
-        r.run_id = slot.session.run_id.clone();
-        r.harness = slot.session.header.harness;
-        r.account = slot.session.header.account.clone();
-        r.model = slot.session.header.model.clone();
-        r.status = slot.session.status;
-        if touch {
-            r.last_activity = Utc::now();
-        }
-        if let Err(e) = self.store.save_chat(r) {
-            self.notify(&r.id, ChangeKind::Warning(e.to_string()));
-        }
-    }
-
-    /// Writes one user turn (new or with a new send state).
-    pub(crate) fn persist_turn(&self, slot: &Slot, turn_id: &str) {
-        let Some(turn) = slot.session.transcript.turn(turn_id) else {
-            return;
-        };
-        if let Err(e) = self.store.save_turn(&slot.record.id, turn, Utc::now()) {
-            self.notify(&slot.record.id, ChangeKind::Warning(e.to_string()));
-        }
-    }
-
-    /// Writes every user turn (after Stop marked some of them).
-    pub(crate) fn persist_all_turns(&self, slot: &Slot) {
-        for item in &slot.session.transcript.items {
-            if let crate::transcript::Item::User(u) = item {
-                self.persist_turn(slot, &u.id);
-            }
-        }
-    }
-
-    pub(crate) fn persist_queue(&self, slot: &Slot) {
-        if let Err(e) = self
-            .store
-            .set_queue(&slot.record.id, slot.session.composer.cards())
-        {
-            self.notify(&slot.record.id, ChangeKind::Warning(e.to_string()));
-        }
-    }
-
     pub(crate) fn next_id(&self, prefix: &str) -> String {
         let n = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         format!("{prefix}-{}-{n}", uuid::Uuid::new_v4().simple())
+    }
+
+    fn focus_chat(&self, chat_id: &str) -> Result<(), ChatError> {
+        let was_unread = self.update_chat(chat_id, |slot, writes| {
+            *self.focused.lock().unwrap_or_else(|e| e.into_inner()) = Some(chat_id.to_string());
+            let was_unread = std::mem::take(&mut slot.record.unread);
+            if was_unread {
+                writes.record(slot, false);
+            }
+            Ok(was_unread)
+        })?;
+        if was_unread {
+            self.notify(chat_id, ChangeKind::Unread { unread: false });
+        }
+        Ok(())
     }
 }
 
@@ -234,6 +208,7 @@ impl ChatService {
                 changes,
                 seq: AtomicU64::new(0),
                 listener: tokio::sync::Mutex::new(None),
+                persistence: Persistence::default(),
             }),
         }
     }
@@ -271,20 +246,32 @@ impl ChatService {
         Ok(self.inner.store.list(scope, search)?)
     }
 
+    /// Off-thread counterpart of [`Self::list`].
+    pub async fn list_async(
+        &self,
+        scope: Option<&str>,
+        search: Option<&str>,
+    ) -> Result<Vec<ChatRecord>, ChatError> {
+        Ok(self
+            .inner
+            .store
+            .list_async(scope.map(String::from), search.map(String::from))
+            .await?)
+    }
+
     /// The user looks at this chat now: it is no longer unread (CHAT-014) and a completion
     /// in it raises no alert.
     pub fn focus(&self, chat_id: &str) -> Result<(), ChatError> {
-        let mut chats = self.inner.lock();
-        let slot = chats
-            .get_mut(chat_id)
-            .ok_or_else(|| ChatError::UnknownChat(chat_id.to_string()))?;
-        *self.inner.focused.lock().unwrap_or_else(|e| e.into_inner()) = Some(chat_id.to_string());
-        if std::mem::take(&mut slot.record.unread) {
-            self.inner.persist(slot, false);
-            self.inner
-                .notify(chat_id, ChangeKind::Unread { unread: false });
-        }
-        Ok(())
+        self.inner
+            .store_operation_sync(|inner| inner.focus_chat(chat_id))
+    }
+
+    /// Off-thread counterpart of [`Self::focus`].
+    pub async fn focus_async(&self, chat_id: &str) -> Result<(), ChatError> {
+        let chat_id = chat_id.to_string();
+        self.inner
+            .store_operation(move |inner| inner.focus_chat(&chat_id))
+            .await?
     }
 
     /// No chat is focused (the user switched away).
