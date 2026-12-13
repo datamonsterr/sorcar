@@ -6,7 +6,7 @@ use sorcar_terminal::agent::status::{
 };
 use sorcar_terminal::utf8::OscScanner;
 
-const CASES: &str = include_str!("../../../parity/TERM-017/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-017/cases.jsonl");
 
 #[test]
 fn term_017_oracle_replay_parses_agent_status_output() {

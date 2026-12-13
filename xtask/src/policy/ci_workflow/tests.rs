@@ -28,7 +28,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
-      - run: cargo xtask ci --only test,doctest,features
+      - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
       - uses: actions/upload-artifact@{SHA}
         with:
           path: target/nextest/ci/junit.xml
@@ -49,9 +49,13 @@ jobs:
           path: target/nextest/ci/junit.xml
       - if: always()
         run: sccache --show-stats
+  parity:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.parity == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    uses: ./.github/workflows/parity.yml
   ci-ok:
     if: always()
-    needs: [changes, lint, test-linux, test-os]
+    needs: [changes, lint, test-linux, test-os, parity]
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -65,10 +69,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{{{ steps.filter.outputs.code }}}}
+      parity: ${{{{ steps.filter.outputs.parity }}}}
     steps:
       - id: filter
         run: |
           git diff --name-only HEAD^1 HEAD | grep -Evq '{DOCS_ONLY_PATTERN}' && echo code=true >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          grep -Eq '^(parity/|crates/)' <<< "$changed" && echo parity=true >> "$GITHUB_OUTPUT"
 "#
     )
 }
@@ -106,11 +113,27 @@ fn qual_051_lint_job_must_run_the_static_steps() {
 
 #[test]
 fn qual_051_jobs_together_run_every_step() {
-    let text = good().replace("test,doctest,features", "test,doctest");
+    let text = good().replace(
+        "test-layout,flaky,test,doctest,features,test-report",
+        "test,doctest",
+    );
     assert_eq!(
         one(&text),
-        "ci.yml:8: step-coverage: no job runs gate steps: features"
+        "ci.yml:8: step-coverage: no job runs gate steps: test-layout, flaky, features, test-report"
     );
+}
+
+#[test]
+fn qual_053_parity_is_reusable_and_required_by_ci_ok() {
+    let doc = parse("ci.yml", &good()).unwrap();
+    let all = jobs(&doc);
+    let parity = all.iter().find(|(name, _)| name == "parity").unwrap().1;
+    assert_eq!(
+        parity.get("uses").and_then(Value::as_str),
+        Some("./.github/workflows/parity.yml")
+    );
+    let ok = all.iter().find(|(name, _)| name == CI_OK).unwrap().1;
+    assert!(strings(ok.get("needs")).iter().any(|name| name == "parity"));
 }
 
 #[test]
@@ -155,16 +178,20 @@ fn qual_056_build_jobs_skip_when_only_docs_changed() {
 
 #[test]
 fn qual_056_changes_job_classifies_docs_only_files() {
-    let text = good().replace(DOCS_ONLY_PATTERN, "^docs/");
-    assert!(one(&text).contains("changes-job: the `changes` job must output `code`"));
+    assert!(good().contains(DOCS_ONLY_PATTERN));
     let text = good().replace(
-        "    outputs:\n      code: ${{ steps.filter.outputs.code }}\n",
+        "    outputs:\n      code: ${{ steps.filter.outputs.code }}\n      parity: ${{ steps.filter.outputs.parity }}\n",
         "",
     );
-    assert!(one(&text).contains("must output `code`"));
-    let text = good().replace("  changes:\n", "  changed:\n");
     assert!(
         rules(&text)
+            .iter()
+            .any(|r| r.contains("must output `code`"))
+    );
+    let text = good().replace("  changes:\n", "  changed:\n");
+    let violations = rules(&text);
+    assert!(
+        violations
             .iter()
             .any(|r| r.contains("a `changes` job must output `code`"))
     );
@@ -188,10 +215,13 @@ fn qual_055_matrices_do_not_fail_fast() {
 #[test]
 fn qual_053_os_jobs_skip_drafts() {
     let text = good().replace(" || !github.event.pull_request.draft", "");
-    assert_eq!(
-        one(&text),
-        "ci.yml:31: os-gate: job `test-os` must be skipped on draft pull requests"
+    let violations = rules(&text);
+    assert!(
+        violations.iter().any(
+            |v| v == "ci.yml:31: os-gate: job `test-os` must be skipped on draft pull requests"
+        )
     );
+    assert!(violations.iter().any(|v| v.contains("parity-job: the parity job must use the relevant-change output and skip draft pull requests")));
 }
 
 #[test]
@@ -211,12 +241,12 @@ fn qual_053_ready_for_review_and_merge_group_trigger_the_gate() {
 #[test]
 fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
     let text = good().replace(
+        "[changes, lint, test-linux, test-os, parity]",
         "[changes, lint, test-linux, test-os]",
-        "[changes, lint, test-linux]",
     );
-    assert_eq!(one(&text), "ci.yml:46: ci-ok: `ci-ok` must need `test-os`");
+    assert_eq!(one(&text), "ci.yml:50: ci-ok: `ci-ok` must need `parity`");
     let text = good().replace("cancelled", "other");
-    assert!(one(&text).starts_with("ci.yml:46: ci-ok: `ci-ok` must run `if: always()`"));
+    assert!(one(&text).starts_with("ci.yml:50: ci-ok: `ci-ok` must run `if: always()`"));
     let text = good().replace("GITHUB_STEP_SUMMARY", "OTHER_FILE");
     assert!(one(&text).contains("list every job result in `$GITHUB_STEP_SUMMARY`"));
 }
@@ -275,8 +305,8 @@ fn qual_054_lint_runs_windows_clippy_and_the_windows_job_runs_clippy() {
 #[test]
 fn qual_031_gate_matrix_needs_all_three_oses() {
     let no_ubuntu = good().replace(
-        "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test,",
-        "    runs-on: freebsd-latest\n    steps:\n      - run: cargo xtask ci --only test,",
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test-layout,",
+        "    runs-on: freebsd-latest\n    steps:\n      - run: cargo xtask ci --only test-layout,",
     );
     assert_eq!(
         one(&no_ubuntu),

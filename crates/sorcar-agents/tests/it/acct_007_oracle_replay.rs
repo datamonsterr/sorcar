@@ -2,7 +2,7 @@
 use serde_json::Value;
 use sorcar_agents::accounts::reset_chip_label;
 
-const CASES: &str = include_str!("../../../parity/ACCT-007/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/ACCT-007/cases.jsonl");
 
 #[test]
 fn acct_007_oracle_replay_reset_window_labels() {

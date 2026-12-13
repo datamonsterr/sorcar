@@ -1,7 +1,7 @@
 //! Replays Orca's index stage mask and unmerged stage record helpers.
 use serde_json::Value;
 use sorcar_git::status::{conflict_xy_from_stages, parse_unmerged_stage_record};
-const CASES: &str = include_str!("../../../parity/GIT-003/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-003/cases.jsonl");
 #[test]
 fn git_003_oracle_replay_conflict_stage_helpers() {
     let mut mismatches = Vec::new();

@@ -7,7 +7,7 @@ use sorcar_git::status::{
     ConflictResolution, FileStatus, GitStatusEntry, StatusArea, sort_status_entries,
 };
 
-const CASES: &str = include_str!("../../../parity/GIT-004/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-004/cases.jsonl");
 
 fn entry(v: &Value, tag: &str) -> GitStatusEntry {
     let s = |k: &str| v.get(k).and_then(Value::as_str);

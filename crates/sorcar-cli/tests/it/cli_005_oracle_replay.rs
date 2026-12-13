@@ -3,8 +3,8 @@ use serde_json::Value;
 use sorcar_cli::args::{FlagValue, parse_args, validate_command_and_flags};
 use sorcar_cli::spec::COMMAND_SPECS;
 
-const CASES: &str = include_str!("../../../parity/CLI-005/cases.jsonl");
-const KNOWN_DIFFS: &str = include_str!("../../../parity/CLI-005/known-diffs.txt");
+const CASES: &str = include_str!("../../../../parity/CLI-005/cases.jsonl");
+const KNOWN_DIFFS: &str = include_str!("../../../../parity/CLI-005/known-diffs.txt");
 
 #[test]
 fn cli_005_oracle_replay_empty_flag_values() {

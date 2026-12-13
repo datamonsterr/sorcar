@@ -4,7 +4,7 @@ use serde_json::Value;
 use sorcar_terminal::agent::status::parse_agent_status_osc;
 use sorcar_terminal::utf8::{OscScanner, Utf8Stream};
 
-const CASES: &str = include_str!("../../../parity/TERM-007/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-007/cases.jsonl");
 
 #[test]
 fn term_007_oracle_replay_reassembles_osc_across_chunks() {

@@ -28,12 +28,15 @@ fn steps_run_in_the_documented_order() {
             "manifest",
             "doc-refs",
             "rules",
+            "test-layout",
+            "flaky",
             "clippy",
             "clippy-windows",
             "deny",
             "test",
             "doctest",
             "features",
+            "test-report",
         ]
     );
 }
@@ -114,8 +117,11 @@ fn qual_051_fast_is_the_pre_push_subset() {
             "manifest",
             "doc-refs",
             "rules",
+            "test-layout",
+            "flaky",
             "clippy",
-            "test"
+            "test",
+            "test-report",
         ]
     );
 }

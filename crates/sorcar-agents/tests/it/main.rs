@@ -12,6 +12,7 @@ mod common;
 #[cfg(unix)]
 mod service_support;
 
+mod acct_007_oracle_replay;
 mod acct_accounts;
 #[cfg(unix)]
 mod acct_canary;
@@ -24,6 +25,9 @@ mod acct_reserved_status;
 mod acct_service_list;
 #[cfg(unix)]
 mod acct_signin;
+mod chat_008_oracle_replay;
+mod chat_014_oracle_replay;
+mod chat_017_oracle_replay;
 mod chat_composer;
 mod chat_followups;
 mod chat_misc;

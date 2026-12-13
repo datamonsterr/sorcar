@@ -3,7 +3,7 @@
 use serde_json::Value;
 use sorcar_terminal::agent::recognize_agent_process_from_command_line;
 
-const CASES: &str = include_str!("../../../parity/TERM-016/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-016/cases.jsonl");
 
 #[test]
 fn term_016_oracle_replay_recognizes_foreground_agent_commands() {

@@ -4,7 +4,7 @@ use serde_json::Value;
 use sorcar_terminal::env::build_pty_environment_with;
 use std::collections::HashMap;
 
-const CASES: &str = include_str!("../../../parity/TERM-003/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-003/cases.jsonl");
 
 #[test]
 fn term_003_oracle_replay_builds_terminal_environment() {

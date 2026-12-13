@@ -4,7 +4,7 @@ use serde_json::Value;
 use sorcar_terminal::shell::{ShellEnvironment, ShellPlatform, resolve_shell};
 use std::path::Path;
 
-const CASES: &str = include_str!("../../../parity/TERM-002/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-002/cases.jsonl");
 
 #[test]
 fn term_002_oracle_replay_resolves_unix_shell_paths() {

@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use sorcar_terminal::emulator::Emulator;
 
-const CASES: &str = include_str!("../../../parity/TERM-022/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-022/cases.jsonl");
 
 fn expected_color_matches(want: &Value, got: &Value) -> bool {
     if let Some(index) = want.get("index").and_then(Value::as_u64) {

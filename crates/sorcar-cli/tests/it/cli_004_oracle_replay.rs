@@ -3,7 +3,7 @@ use serde_json::Value;
 use sorcar_cli::args::{FlagValue, parse_args, validate_command_and_flags};
 use sorcar_cli::spec::COMMAND_SPECS;
 
-const CASES: &str = include_str!("../../../parity/CLI-004/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/CLI-004/cases.jsonl");
 
 #[test]
 fn cli_004_oracle_replay_flag_parsing_rules() {

@@ -17,7 +17,7 @@ The gate runs these steps in this order (generated from `cargo xtask ci --list`;
 this list equal to the code):
 
 <!-- gate-steps -->
-build-env, ci-policy, fmt, lint-size, layering, theme, components, dup-types, typed-ids, spawn, sql, allow-attrs, manifest, doc-refs, rules, clippy, clippy-windows, deny, test, doctest, features
+build-env, ci-policy, fmt, lint-size, layering, theme, components, dup-types, typed-ids, spawn, sql, allow-attrs, manifest, doc-refs, rules, test-layout, flaky, clippy, clippy-windows, deny, test, doctest, features, test-report
 <!-- /gate-steps -->
 
 Every step and every test runs, and the gate ends with a summary of all failed steps, so one run

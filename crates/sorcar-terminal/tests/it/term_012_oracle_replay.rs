@@ -3,7 +3,7 @@
 use serde_json::Value;
 use sorcar_terminal::title::{TitleInputs, TitleNumbering, extract_folder_title, resolve_title};
 
-const CASES: &str = include_str!("../../../parity/TERM-012/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-012/cases.jsonl");
 
 #[test]
 fn term_012_oracle_replay_resolves_terminal_tab_titles() {

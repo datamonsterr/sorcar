@@ -51,10 +51,25 @@ pub async fn serve(endpoint: &Endpoint, builder: Box<SpecBuilder>) -> io::Result
         builder,
         stop: Notify::new(),
     });
-    let mut endpoint_check = tokio::time::interval_at(
-        tokio::time::Instant::now() + std::time::Duration::from_secs(1),
-        std::time::Duration::from_secs(1),
-    );
+    #[cfg(unix)]
+    let socket_removal = async {
+        let mut endpoint_check = tokio::time::interval_at(
+            tokio::time::Instant::now() + std::time::Duration::from_secs(1),
+            std::time::Duration::from_secs(1),
+        );
+        loop {
+            endpoint_check.tick().await;
+            if socket_identity(endpoint).ok() != Some(bound_socket_identity) {
+                break;
+            }
+        }
+    };
+    #[cfg(windows)]
+    let socket_removal = std::future::pending::<()>();
+    #[cfg(unix)]
+    tokio::pin!(socket_removal);
+    #[cfg(windows)]
+    tokio::pin!(socket_removal);
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -62,14 +77,7 @@ pub async fn serve(endpoint: &Endpoint, builder: Box<SpecBuilder>) -> io::Result
                 tokio::spawn(conn::serve(Arc::clone(&daemon), reader, writer));
             }
             () = daemon.stop.notified() => break,
-            _ = endpoint_check.tick() => {
-                #[cfg(unix)]
-                {
-                    if socket_identity(endpoint).ok() != Some(bound_socket_identity) {
-                        break;
-                    }
-                }
-            }
+            () = &mut socket_removal => break,
         }
     }
     #[cfg(unix)]

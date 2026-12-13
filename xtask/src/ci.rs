@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     allow_attrs, build_env, changed, doc_refs, dup_types, features, layering, lint_size, manifest,
-    policy, rules, spawn, sql, typed_ids, ui, util,
+    policy, rules, spawn, sql, test_discipline, typed_ids, ui, util,
 };
 
 /// One gate step.
@@ -42,11 +42,14 @@ pub(crate) enum Step {
     Test,
     Doctest,
     Features,
+    TestLayout,
+    Flaky,
+    TestReport,
 }
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 21] = [
+pub(crate) const STEPS: [Step; 24] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -62,16 +65,19 @@ pub(crate) const STEPS: [Step; 21] = [
     Step::Manifest,
     Step::DocRefs,
     Step::Rules,
+    Step::TestLayout,
+    Step::Flaky,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
     Step::Test,
     Step::Doctest,
     Step::Features,
+    Step::TestReport,
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 17] = [
+pub(crate) const FAST_STEPS: [Step; 20] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -87,8 +93,11 @@ pub(crate) const FAST_STEPS: [Step; 17] = [
     Step::Manifest,
     Step::DocRefs,
     Step::Rules,
+    Step::TestLayout,
+    Step::Flaky,
     Step::Clippy,
     Step::Test,
+    Step::TestReport,
 ];
 
 /// Target of the `clippy-windows` step: Windows-only code checked from a Linux host.
@@ -126,6 +135,9 @@ impl Step {
             Step::Test => "test",
             Step::Doctest => "doctest",
             Step::Features => "features",
+            Step::TestLayout => "test-layout",
+            Step::Flaky => "flaky",
+            Step::TestReport => "test-report",
         }
     }
 
@@ -424,7 +436,10 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             let ci = util::in_ci();
             let args = test_args(nextest, ci, packages.as_deref());
             let started = Instant::now();
-            let result = util::cargo(root, &args.iter().map(String::as_str).collect::<Vec<_>>());
+            let result = util::cargo_test_hermetic(
+                root,
+                &args.iter().map(String::as_str).collect::<Vec<_>>(),
+            );
             if nextest && ci {
                 let process_wall_time = started.elapsed();
                 report_failed_tests(root);
@@ -457,6 +472,9 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         }
         Step::Doctest => util::cargo(root, &DOCTEST_ARGS),
         Step::Features => features::run(root),
+        Step::TestLayout => test_discipline::layout(root),
+        Step::Flaky => test_discipline::flaky(root),
+        Step::TestReport => test_discipline::report(root),
     }
 }
 

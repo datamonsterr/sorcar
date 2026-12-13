@@ -35,6 +35,7 @@ pub(super) const CI_OK: &str = "ci-ok";
 
 /// The job that decides whether a pull request touches more than prose (output `code`).
 pub(super) const CHANGES: &str = "changes";
+pub(super) const PARITY: &str = "parity";
 
 /// Files of a docs-only pull request, as the `grep -E` pattern of the `changes` job: the paths
 /// the other pull-request workflows ignore (`workflow::PR_PATHS_IGNORE`).
@@ -197,6 +198,21 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
                 );
             }
         }
+        if name == PARITY {
+            if job.get("uses").and_then(Value::as_str) != Some("./.github/workflows/parity.yml") {
+                r.at(
+                    &anchor,
+                    "parity-job",
+                    "the `parity` job must call `.github/workflows/parity.yml`",
+                );
+            }
+            let cond = job.get("if").and_then(Value::as_str).unwrap_or("");
+            if !cond.contains("needs.changes.outputs.parity")
+                || !cond.contains("pull_request.draft")
+            {
+                r.at(&anchor, "parity-job", "the parity job must use the relevant-change output and skip draft pull requests");
+            }
+        }
         if let Some(strategy) = job.get("strategy")
             && strategy.get("matrix").is_some()
             && strategy.get("fail-fast").and_then(Value::as_bool) != Some(false)
@@ -303,6 +319,21 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
                     "  changes:",
                     "changes-job",
                     format!("the `changes` job must output `code` from a step that matches changed files against `{DOCS_ONLY_PATTERN}`"),
+                );
+            }
+            let parity_output = changes
+                .get("outputs")
+                .and_then(|o| o.get("parity"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if !parity_output.contains("steps.")
+                || !run.contains("parity/")
+                || !run.contains("crates/")
+            {
+                r.at(
+                    "  changes:",
+                    "parity-filter",
+                    "the `changes` job must expose a `parity` output for parity and crate changes",
                 );
             }
         }

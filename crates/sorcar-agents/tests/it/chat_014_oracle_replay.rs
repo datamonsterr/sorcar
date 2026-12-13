@@ -2,7 +2,7 @@
 use serde_json::Value;
 use sorcar_agents::notify::Cooldown;
 
-const CASES: &str = include_str!("../../../parity/CHAT-014/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/CHAT-014/cases.jsonl");
 
 #[test]
 fn chat_014_oracle_replay_notification_cooldown_sequences() {

@@ -1,7 +1,7 @@
 //! Replays Orca's status limit normalization and generic cap helper.
 use serde_json::Value;
 use sorcar_git::status::{cap_status_entries, resolve_status_limit};
-const CASES: &str = include_str!("../../../parity/GIT-002/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-002/cases.jsonl");
 #[test]
 fn git_002_oracle_replay_status_limit_helpers() {
     let mut mismatches = Vec::new();

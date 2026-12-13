@@ -2,8 +2,8 @@
 use serde_json::Value;
 use sorcar_core::naming::sanitize_display_name;
 
-const CASES: &str = include_str!("../../../parity/WS-003/cases.jsonl");
-const KNOWN_DIFFS: &str = include_str!("../../../parity/WS-003/known-diffs.txt");
+const CASES: &str = include_str!("../../../../parity/WS-003/cases.jsonl");
+const KNOWN_DIFFS: &str = include_str!("../../../../parity/WS-003/known-diffs.txt");
 
 #[test]
 fn ws_003_oracle_replay_display_name_sanitization() {

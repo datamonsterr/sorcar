@@ -2,8 +2,8 @@
 use serde_json::Value;
 use sorcar_agents::tools::{ToolState, tool_label};
 
-const CASES: &str = include_str!("../../../parity/CHAT-017/cases.jsonl");
-const KNOWN_DIFFS: &str = include_str!("../../../parity/CHAT-017/known-diffs.txt");
+const CASES: &str = include_str!("../../../../parity/CHAT-017/cases.jsonl");
+const KNOWN_DIFFS: &str = include_str!("../../../../parity/CHAT-017/known-diffs.txt");
 
 #[test]
 fn chat_017_oracle_replay_tool_row_labels() {

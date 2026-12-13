@@ -3,8 +3,8 @@ use serde_json::Value;
 use so_core::RunState;
 use sorcar_agents::status::ChatStatus;
 
-const CASES: &str = include_str!("../../../parity/CHAT-008/cases.jsonl");
-const KNOWN_DIFFS: &str = include_str!("../../../parity/CHAT-008/known-diffs.txt");
+const CASES: &str = include_str!("../../../../parity/CHAT-008/cases.jsonl");
+const KNOWN_DIFFS: &str = include_str!("../../../../parity/CHAT-008/known-diffs.txt");
 
 // Orca's structured status receives a projected summary rather than SO RunState. This replay
 // maps its lead-state output to the closest Rust run state: working→Running, waiting→Waiting,

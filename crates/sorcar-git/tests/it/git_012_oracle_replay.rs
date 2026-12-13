@@ -1,7 +1,7 @@
 //! Replays Orca's NUL-separated git change list parser.
 use serde_json::Value;
 use sorcar_git::changes::parse_change_list;
-const CASES: &str = include_str!("../../../parity/GIT-012/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-012/cases.jsonl");
 #[test]
 fn git_012_oracle_replay_parse_change_list() {
     let mut mismatches = Vec::new();

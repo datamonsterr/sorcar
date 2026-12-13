@@ -1,7 +1,7 @@
 //! Replays Orca's pure branch ref label helper (upstream counts are Git process data).
 use serde_json::Value;
 use sorcar_git::branch::branch_ref_label;
-const CASES: &str = include_str!("../../../parity/GIT-008/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-008/cases.jsonl");
 #[test]
 fn git_008_oracle_replay_branch_ref_label() {
     let mut mismatches = Vec::new();

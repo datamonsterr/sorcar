@@ -4,15 +4,12 @@ name: Parity
 # Orca at the commit in parity/orca.lock and fails when a committed cases.jsonl no longer
 # matches. The replay tests themselves need no node and run in ci.yml's gate; this job
 # only proves the recordings are still Orca's answers.
-# Runs on demand and when the recordings or their harness change. It is not a pull_request
-# workflow (it would skip on most PRs), so it is not one of ci-ok's needs.
+# CI calls this reusable workflow for relevant ready PRs, base pushes, and merge_group runs.
+# Manual runs remain available for investigating a recording.
 
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    paths:
-      - "parity/**"
-      - ".github/workflows/parity.yml"
 
 concurrency:
   group: parity-${{ github.ref }}

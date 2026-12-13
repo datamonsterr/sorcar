@@ -186,7 +186,7 @@ pub(crate) fn alive(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-pub fn alive(pid: u32) -> bool {
+pub(crate) fn alive(pid: u32) -> bool {
     std::process::Command::new("tasklist")
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()

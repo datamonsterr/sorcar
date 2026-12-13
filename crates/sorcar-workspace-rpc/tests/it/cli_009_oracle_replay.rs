@@ -2,8 +2,8 @@
 use serde_json::Value;
 use sorcar_core::selector_suggestions;
 
-const CASES: &str = include_str!("../../../parity/CLI-009/cases.jsonl");
-const KNOWN_DIFFS: &str = include_str!("../../../parity/CLI-009/known-diffs.txt");
+const CASES: &str = include_str!("../../../../parity/CLI-009/cases.jsonl");
+const KNOWN_DIFFS: &str = include_str!("../../../../parity/CLI-009/known-diffs.txt");
 
 #[test]
 fn cli_009_oracle_replay_selector_recovery_suggestions() {

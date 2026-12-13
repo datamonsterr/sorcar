@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 use sorcar_git::status::{StatusParser, StatusRecord};
 
-const CASES: &str = include_str!("../../../parity/GIT-001/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-001/cases.jsonl");
 
 fn chunks_as_utf8(chunks: &[Value]) -> Vec<Vec<u8>> {
     let utf16: Vec<Vec<u16>> = chunks

@@ -189,11 +189,9 @@ impl SoTestEnv {
 
     /// Waits until the supervisor has begun shutting down, panicking if it does not within `max`.
     pub async fn wait_supervisor_exit(&self, max: Duration) -> bool {
-        super::wait_until_async("supervisor shutdown", max, || async {
-            !self.supervisor_running().await
-        })
-        .await;
-        true
+        super::wait_until_async_result(max, || async { !self.supervisor_running().await })
+            .await
+            .is_ok()
     }
 
     /// A client config pointing at this environment. When nothing listens, the autostart

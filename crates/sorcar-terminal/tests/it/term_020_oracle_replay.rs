@@ -3,7 +3,7 @@
 use serde_json::Value;
 use sorcar_terminal::input::{encode_bracketed_paste, encode_paste};
 
-const CASES: &str = include_str!("../../../parity/TERM-020/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/TERM-020/cases.jsonl");
 
 #[test]
 fn term_020_oracle_replay_encodes_native_chat_pastes() {

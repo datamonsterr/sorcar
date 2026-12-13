@@ -1,7 +1,7 @@
 //! Replays Orca's primary action decision against the Rust core action selector.
 use serde_json::Value;
 use sorcar_git::actions::{PrimaryAction, PrimaryActionInput, primary_action};
-const CASES: &str = include_str!("../../../parity/GIT-009/cases.jsonl");
+const CASES: &str = include_str!("../../../../parity/GIT-009/cases.jsonl");
 #[test]
 fn git_009_oracle_replay_primary_action() {
     let mut mismatches = Vec::new();
