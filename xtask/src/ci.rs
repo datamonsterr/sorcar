@@ -177,6 +177,8 @@ pub(crate) struct Options {
     pub list: bool,
     /// `--fast`: the pre-push subset.
     pub fast: bool,
+    /// Draft PR gate: test only crates changed from the first parent of GitHub's merge ref.
+    pub draft: bool,
 }
 
 impl Options {
@@ -188,6 +190,7 @@ impl Options {
             match arg.as_str() {
                 "--list" => opts.list = true,
                 "--fast" => opts.fast = true,
+                "--draft" => opts.draft = true,
                 "--only" | "--skip" => {
                     let value = it
                         .next()
@@ -202,7 +205,7 @@ impl Options {
                 other => {
                     return Err(format!(
                         "unknown option `{other}`; usage: cargo xtask ci [--fast] [--list] \
-                         [--only a,b] [--skip a,b]"
+                         [--draft] [--only a,b] [--skip a,b]"
                     ));
                 }
             }
@@ -307,7 +310,7 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         return Ok(());
     }
-    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast));
+    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast, opts.draft));
     let text = summary(&outcomes);
     eprint!("{text}");
     append_step_summary(&format!("### cargo xtask ci\n\n```\n{text}```\n"));
@@ -402,7 +405,7 @@ fn report_failed_tests(root: &Path) {
     append_step_summary(&md);
 }
 
-fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
+fn run_step(root: &Path, step: Step, fast: bool, draft: bool) -> Result<(), String> {
     match step {
         Step::BuildEnv => build_env::run(root),
         Step::CiPolicy => policy::run(root),
@@ -423,7 +426,24 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Manifest => manifest::run(root),
         Step::DocRefs => doc_refs::run(root),
         Step::Rules => rules::run(root),
-        Step::Clippy => util::cargo(root, &clippy_args(None)),
+        Step::Clippy => {
+            if draft {
+                match changed::crates_since_first_parent(root)? {
+                    Some(packages) if packages.is_empty() => Ok(()),
+                    Some(packages) => {
+                        let mut args = vec!["clippy", "--keep-going", "--all-targets", "--locked"];
+                        for package in &packages {
+                            args.extend(["-p", package]);
+                        }
+                        args.extend(["--", "-D", "warnings"]);
+                        util::cargo(root, &args)
+                    }
+                    None => util::cargo(root, &clippy_args(None)),
+                }
+            } else {
+                util::cargo(root, &clippy_args(None))
+            }
+        }
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
                 && (cfg!(windows) || util::on_path("x86_64-w64-mingw32-gcc"));
@@ -441,7 +461,15 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             false => Ok(()),
         },
         Step::Test => {
-            let packages = if fast {
+            let packages = if draft {
+                match changed::crates_since_first_parent(root)? {
+                    Some(p) if p.is_empty() => {
+                        eprintln!("test: no crate changed from the PR base; skipping");
+                        return Ok(());
+                    }
+                    other => other,
+                }
+            } else if fast {
                 match changed::crates(root)? {
                     Some(p) if p.is_empty() => {
                         eprintln!("test: no crate changed since the merge base; skipping");

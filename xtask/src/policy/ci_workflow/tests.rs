@@ -21,6 +21,9 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,theme,components,ui-blocking,runtime-builder,errors,struct-size,clippy,clippy-windows,deny,dup-types,typed-ids,spawn,sql,allow-attrs,manifest,doc-refs,rules
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only fmt,clippy --draft
+        if: needs.changes.outputs.draft == 'true'
       - if: always()
         run: sccache --show-stats
   test-linux:
@@ -29,6 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only test --draft
+        if: needs.changes.outputs.draft == 'true'
       - uses: actions/upload-artifact@{SHA}
         with:
           path: target/nextest/ci/junit.xml
@@ -70,6 +76,7 @@ jobs:
     outputs:
       code: ${{{{ steps.filter.outputs.code }}}}
       parity: ${{{{ steps.filter.outputs.parity }}}}
+      draft: ${{{{ steps.filter.outputs.draft }}}}
     steps:
       - id: filter
         run: |
@@ -217,11 +224,43 @@ fn qual_053_os_jobs_skip_drafts() {
     let text = good().replace(" || !github.event.pull_request.draft", "");
     let violations = rules(&text);
     assert!(
-        violations.iter().any(
-            |v| v == "ci.yml:31: os-gate: job `test-os` must be skipped on draft pull requests"
-        )
+        violations
+            .iter()
+            .any(|v| v.contains("os-gate: job `test-os` must be skipped on draft pull requests"))
     );
     assert!(violations.iter().any(|v| v.contains("parity-job: the parity job must use the relevant-change output and skip draft pull requests")));
+}
+
+#[test]
+fn qual_053_draft_gate_selects_lint_and_changed_crate_tests() {
+    assert!(rules(&good()).is_empty(), "{:?}", rules(&good()));
+    let missing_lint = good().replace(
+        "cargo xtask ci --only fmt,clippy --draft",
+        "cargo xtask ci --only fmt --draft",
+    );
+    assert!(
+        rules(&missing_lint)
+            .iter()
+            .any(|v| v.contains("draft pull requests must run fmt and changed-crate clippy"))
+    );
+    let missing_test = good().replace(
+        "cargo xtask ci --only test --draft",
+        "cargo xtask ci --only test",
+    );
+    assert!(
+        rules(&missing_test)
+            .iter()
+            .any(|v| v.contains("draft pull requests must run changed-crate unit tests"))
+    );
+    let missing_full = good().replace(
+        "test-layout,flaky,test,doctest,features,test-report",
+        "test",
+    );
+    assert!(
+        rules(&missing_full)
+            .iter()
+            .any(|v| v.contains("must retain the full Linux test gate"))
+    );
 }
 
 #[test]
@@ -244,9 +283,9 @@ fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
         "[changes, lint, test-linux, test-os, parity]",
         "[changes, lint, test-linux, test-os]",
     );
-    assert_eq!(one(&text), "ci.yml:50: ci-ok: `ci-ok` must need `parity`");
+    assert!(one(&text).ends_with("ci-ok: `ci-ok` must need `parity`"));
     let text = good().replace("cancelled", "other");
-    assert!(one(&text).starts_with("ci.yml:50: ci-ok: `ci-ok` must run `if: always()`"));
+    assert!(one(&text).contains("ci-ok: `ci-ok` must run `if: always()`"));
     let text = good().replace("GITHUB_STEP_SUMMARY", "OTHER_FILE");
     assert!(one(&text).contains("list every job result in `$GITHUB_STEP_SUMMARY`"));
 }
