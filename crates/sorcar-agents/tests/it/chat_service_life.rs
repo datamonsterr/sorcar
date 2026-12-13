@@ -246,25 +246,16 @@ async fn qual_009_delete_store_failure_keeps_the_chat_available_for_retry() {
 
 #[tokio::test]
 async fn chat_014_success_unfocused_marks_unread() {
-    let fx = Fx::new(&[("claude-a", finishing())]).await;
-    let mut changes = fx.svc.changes();
+    let fx = Fx::new(&[("claude-a", controlled_turn(turn()))]).await;
+    let changes = fx.svc.changes();
     let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
-    // Not focused: the run succeeds in the background.
-    wait_status(&fx.svc, &chat, ChatStatus::Done).await;
-    let rec = eventually("unread", || async {
-        let r = fx.svc.list(None, None).unwrap().remove(0);
-        r.unread.then_some(r)
-    })
-    .await;
-    assert!(rec.unread);
+
+    assert_eq!(
+        finish_turn(&fx, &chat, changes).await.unwrap(),
+        (ChatStatus::Done, true)
+    );
+    assert!(fx.svc.list(None, None).unwrap()[0].unread);
     assert_eq!(fx.svc.unread_workspaces(), vec![fx.workspace()]);
-    let mut finished = None;
-    while let Ok(c) = changes.try_recv() {
-        if let ChangeKind::Finished { status, notify } = c.kind {
-            finished = Some((status, notify));
-        }
-    }
-    assert_eq!(finished, Some((ChatStatus::Done, true)));
 
     // Looking at the chat clears the mark.
     fx.svc.focus(&chat).unwrap();
