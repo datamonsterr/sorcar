@@ -112,6 +112,12 @@ quote = "only `sorcar-cli` carries the tag"
 check = "qual_062_release_plz_config_is_git_only_with_one_version_group"
 
 [[rule]]
+id = "RULE-028"
+source = "docs/adr/0005-release-pipeline.md"
+quote = "The tag-only host job runs"
+check = "qual_064_release_plz_tags_drafts_and_starts_the_release_build"
+
+[[rule]]
 id = "RULE-018"
 source = "crates/sorcar-orchestration/DESIGN.md"
 quote = "Never hold the store lock across an SO call"

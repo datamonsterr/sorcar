@@ -109,6 +109,19 @@ fn qual_064_release_plz_tags_drafts_and_starts_the_release_build() {
     assert!(release.contains("workflow_dispatch:"));
     assert!(release.contains("'v[0-9]+.[0-9]+.[0-9]+*'"));
     assert!(release.contains("gh release edit") && release.contains("--draft=false"));
+    let upload_host = release
+        .find("dist host ${{ needs.plan.outputs.tag-flag }} --steps=upload ")
+        .unwrap();
+    assert!(
+        !release[upload_host
+            ..release
+                .find("--output-format=json > dist-manifest.json")
+                .unwrap()]
+            .contains("--steps=release")
+    );
+    let custom_assets = release.find("gh release upload").unwrap();
+    let undraft = release.find("--draft=false").unwrap();
+    assert!(upload_host < custom_assets && custom_assets < undraft);
     let plz: toml::Table = toml::from_str(&repo_file("release-plz.toml")).unwrap();
     let tag_package = plz["package"]
         .as_array()

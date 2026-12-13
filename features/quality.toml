@@ -348,7 +348,7 @@ title = "SO-backed account tests finish in seconds"
 source = "audit: crates/sorcar-agents/tests/it/acct_canary.rs:24, acct_manage.rs:29, :103, :163 (paths after QUAL-044) took 33-34 s on Linux and 98 s on macOS (PR #1 run 48951093489)"
 acceptance = [
   "given the ci nextest profile with a 10 s slow-timeout and terminate-after, when acct_004, acct_005, acct_006 and acct_011 run, then each finishes before termination on Linux and macOS",
-  "given `cargo nextest run --workspace` on Linux CI, when it completes, then the Summary wall time is under 120 s (checked by a CI step that parses the JUnit total)",
+  "given `cargo nextest run --workspace` on Linux CI, when it completes, then `cargo xtask ci` reports the JUnit root `testsuites@time` wall time (not summed testcase times) in `$GITHUB_STEP_SUMMARY` and fails if it is 120 s or more",
 ]
 headless = true
 parity = "spec"
@@ -474,6 +474,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "planned"
 
 [[feature]]
 id = "QUAL-054"
@@ -546,6 +547,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-062"
@@ -580,11 +582,13 @@ title = "Merging the release PR tags vX.Y.Z and drafts the GitHub Release"
 source = "ADR-0004 M0 item 6: merging the release PR tags vX.Y.Z; GITHUB_TOKEN-created tags do not trigger workflows"
 acceptance = [
   "given release-plz.yml and release-plz.toml, when the unit tests run, then only sorcar-cli carries the tag (git_tag_name v{{ version }}), the release is a draft (git_release_draft), and the release job dispatches release.yml on the tag unless RELEASE_PLZ_TOKEN is set",
+  "given release.yml, when the tag-only host job uploads dist artifacts, then it runs `dist host --steps=upload` without the release step and keeps the draft until all desktop bundles and checksums have been uploaded",
   "given the merged release PR on main, when release-plz.yml runs, then tag vX.Y.Z and a draft GitHub Release with the changelog section exist, and a release.yml run starts on that tag",
 ]
 headless = true
 parity = "spec"
 priority = "p0"
+status = "planned"
 
 [[feature]]
 id = "QUAL-065"
@@ -598,6 +602,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "planned"
 
 [[feature]]
 id = "QUAL-066"
@@ -611,6 +616,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "planned"
 
 [[feature]]
 id = "QUAL-067"
@@ -624,6 +630,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "planned"
 
 [[feature]]
 id = "QUAL-069"

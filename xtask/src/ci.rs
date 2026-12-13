@@ -301,6 +301,9 @@ fn append_step_summary(markdown: &str) {
 /// Where the `ci` nextest profile writes its JUnit report.
 pub(crate) const JUNIT_PATH: &str = "target/nextest/ci/junit.xml";
 
+/// QUAL-042's Linux wall-time budget for the complete nextest suite.
+const LINUX_NEXTEST_WALL_BUDGET: Duration = Duration::from_secs(120);
+
 /// The failed test cases of a nextest JUnit report, as `binary test`. Flaky tests that passed
 /// on a retry (`<flakyFailure>`) are not failures.
 pub(crate) fn junit_failures(xml: &str) -> Vec<String> {
@@ -410,15 +413,89 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
             let ci = util::in_ci();
             let args = test_args(nextest, ci, packages.as_deref());
+            let started = Instant::now();
             let result = util::cargo(root, &args.iter().map(String::as_str).collect::<Vec<_>>());
             if nextest && ci {
+                let process_wall_time = started.elapsed();
                 report_failed_tests(root);
+                match junit_wall_time(root) {
+                    Some(junit_wall_time) => {
+                        report_test_wall_time(junit_wall_time, process_wall_time);
+                        if is_linux_ci()
+                            && linux_wall_time_exceeded(junit_wall_time)
+                            && result.is_ok()
+                        {
+                            return Err(format!(
+                                "QUAL-042: Linux nextest JUnit wall time {:.1}s exceeded the 120s budget",
+                                junit_wall_time.as_secs_f64()
+                            ));
+                        }
+                    }
+                    None if result.is_ok() => {
+                        return Err(
+                            "QUAL-042: nextest JUnit report has no root testsuites time".into()
+                        );
+                    }
+                    None => {
+                        append_step_summary(
+                            "### Nextest wall time\n\nJUnit root `testsuites@time` was unavailable.\n\n",
+                        );
+                    }
+                }
             }
             result
         }
         Step::Doctest => util::cargo(root, &DOCTEST_ARGS),
         Step::Features => features::run(root),
     }
+}
+
+/// Reads nextest's root suite wall time. Per-testcase `time` values are parallel elapsed times
+/// and must not be summed to measure suite wall time.
+pub(crate) fn junit_wall_time(root: &Path) -> Option<Duration> {
+    let xml = std::fs::read_to_string(root.join(JUNIT_PATH)).ok()?;
+    junit_wall_time_from_xml(&xml)
+}
+
+fn junit_wall_time_from_xml(xml: &str) -> Option<Duration> {
+    let header = xml.split_once("<testsuites")?.1.split_once('>')?.0;
+    let value = header.split(" time=\"").nth(1)?.split_once('"')?.0;
+    let seconds = value.parse::<f64>().ok()?;
+    seconds.is_finite().then_some(())?;
+    Duration::try_from_secs_f64(seconds).ok()
+}
+
+/// Reports nextest's root JUnit wall time and the outer process timer for comparison.
+fn report_test_wall_time(junit_wall_time: Duration, process_wall_time: Duration) {
+    let seconds = junit_wall_time.as_secs_f64();
+    let budget = if is_linux_ci() {
+        format!(
+            " (QUAL-042 budget: <120s; {})",
+            if junit_wall_time < LINUX_NEXTEST_WALL_BUDGET {
+                "pass"
+            } else {
+                "over budget"
+            }
+        )
+    } else {
+        String::new()
+    };
+    let process_seconds = process_wall_time.as_secs_f64();
+    let md = format!(
+        "### Nextest wall time\n\nJUnit root `testsuites@time`: **{seconds:.3}s**{budget}.\nMeasured outer process time: {process_seconds:.3}s. Testcase durations are not summed.\n\n"
+    );
+    append_step_summary(&md);
+    eprintln!(
+        "nextest JUnit wall time: {seconds:.3}s{budget}; outer process: {process_seconds:.3}s"
+    );
+}
+
+fn is_linux_ci() -> bool {
+    util::in_ci() && std::env::var("RUNNER_OS").is_ok_and(|os| os == "Linux")
+}
+
+fn linux_wall_time_exceeded(wall_time: Duration) -> bool {
+    wall_time >= LINUX_NEXTEST_WALL_BUDGET
 }
 
 /// `cargo test --doc` arguments; every doctest runs even after one fails.

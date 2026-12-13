@@ -338,9 +338,12 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
             }
             let cond = ok.get("if").and_then(Value::as_str).unwrap_or("");
             let run = run_text(ok);
-            if !cond.contains("always()") || !run.contains("failure") || !run.contains("cancelled")
+            if !cond.contains("always()")
+                || !run.contains("failure")
+                || !run.contains("cancelled")
+                || !run.contains("GITHUB_STEP_SUMMARY")
             {
-                r.at("  ci-ok:", "ci-ok", "`ci-ok` must run `if: always()` and fail when a needed job failed or was cancelled");
+                r.at("  ci-ok:", "ci-ok", "`ci-ok` must run `if: always()`, fail on failed/cancelled jobs, and list every job result in `$GITHUB_STEP_SUMMARY`");
             }
         }
     }

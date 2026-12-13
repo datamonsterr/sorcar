@@ -54,7 +54,13 @@ jobs:
     needs: [changes, lint, test-linux, test-os]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{{{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}}}" != true
+      - env:
+          NEEDS_JSON: ${{{{ toJSON(needs) }}}}
+        run: |
+          printf '| Job | Result |\n| --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$NEEDS_JSON" >> "$GITHUB_STEP_SUMMARY"
+          failed=$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<< "$NEEDS_JSON")
+          if [ -n "$failed" ]; then echo "Failed or cancelled jobs: $failed" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -150,7 +156,7 @@ fn qual_056_build_jobs_skip_when_only_docs_changed() {
 #[test]
 fn qual_056_changes_job_classifies_docs_only_files() {
     let text = good().replace(DOCS_ONLY_PATTERN, "^docs/");
-    assert!(one(&text).starts_with("ci.yml:52: changes-job: the `changes` job must output `code`"));
+    assert!(one(&text).contains("changes-job: the `changes` job must output `code`"));
     let text = good().replace(
         "    outputs:\n      code: ${{ steps.filter.outputs.code }}\n",
         "",
@@ -209,8 +215,10 @@ fn qual_053_ci_ok_needs_every_job_and_fails_on_failure() {
         "[changes, lint, test-linux]",
     );
     assert_eq!(one(&text), "ci.yml:46: ci-ok: `ci-ok` must need `test-os`");
-    let text = good().replace(" || contains(needs.*.result, 'cancelled')", "");
+    let text = good().replace("cancelled", "other");
     assert!(one(&text).starts_with("ci.yml:46: ci-ok: `ci-ok` must run `if: always()`"));
+    let text = good().replace("GITHUB_STEP_SUMMARY", "OTHER_FILE");
+    assert!(one(&text).contains("list every job result in `$GITHUB_STEP_SUMMARY`"));
 }
 
 #[test]
