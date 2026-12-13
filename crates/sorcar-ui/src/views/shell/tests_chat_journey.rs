@@ -144,10 +144,29 @@ fn qual_024_chat(cx: &mut TestAppContext) {
             "optimistic user turn should render immediately on submit"
         );
 
-        // Await causal `chat` status=done event from the runtime event bus (no fixed sleep).
-        let done_ev = await_causal_event(&chat_events, "chat status done", WAIT_TIMEOUT, |ev| {
-            ev.get("kind").and_then(Value::as_str) == Some("status")
-                && ev.get("status").and_then(Value::as_str) == Some("done")
+        // Await causal `chat` finished(done) event from the runtime event bus (no fixed sleep).
+        let done_ev = await_causal_event(
+            &chat_events,
+            visual,
+            "chat finished done",
+            WAIT_TIMEOUT,
+            |ev| {
+                ev.get("kind").and_then(Value::as_str) == Some("finished")
+                    && ev.get("status").and_then(Value::as_str) == Some("done")
+            },
+        )
+        .unwrap_or_else(|err| {
+            let state = chat_view.read_with(visual, |v, cx| {
+                format!(
+                    "chat_id={:?} pending={:?} banner={:?} vm_status={:?} draft={:?}",
+                    v.chat_id,
+                    v.pending_user,
+                    v.banner(),
+                    v.vm.as_ref().map(|m| m.status),
+                    v.draft(cx),
+                )
+            });
+            panic!("{err}; {state}");
         });
         let chat_id = done_ev
             .get("chatId")

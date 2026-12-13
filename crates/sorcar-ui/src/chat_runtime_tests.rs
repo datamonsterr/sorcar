@@ -143,25 +143,41 @@ impl Drop for ChatTestRuntime {
     }
 }
 
-/// Waits for a causal event on `rx` matching `pred`, returning the matching event payload.
+/// Waits for a causal event on `rx` matching `pred` while pumping GPUI's test loop, returning the matching event payload.
 pub(crate) fn await_causal_event(
     rx: &Receiver<Value>,
+    visual: &mut gpui::VisualTestContext,
     what: &str,
     timeout: Duration,
     mut pred: impl FnMut(&Value) -> bool,
-) -> Value {
+) -> Result<Value, String> {
     let deadline = Instant::now() + timeout;
+    let mut seen = Vec::new();
     loop {
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .unwrap_or_else(|| panic!("timed out waiting for {what}"));
-        match rx.recv_timeout(remaining) {
+        while let Ok(ev) = rx.try_recv() {
+            if pred(&ev) {
+                return Ok(ev);
+            }
+            seen.push(ev);
+        }
+        visual.run_until_parked();
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Err(format!("timed out waiting for {what}; seen events: {seen:?}"));
+        };
+        let wait = remaining.min(Duration::from_millis(25));
+        match rx.recv_timeout(wait) {
             Ok(ev) => {
                 if pred(&ev) {
-                    return ev;
+                    return Ok(ev);
                 }
+                seen.push(ev);
             }
-            Err(err) => panic!("timed out waiting for {what}: {err}"),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(err) => {
+                return Err(format!(
+                    "causal event channel closed while waiting for {what}: {err}; seen: {seen:?}"
+                ));
+            }
         }
     }
 }

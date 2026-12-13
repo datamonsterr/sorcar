@@ -26,6 +26,8 @@ pub enum ChatViewEvent {
     OpenAccounts,
     /// The shown chat changed (new id after a start, or switched in the list).
     ChatChanged(Option<String>),
+    /// The active chat's title was resolved or updated.
+    TitleChanged(String),
 }
 
 /// One chat tab.
@@ -39,6 +41,8 @@ pub struct ChatView {
     pub(crate) chats: Vec<ChatListEntry>,
     pub(crate) catalog: Catalog,
     pub(crate) picker: Picker,
+    /// Optimistic user message shown while `chat.start` / `chat.send` is in-flight.
+    pub(crate) pending_user: Option<String>,
     /// Banner for failures that have no chat (start failed, call failed).
     pub(crate) local_banner: Option<ErrorBanner>,
     pub(crate) input: Entity<InlineTextInput>,
@@ -87,6 +91,7 @@ impl ChatView {
             chats: Vec::new(),
             catalog: Catalog::default(),
             picker: Picker::default(),
+            pending_user: None,
             local_banner: None,
             input,
             _input_sub: sub,
@@ -151,6 +156,12 @@ impl ChatView {
         self.call("chat.list", params, cx, |t, r, cx| {
             if let Ok(v) = r {
                 t.chats = parse_chat_list(&v);
+                if let Some(id) = &t.chat_id
+                    && let Some(entry) = t.chats.iter().find(|c| &c.id == id)
+                    && !entry.title.is_empty()
+                {
+                    cx.emit(ChatViewEvent::TitleChanged(entry.title.clone()));
+                }
                 cx.notify();
             }
         });
@@ -186,6 +197,7 @@ impl ChatView {
     fn set_view(&mut self, v: Value) {
         if let Ok(vm) = serde_json::from_value::<ChatViewModel>(v) {
             self.vm = Some(vm);
+            self.pending_user = None;
             self.local_banner = None;
         }
     }
@@ -203,6 +215,8 @@ impl ChatView {
         }
         self.input
             .update(cx, |i, cx| i.reset("", "Message the agent…", cx));
+        self.pending_user = Some(text.clone());
+        cx.notify();
         let Some(id) = self.chat_id.clone() else {
             return self.start(text, cx);
         };
@@ -227,12 +241,15 @@ impl ChatView {
                 let id = v.get("chatId").and_then(Value::as_str).map(str::to_string);
                 if let Some(view) = v.get("view") {
                     t.set_view(view.clone());
+                } else {
+                    t.pending_user = None;
                 }
                 t.local_banner = None;
                 t.set_chat(id, cx);
                 t.refresh_list(cx);
             }
             Err(e) => {
+                t.pending_user = None;
                 t.local_banner = Some(banner_of(&e));
                 cx.notify();
             }
@@ -247,6 +264,7 @@ impl ChatView {
 
     fn after_action(&mut self, r: Result<Value, BridgeError>, cx: &mut Context<Self>) {
         if let Err(e) = r {
+            self.pending_user = None;
             self.local_banner = Some(banner_of(&e));
         }
         self.refresh_view(cx);
@@ -301,6 +319,7 @@ impl ChatView {
     /// Switches to chat `id` (a list click).
     pub fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.vm = None;
+        self.pending_user = None;
         self.local_banner = None;
         self.set_chat(Some(id.clone()), cx);
         self.call("chat.focus", json!({ "chat": id }), cx, |_, _, _| {});
@@ -310,6 +329,7 @@ impl ChatView {
     /// Switches to an empty new chat.
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
         self.vm = None;
+        self.pending_user = None;
         self.local_banner = None;
         self.set_chat(None, cx);
     }

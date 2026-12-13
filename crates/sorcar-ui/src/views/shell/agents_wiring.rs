@@ -116,7 +116,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> TabId {
         let cwd = cwd.into();
-        self.open_tab_of("Chat", TabKind::Chat { chat_id, cwd }, cx)
+        let id = self.open_tab_of("Chat", TabKind::Chat { chat_id, cwd }, cx);
+        self.persist_workspace_layouts();
+        id
     }
 
     /// Opens an orchestration board tab for `run_id` (the run picker when `None`).
