@@ -118,8 +118,8 @@ impl ChatTestRuntime {
         }
     }
 
-    /// Shuts down the runtime (preserving `profile_dir` and `env`) and starts a fresh one
-    /// to simulate an app restart.
+    /// Shuts down the runtime and supervisor (preserving `profile_dir` and `env`) and starts
+    /// a fresh one to simulate an app restart.
     pub(crate) fn restart(mut self) -> Self {
         if let Some(runtime) = self.runtime.take() {
             self.tokio
@@ -127,6 +127,7 @@ impl ChatTestRuntime {
                 .expect("runtime shutdown");
         }
         let env = self.env.take().expect("SoTestEnv");
+        self.tokio.block_on(env.stop_supervisor());
         let profile_dir = self.profile_dir.clone();
         drop(self);
         Self::start_with_env(&profile_dir, env)

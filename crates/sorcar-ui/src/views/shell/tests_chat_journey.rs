@@ -176,6 +176,9 @@ fn qual_024_chat(cx: &mut TestAppContext) {
         // Pump UI until ChatView has drained events and refreshed its view + list.
         let deadline = Instant::now() + WAIT_TIMEOUT;
         loop {
+            visual
+                .executor()
+                .advance_clock(std::time::Duration::from_millis(50));
             visual.run_until_parked();
             let ready = chat_view.read_with(visual, |v, _| {
                 v.vm.as_ref()
@@ -302,12 +305,14 @@ fn qual_024_chat(cx: &mut TestAppContext) {
         assert!(
             vm.items
                 .iter()
-                .any(|i| matches!(i, ItemView::User { text, .. } if text == CHAT_PROMPT))
+                .any(|i| matches!(i, ItemView::User { text, .. } if text == CHAT_PROMPT)),
+            "missing user turn in {vm:#?}"
         );
         assert!(
             vm.items
                 .iter()
-                .any(|i| matches!(i, ItemView::Assistant { .. }))
+                .any(|i| matches!(i, ItemView::Assistant { .. })),
+            "missing assistant reply in {vm:#?}"
         );
     });
 
