@@ -137,6 +137,33 @@ fn qual_053_parity_is_reusable_and_required_by_ci_ok() {
 }
 
 #[test]
+fn qual_046_parity_job_uses_locked_setup_and_checks_recordings() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+    let workflow = std::fs::read_to_string(root.join(".github/workflows/parity.yml")).unwrap();
+    let lock = std::fs::read_to_string(root.join("parity/orca.lock")).unwrap();
+
+    for key in ["orca_repo", "orca_commit", "node", "pnpm", "rust_anything"] {
+        assert!(
+            lock.lines()
+                .any(|line| line.starts_with(&format!("{key}="))),
+            "missing {key} pin"
+        );
+    }
+    assert!(workflow.contains("for k in orca_repo orca_commit node pnpm rust_anything"));
+    assert!(workflow.contains("node-version: ${{ steps.lock.outputs.node }}"));
+    assert!(
+        workflow
+            .contains("git -C \"$RUNNER_TEMP/orca\" fetch --quiet --depth 1 origin \"$COMMIT\"")
+    );
+    assert!(workflow.contains("checkout --quiet FETCH_HEAD"));
+    assert!(workflow.contains("npm install --global \"rust-anything@$VERSION\" \"pnpm@$PNPM\""));
+    assert!(workflow.contains("pnpm install --frozen-lockfile --ignore-scripts"));
+    assert!(workflow.contains("parity/record.sh --check"));
+}
+
+#[test]
 fn qual_055_jobs_start_in_parallel() {
     let text = good().replace(
         "  test-os:\n    needs: changes\n",
