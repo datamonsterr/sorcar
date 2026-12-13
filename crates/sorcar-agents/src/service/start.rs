@@ -4,7 +4,7 @@ use chrono::Utc;
 use so_core::proto::GetRunParams;
 use sorcar_so::SoError;
 
-use super::{ChangeKind, ChatError, ChatId, ChatService, Slot};
+use super::{ChangeKind, ChatError, ChatId, ChatService, Slot, persistence::Writes};
 use crate::history::ChatRecord;
 use crate::naming::chat_title;
 use crate::session::ChatSession;
@@ -106,26 +106,39 @@ impl ChatService {
                 .push_user("prompt", &req.prompt, TurnKind::Prompt);
             session.ack("prompt");
         }
-        {
-            let mut slot = Slot {
-                session,
-                record,
-                limit_checked: false,
-            };
-            inner.persist(&mut slot, false);
-            inner.persist_turn(&slot, "prompt");
-            inner.lock().insert(chat_id.clone(), slot);
-        }
+        inner
+            .store_operation(move |inner| {
+                let mut slot = Slot {
+                    session,
+                    record,
+                    limit_checked: false,
+                };
+                let id = slot.record.id.clone();
+                let mut writes = Writes::default();
+                writes.record(&mut slot, false);
+                writes.turn(&slot, "prompt");
+                writes.save(inner, &id);
+                inner.lock().insert(id, slot);
+            })
+            .await
+            .map_err(|e| StartFailure {
+                message: e.to_string(),
+                code: None,
+                open_accounts: false,
+            })?;
         // Events that arrived before the chat was registered are in SO's view of the run.
         if let Err(e) = inner.resync(&chat_id).await {
             inner.notify(&chat_id, ChangeKind::Warning(e.to_string()));
         }
-        {
-            let mut chats = inner.lock();
-            if let Some(slot) = chats.get_mut(&chat_id) {
+        let updated = inner
+            .update_chat_async(&chat_id, move |slot, writes| {
                 slot.record.title = chat_title(&req.prompt, slot.session.header.harness);
-                inner.persist(slot, false);
-            }
+                writes.record(slot, false);
+                Ok(())
+            })
+            .await;
+        if let Err(e @ ChatError::Store(_)) = updated {
+            inner.notify(&chat_id, ChangeKind::Warning(e.to_string()));
         }
         inner.notify(&chat_id, ChangeKind::Started);
         Ok(chat_id)

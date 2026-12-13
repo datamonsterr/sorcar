@@ -12,9 +12,9 @@ use sorcar_agents::store::ChatStore;
 use sorcar_rpc::{CallContext, ErrorCode, EventBus, RpcError};
 use sorcar_so::{SoConfig, SoConnection};
 use tokio::sync::OnceCell;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{Receiver, error::RecvError};
 
-use crate::errors::{SO_UNREACHABLE, domain_error};
+use crate::errors::{SO_UNREACHABLE, chat_error, domain_error};
 use crate::workspace::WorkspaceResolver;
 
 /// Topic of chat changes.
@@ -75,27 +75,24 @@ impl Shared {
         self.chats
             .get_or_try_init(|| async {
                 let conn = self.connection().await?;
-                if let Some(dir) = self.chat_db.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| {
-                        RpcError::new(
-                            ErrorCode::Internal,
-                            format!("cannot create {}: {e}", dir.display()),
-                        )
-                    })?;
-                }
-                let store = ChatStore::open(&self.chat_db).map_err(|e| {
-                    RpcError::new(
-                        ErrorCode::Internal,
-                        format!("cannot open {}: {e}", self.chat_db.display()),
-                    )
-                })?;
+                let path = self.chat_db.clone();
+                let store = tokio::task::spawn_blocking(move || open_chat_store(&path))
+                    .await
+                    .map_err(|e| {
+                        RpcError::new(ErrorCode::Internal, format!("chat store task: {e}"))
+                    })??;
                 let svc = ChatService::new(conn, store);
-                tokio::spawn(forward_changes(svc.clone(), ctx.events()));
+                tokio::spawn(forward_changes(svc.changes(), ctx.events()));
                 // Restoring connects to SO (it re-attaches the event listener), so a profile
                 // without chats skips it. An unreachable SO leaves the restored chats with
                 // their local turns.
-                if svc.list(None, None).is_ok_and(|chats| !chats.is_empty()) {
-                    let _ = svc.restore().await;
+                if !svc
+                    .list_async(None, None)
+                    .await
+                    .map_err(|e| chat_error(&e))?
+                    .is_empty()
+                {
+                    svc.restore().await.map_err(|e| chat_error(&e))?;
                 }
                 Ok::<_, RpcError>(svc)
             })
@@ -125,10 +122,25 @@ impl Shared {
     }
 }
 
-/// Forwards every [`ChatChange`] of `svc` to the `chat` topic until the service is gone.
-async fn forward_changes(svc: ChatService, events: EventBus) {
-    let mut rx = svc.changes();
-    drop(svc);
+fn open_chat_store(path: &std::path::Path) -> Result<ChatStore, RpcError> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| {
+            RpcError::new(
+                ErrorCode::Internal,
+                format!("cannot create {}: {e}", dir.display()),
+            )
+        })?;
+    }
+    ChatStore::open(path).map_err(|e| {
+        RpcError::new(
+            ErrorCode::Internal,
+            format!("cannot open {}: {e}", path.display()),
+        )
+    })
+}
+
+/// Forwards every [`ChatChange`] to the `chat` topic until the service is gone.
+async fn forward_changes(mut rx: Receiver<ChatChange>, events: EventBus) {
     loop {
         match rx.recv().await {
             Ok(change) => events.publish(CHAT_TOPIC, change_payload(&change)),
