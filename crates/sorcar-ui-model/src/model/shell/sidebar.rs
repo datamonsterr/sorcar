@@ -158,9 +158,18 @@ impl SidebarModel {
         store: &Store,
         delta: isize,
     ) -> sorcar_core::error::Result<Option<WorkspaceId>> {
+        let Some(id) = self.relative_workspace(delta) else {
+            return Ok(None);
+        };
+        self.activate(store, &id)?;
+        Ok(Some(id))
+    }
+
+    /// A workspace offset in sidebar order, wrapping at either end.
+    pub fn relative_workspace(&self, delta: isize) -> Option<WorkspaceId> {
         let ids = self.ids();
         if ids.is_empty() {
-            return Ok(None);
+            return None;
         }
         let current = self
             .active
@@ -168,8 +177,7 @@ impl SidebarModel {
             .and_then(|id| ids.iter().position(|x| x == id))
             .unwrap_or(0);
         let i = (current as isize + delta).rem_euclid(ids.len() as isize) as usize;
-        self.activate(store, &ids[i])?;
-        Ok(Some(ids[i].clone()))
+        Some(ids[i].clone())
     }
     /// Activates a workspace by one-based index.
     pub fn select_index(
@@ -177,17 +185,20 @@ impl SidebarModel {
         store: &Store,
         index: u8,
     ) -> sorcar_core::error::Result<Option<WorkspaceId>> {
-        if !(1..=9).contains(&index) {
-            return Ok(None);
-        }
-        let ids = self.ids();
-        let Some(id) = ids.get(index as usize - 1) else {
+        let Some(id) = self.workspace_at(index) else {
             return Ok(None);
         };
-        let id = id.clone();
         self.activate(store, &id)?;
         Ok(Some(id))
     }
+    /// Workspace at the given keyboard shortcut index.
+    pub fn workspace_at(&self, index: u8) -> Option<WorkspaceId> {
+        if !(1..=9).contains(&index) {
+            return None;
+        }
+        self.ids().get(index as usize - 1).cloned()
+    }
+
     /// Activates a workspace, persists active state, and clears unread.
     pub fn activate(&mut self, store: &Store, id: &WorkspaceId) -> sorcar_core::error::Result<()> {
         let so_owned = self
@@ -199,6 +210,12 @@ impl SidebarModel {
             store.set_active_workspace(Some(id))?;
             store.set_unread(id, false)?;
         }
+        self.show_active(id);
+        Ok(())
+    }
+
+    /// Updates the selected row after the runtime switches workspaces.
+    pub fn show_active(&mut self, id: &WorkspaceId) {
         self.active = Some(id.clone());
         for group in &mut self.groups {
             for row in &mut group.rows {
@@ -209,7 +226,6 @@ impl SidebarModel {
                 }
             }
         }
-        Ok(())
     }
     /// Marks an inactive workspace unread after its agent finishes.
     pub fn on_agent_finished(

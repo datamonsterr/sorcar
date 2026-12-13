@@ -30,6 +30,10 @@ pub trait TerminalSurface: Any + Send + 'static {
     fn resize(&mut self, cols: u16, rows: u16);
     /// Reports whether the underlying process is alive.
     fn is_alive(&self) -> bool;
+    /// Returns a terminal connection or command error when one is available.
+    fn error(&self) -> Option<String> {
+        None
+    }
     /// Returns currently visible terminal lines.
     fn visible_lines(&self) -> Vec<String>;
     /// Styled grid of the visible screen, when the surface has one.
@@ -404,6 +408,9 @@ impl Render for TerminalPane {
             .bg(rgb(theme.terminal_background()))
             .text_color(rgb(theme.text))
             .font_family("monospace");
+        if let Some(error) = self.surface.error() {
+            body = body.child(div().text_color(rgb(theme.removed)).child(error));
+        }
         if let Some(saved) = self.restored.as_ref().filter(|s| !s.lines.is_empty()) {
             let mut restored = div()
                 .id("terminal-restored")

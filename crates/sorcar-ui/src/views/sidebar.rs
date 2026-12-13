@@ -212,7 +212,7 @@ fn render_sidebar_prompt(
                                 .bg(rgb(theme.removed))
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
-                                        let _ = this.remove_workspace(&confirm_id, false, cx);
+                                        let _ = this.remove_workspace(&confirm_id, false, cx); // ignore: the shell displays the failure
                                         this.dismiss_sidebar_prompt(cx);
                                     },
                                 )),
@@ -417,9 +417,6 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
         let selector = format!("explorer-entry-{rel}");
         let is_dir = entry.is_directory;
         let full_path = root.as_ref().map(|r| r.join(&entry.path));
-        let click_path = full_path.clone();
-        let rename_path = full_path.clone();
-        let delete_path = full_path.clone();
         let prefix = if is_dir { "▸ " } else { "  " };
         let mut row = ListRow::render(selector, false, theme)
             .justify_between()
@@ -433,52 +430,63 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
             }))
             .child(format!("{prefix}{}", entry.path));
 
-        if !is_dir && let Some(path) = click_path {
-            row = row.on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
-                let preview = event.click_count() < 2;
-                let _ = this.open_file(&path, preview, cx);
-            }));
-            if let (Some(rpath), Some(dpath)) = (rename_path, delete_path) {
-                let ren_sel = format!("explorer-rename-{rel}");
-                let del_sel = format!("explorer-delete-{rel}");
-                row = row.child(
-                    div()
-                        .flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("exp-ren-{rel}")))
-                                .debug_selector(move || ren_sel.clone())
-                                .px_1()
-                                .text_color(rgb(theme.muted_text))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.open_sidebar_prompt(
-                                        SidebarPrompt::RenameFile(rpath.clone()),
-                                        cx,
-                                    );
-                                }))
-                                .child("R"),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("exp-del-{rel}")))
-                                .debug_selector(move || del_sel.clone())
-                                .px_1()
-                                .text_color(rgb(theme.removed))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    let _ = this.delete_file(&dpath, cx);
-                                }))
-                                .child("×"),
-                        ),
-                );
-            }
+        if !is_dir && let Some(path) = full_path {
+            let click_path = path.clone();
+            row = row
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                    let preview = event.click_count() < 2;
+                    if let Err(error) = this.open_file(&click_path, preview, cx) {
+                        this.inline_message = Some(error.to_string());
+                        cx.notify();
+                    }
+                }))
+                .child(render_file_actions(&rel, path, theme, cx));
         }
         list = list.child(row);
     }
 
     list.into_any_element()
+}
+
+fn render_file_actions(
+    relative: &str,
+    path: std::path::PathBuf,
+    theme: &Palette,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement {
+    let rename_path = path.clone();
+    let rename_selector = format!("explorer-rename-{relative}");
+    let delete_selector = format!("explorer-delete-{relative}");
+    div()
+        .flex()
+        .gap_1()
+        .child(
+            div()
+                .id(SharedString::from(format!("exp-ren-{relative}")))
+                .debug_selector(move || rename_selector.clone())
+                .px_1()
+                .text_color(rgb(theme.muted_text))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_sidebar_prompt(SidebarPrompt::RenameFile(rename_path.clone()), cx);
+                }))
+                .child("R"),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("exp-del-{relative}")))
+                .debug_selector(move || delete_selector.clone())
+                .px_1()
+                .text_color(rgb(theme.removed))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Err(error) = this.delete_file(&path, cx) {
+                        this.inline_message = Some(error.to_string());
+                        cx.notify();
+                    }
+                }))
+                .child("×"),
+        )
 }
 
 /// Renders the static workspace sidebar placeholder.

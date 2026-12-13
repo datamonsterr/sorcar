@@ -38,6 +38,12 @@ pub enum OpenResult {
 /// Errors produced by editor operations.
 #[derive(Debug, thiserror::Error)]
 pub enum EditorError {
+    /// The selected file contains binary data.
+    #[error("Binary file ({size} bytes)")]
+    Binary {
+        /// File size in bytes.
+        size: u64,
+    },
     /// File system operation failed.
     #[error("{0}")]
     Io(#[from] io::Error),

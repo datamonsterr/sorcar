@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use sorcar_terminal::client::PtydClient;
 use sorcar_terminal::emulator::{Emulator, GridSnapshot};
 use sorcar_terminal::protocol::{TerminalInfo, TerminalState};
 
 use super::TerminalHost;
+use super::host::TerminalInput;
+use tokio::sync::mpsc::UnboundedSender;
 
 /// Error returned when an operation cannot be scheduled on the host runtime.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -101,12 +102,21 @@ impl SessionState {
 /// Cloneable handle for a daemon-owned terminal and its local emulator state.
 #[derive(Clone)]
 pub struct TerminalSession {
-    host: Arc<TerminalHost>,
+    _host: Arc<TerminalHost>,
     state: Arc<SessionState>,
+    input: UnboundedSender<TerminalInput>,
 }
 impl TerminalSession {
-    pub(super) fn new(host: Arc<TerminalHost>, state: Arc<SessionState>) -> Self {
-        Self { host, state }
+    pub(super) fn new(
+        host: Arc<TerminalHost>,
+        state: Arc<SessionState>,
+        input: UnboundedSender<TerminalInput>,
+    ) -> Self {
+        Self {
+            _host: host,
+            state,
+            input,
+        }
     }
 
     /// Stable daemon handle identifier.
@@ -182,16 +192,7 @@ impl TerminalSession {
 
     /// Queue raw bytes for the PTY. The operation never blocks the UI caller.
     pub fn write_input(&self, bytes: impl Into<Vec<u8>>) -> Result<(), TerminalSessionError> {
-        let bytes = bytes.into();
-        let handle = self.handle().to_owned();
-        let client = self.client();
-        let state = Arc::clone(&self.state);
-        self.host.runtime_handle().spawn(async move {
-            if let Err(error) = client.write(&handle, &bytes).await {
-                state.set_error(error.to_string());
-            }
-        });
-        Ok(())
+        self.queue(TerminalInput::Write(bytes.into()))
     }
 
     /// Queue a PTY resize.
@@ -202,18 +203,12 @@ impl TerminalSession {
             inner.emulator.resize(cols.into(), rows.into());
         }
         self.state.changed();
-        let handle = self.handle().to_owned();
-        let client = self.client();
-        let state = Arc::clone(&self.state);
-        self.host.runtime_handle().spawn(async move {
-            if let Err(error) = client.resize(&handle, cols, rows).await {
-                state.set_error(error.to_string());
-            }
-        });
-        Ok(())
+        self.queue(TerminalInput::Resize { cols, rows })
     }
 
-    fn client(&self) -> Arc<PtydClient> {
-        self.host.client()
+    fn queue(&self, input: TerminalInput) -> Result<(), TerminalSessionError> {
+        self.input
+            .send(input)
+            .map_err(|_| TerminalSessionError("terminal session has ended".into()))
     }
 }

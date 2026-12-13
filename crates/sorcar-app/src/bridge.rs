@@ -1,46 +1,42 @@
-//! [`RpcBridge`]: the UI's [`RuntimeBridge`] over the embedded runtime's IPC socket.
+//! GPUI bridge to the embedded runtime.
 use std::sync::mpsc::{Receiver, channel};
 
 use serde_json::Value;
-use sorcar_rpc::client::{CallOptions, Client};
-use sorcar_rpc::discovery;
-use sorcar_rpc::profile::Profile;
-use sorcar_ui::model::bridge::{BridgeError, RuntimeBridge};
+use sorcar_runtime::LocalClient;
+use sorcar_ui::model::bridge::{BridgeCall, BridgeError, RuntimeBridge};
+use tokio::runtime::Handle;
 
-/// A JSON-RPC client to the runtime of `profile`, driven by its own small tokio runtime.
-pub(crate) struct RpcBridge {
-    tokio: tokio::runtime::Runtime,
-    client: Client,
+/// Calls the same registry as IPC clients on the app's Tokio executor.
+pub(crate) struct LocalBridge {
+    tokio: Handle,
+    client: LocalClient,
 }
 
-impl RpcBridge {
-    /// Connects to the live runtime recorded in the profile's `runtime.json`.
-    pub(crate) fn connect(profile: &Profile) -> Result<Self, String> {
-        let tokio = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("sorcar-ui-rpc")
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())?;
-        let info = discovery::read_live(profile).map_err(|e| e.message)?;
-        let client = tokio
-            .block_on(Client::connect(&info))
-            .map_err(|e| e.message)?;
-        Ok(Self { tokio, client })
+impl LocalBridge {
+    pub(crate) fn new(tokio: Handle, client: LocalClient) -> Self {
+        Self { tokio, client }
     }
 }
 
-impl RuntimeBridge for RpcBridge {
+impl RuntimeBridge for LocalBridge {
     fn call(&self, method: &str, params: Value) -> Result<Value, BridgeError> {
-        self.tokio
-            .block_on(self.client.call(method, params, CallOptions::default()))
-            .map_err(|e| BridgeError::new(e.code, e.message))
+        self.tokio.block_on(self.call_async(method, params))
+    }
+
+    fn call_async<'a>(&'a self, method: &'a str, params: Value) -> BridgeCall<'a> {
+        Box::pin(async move {
+            self.client
+                .call(method, params)
+                .await
+                .map_err(|error| BridgeError::new(error.code, error.message))
+        })
     }
 
     fn subscribe(&self, topic: &str) -> Receiver<Value> {
         let (tx, rx) = channel();
-        match self.tokio.block_on(self.client.subscribe(topic, None)) {
-            Ok(mut sub) => {
+        let events = self.client.events();
+        match events.subscribe_local(topic, None) {
+            Ok((id, mut sub)) => {
                 self.tokio.spawn(async move {
                     while let Some(event) = sub.recv().await {
                         let data = event.params.get("data").cloned().unwrap_or(Value::Null);
@@ -48,10 +44,43 @@ impl RuntimeBridge for RpcBridge {
                             break;
                         }
                     }
+                    events.unsubscribe(&id);
                 });
             }
             Err(error) => eprintln!("sorcar: subscribe to {topic} failed: {}", error.message),
         }
         rx
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use sorcar_rpc::profile::Profile;
+
+    #[test]
+    fn workspace_commands_and_events_use_the_embedded_registry() {
+        let profile = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let runtime = crate::runtime::EmbeddedRuntime::start(Profile::at(profile.path())).unwrap();
+        let bridge = LocalBridge::new(runtime.tokio().clone(), runtime.client());
+        let events = bridge.subscribe("workspace.changed");
+        let added = bridge
+            .call(
+                "project.add",
+                json!({"path": project.path(), "kind": "folder"}),
+            )
+            .unwrap();
+        let id = added["workspaces"][0]["id"].as_str().unwrap();
+        bridge
+            .call("workspace.switch", json!({"workspace": format!("id:{id}")}))
+            .unwrap();
+        let changed = events
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(changed, json!({"id": id, "change": "switched"}));
+        assert_eq!(bridge.call("workspace.show", json!({})).unwrap()["id"], id);
+        runtime.shutdown();
     }
 }

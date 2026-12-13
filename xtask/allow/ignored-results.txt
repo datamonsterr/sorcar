@@ -1,0 +1,75 @@
+# Existing ignored results and statement forms that this syntax check cannot type.
+# New ignore sites need a local reason. This list shrinks as existing sites are resolved.
+crates/sorcar-agents-rpc/src/state.rs|let _ = svc.restore().await;
+crates/sorcar-agents/src/service/mod.rs|let _ = self.changes.send(ChatChange { chat_id: chat_id.to_string(), kind, });
+crates/sorcar-git/src/status/mod.rs|let _ = parser.push(&bytes);
+crates/sorcar-git/src/worktree/remove.rs|let _ = delete_ref(&git, branch, head);
+crates/sorcar-git/src/worktree/remove.rs|let _ = git.run([ "config", "--local", "--remove-section", &format!("branch.{branch}"), ]);
+crates/sorcar-orchestration/src/engine/mod.rs|let _ = this.handle_event(event).await;
+crates/sorcar-rpc/src/client.rs|let _ = notifications.send(notif);
+crates/sorcar-rpc/src/client.rs|let _ = pending_call.tx.send(resp);
+crates/sorcar-rpc/src/discovery.rs|let _ = fs::remove_file(&tmp_path);
+crates/sorcar-rpc/src/discovery.rs|let _ = fs::remove_file(&tmp_path);|2
+crates/sorcar-rpc/src/server.rs|let _ = cancel_tx.send(true);
+crates/sorcar-rpc/src/server.rs|let _ = out_tx.send(Outbound::Response(resp));
+crates/sorcar-rpc/src/server.rs|let _ = out_tx.send(Outbound::Response(resp));|2
+crates/sorcar-rpc/src/server.rs|let _ = out_tx.send(Outbound::Response(resp));|3
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|2
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|3
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|4
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|5
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|6
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|7
+crates/sorcar-rpc/src/server.rs|let _ = p.out_tx.send(Outbound::Response(resp));|8
+crates/sorcar-rpc/src/server.rs|let _ = registry.call(ctx, &req.method, req.params).await;
+crates/sorcar-rpc/src/server.rs|let _ = t.out_tx.send(Outbound::Response(resp));
+crates/sorcar-rpc/src/server.rs|let _ = t.out_tx.send(Outbound::Response(resp));|2
+crates/sorcar-rpc/src/server.rs|let _ = t.out_tx.send(Outbound::Response(resp));|3
+crates/sorcar-rpc/src/server.rs|let _ = tx.send(true);
+crates/sorcar-rpc/src/server.rs|let _ = writer_task.await;
+crates/sorcar-rpc/src/transport.rs|let _ = profile;
+crates/sorcar-rpc/src/transport.rs|let _ = runtime_id;
+crates/sorcar-rpc/src/transport.rs|let _ = std::fs::remove_file(&self.socket_path);
+crates/sorcar-runtime/src/lib.rs|let _ = handle.shutdown().await;
+crates/sorcar-runtime/src/lib.rs|let _ = registry_slot.set(Arc::downgrade(&registry));
+crates/sorcar-runtime/src/lib.rs|let _ = self.cleanup_files();
+crates/sorcar-runtime/src/lib.rs|let _ = std::fs::remove_file(self.profile.socket_path());
+crates/sorcar-runtime/src/lib.rs|let _ = tx.send(true);
+crates/sorcar-runtime/src/lib.rs|let _ = tx.send(true);|2
+crates/sorcar-so/src/connection.rs|let _ = events.send(event);
+crates/sorcar-so/src/connection.rs|let _ = self.events.send(SoEvent::Reconnected);
+crates/sorcar-terminal/src/client.rs|let _ = child.wait();
+crates/sorcar-terminal/src/client.rs|let _ = events.send(TerminalEvent { handle, event });
+crates/sorcar-terminal/src/client.rs|let _ = waiter.send(result);
+crates/sorcar-terminal/src/daemon.rs|let _ = endpoint;
+crates/sorcar-terminal/src/daemon.rs|let _ = std::fs::remove_file(endpoint.path());
+crates/sorcar-terminal/src/daemon/conn.rs|let _ = close.await;
+crates/sorcar-terminal/src/daemon/conn.rs|let _ = tx.send(ServerMessage::Response { id, result: Ok(response), });
+crates/sorcar-terminal/src/daemon/conn.rs|let _ = write_task.await;
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = events.send(Event::Cwd { cwd });
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = events.send(Event::Exit { code: exit.code });
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = events.send(Event::Output { cursor, data: bytes.to_vec(), });
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = events.send(Event::Title { title });
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = reply_tx.send(reply);
+crates/sorcar-terminal/src/daemon/registry.rs|let _ = tokio::task::spawn_blocking(move || session.close(grace)).await;
+crates/sorcar-terminal/src/emulator/events.rs|let _ = self.0.send(reply);
+crates/sorcar-terminal/src/launch/integration.rs|let _ = fs::remove_file(&tmp_path);
+crates/sorcar-terminal/src/launch/integration.rs|let _ = fs::remove_file(&tmp_path);|2
+crates/sorcar-terminal/src/session.rs|let _ = Command::new("taskkill") .args(["/T", "/F", "/PID", &pid.to_string()]) .status();
+crates/sorcar-terminal/src/session.rs|let _ = Command::new("taskkill") .args(["/T", "/F", "/PID", &pid.to_string()]) .status();|2
+crates/sorcar-terminal/src/session.rs|let _ = kill(Pid::from_raw(pid), signal);
+crates/sorcar-terminal/src/session.rs|let _ = killpg(Pid::from_raw(group), signal);
+crates/sorcar-terminal/src/session.rs|let _ = reader_thread.join();
+crates/sorcar-terminal/src/session.rs|let _ = writer.flush();
+crates/sorcar-terminal/src/session.rs|let _ = writer.write_all(bytes);
+crates/sorcar-ui-model/src/model/files/search.rs|let _ = path;
+crates/sorcar-ui-model/src/model/keymap.rs|let _ = platform;
+crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| this.apply_fetch(result, cx)) .ok();
+crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| { // Ignore a stale answer if another card was opened meanwhile. if this.selected.as_deref() != Some(card.task_id.as_str()) { return; } match result { Ok(review) => this.review = Some(review), Err(e) => this.notice = Some(format!("review failed: {}", e.message)), } cx.notify(); }) .ok();
+crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| { match result { Ok(_) => { this.notice = Some(done.to_string()); this.review = None; this.set_input_target(None, cx); } Err(e) => this.notice = Some(format!("{method} failed: {}", e.message)), } this.refresh(cx); cx.notify(); }) .ok();
+crates/sorcar-ui/src/views/chat/mod.rs|this.update(cx, |t, cx| then(t, reply, cx)).ok();
+crates/sorcar-ui/src/views/shell/mod.rs|let _ = self.layout.split( &self.layout.focused_pane.clone(), SplitDirection::Down, new_id, );
+crates/sorcar-ui/src/views/shell/mod.rs|let _ = self.layout.split( &self.layout.focused_pane.clone(), SplitDirection::Right, new_id, );
+crates/sorcar-workspace-rpc/src/workspaces.rs|let _ = sync_workspaces(&guard, &project);
+crates/sorcar-workspace-rpc/src/workspaces.rs|let _ = sync_workspaces(&guard, project);

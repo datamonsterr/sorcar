@@ -16,6 +16,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
+pub use sorcar_terminal_rpc::ptyd_endpoint;
+
 /// Builder for starting a sorcar runtime bound to a [`Profile`].
 pub struct RuntimeBuilder {
     profile: Profile,
@@ -196,10 +198,17 @@ impl RuntimeHandle {
         self.events.clone()
     }
 
+    /// Returns a client for the same registry served over IPC.
+    pub fn local_client(&self) -> LocalClient {
+        LocalClient {
+            context: CallContext::local(self.info.runtime_id.clone(), self.events.clone()),
+            registry: Arc::clone(&self.registry),
+        }
+    }
+
     /// Invokes an RPC method in-process against the same registry served over IPC.
     pub async fn call_local(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        let ctx = CallContext::local(self.info.runtime_id.clone(), self.events.clone());
-        self.registry.call(ctx, method, params).await
+        self.local_client().call(method, params).await
     }
 
     /// Waits for the underlying IPC server task to exit.
@@ -242,6 +251,27 @@ impl RuntimeHandle {
             let _ = std::fs::remove_file(self.profile.socket_path());
         }
         remove_json
+    }
+}
+
+/// In-process RPC access to an embedded runtime.
+#[derive(Clone)]
+pub struct LocalClient {
+    context: CallContext,
+    registry: Arc<Registry>,
+}
+
+impl LocalClient {
+    /// Invokes a method in the shared runtime registry.
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.registry
+            .call(self.context.clone(), method, params)
+            .await
+    }
+
+    /// Returns the event bus served by the runtime.
+    pub fn events(&self) -> EventBus {
+        self.context.events()
     }
 }
 

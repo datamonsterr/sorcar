@@ -153,7 +153,8 @@ impl AccountService {
     ) -> Result<AccountRow, AccountError> {
         let name = match name {
             Some(n) => {
-                check_account_name(&n).map_err(AccountError::InvalidName)?;
+                check_account_name(&n)
+                    .map_err(|error| AccountError::InvalidName(error.to_string()))?;
                 if self.shadows(&n) {
                     return Err(AccountError::ShadowsCommand(n));
                 }

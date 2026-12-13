@@ -2,7 +2,7 @@
 mod actions;
 mod agents_wiring;
 mod content;
-mod listing;
+mod git_ops;
 pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
@@ -16,6 +16,10 @@ mod tests;
 mod tests_agents;
 #[cfg(test)]
 mod tests_content;
+#[cfg(test)]
+mod tests_journeys;
+#[cfg(test)]
+mod tests_quality;
 #[cfg(test)]
 mod tests_theme;
 
@@ -45,6 +49,7 @@ use crate::views::diff::DiffView;
 use crate::views::editor::EditorView;
 use crate::views::palette::{PaletteEvent, PaletteOverlay};
 use crate::views::source_control::SourceControlPanel;
+use crate::views::status_bar::{SETTINGS_KEY, StatusBarState};
 use crate::views::terminal_slot::TerminalPane;
 
 use prompt_input::{InlineTextInput, PromptInputEvent};
@@ -118,6 +123,17 @@ pub(crate) fn tab_kind_key(kind: &TabKind) -> &'static str {
     }
 }
 
+struct WorkspaceReads {
+    source_control: Option<Entity<SourceControlPanel>>,
+    source_control_workspace: Option<WorkspaceId>,
+    source_control_subscription: Option<Subscription>,
+    source_control_dirty: bool,
+    explorer_entries: Vec<TreeEntry>,
+    explorer_task: Option<gpui::Task<()>>,
+    #[cfg(test)]
+    test_git_ops: Option<Arc<dyn crate::model::source_control::GitOps>>,
+}
+
 /// GPUI application shell containing sidebars, nested panes, content views, and overlays.
 pub struct Shell {
     /// Current workspace pane layout.
@@ -135,6 +151,8 @@ pub struct Shell {
     pub(crate) workspace_id: String,
     pub(crate) store: Option<Rc<Store>>,
     pub(crate) sidebar: SidebarModel,
+    pub(crate) workspace_pending: bool,
+    pub(crate) status_bar: StatusBarState,
     pub(crate) so_workspaces: Vec<Workspace>,
     pub(crate) agent_states: BTreeMap<WorkspaceId, AgentState>,
     pub(crate) sidebar_prompt: SidebarPrompt,
@@ -151,10 +169,8 @@ pub struct Shell {
     pub(crate) bridge: Option<SharedBridge>,
     pub(crate) chats: BTreeMap<TabId, Entity<ChatView>>,
     pub(crate) boards: BTreeMap<TabId, Entity<BoardView>>,
-    pub(crate) source_control: Option<Entity<SourceControlPanel>>,
-    pub(crate) source_control_sub: Option<Subscription>,
-    pub(crate) source_control_dirty: bool,
-    pub(crate) explorer_entries: Vec<TreeEntry>,
+    workspace_reads: WorkspaceReads,
+    quick_open_task: Option<gpui::Task<()>>,
     pub(crate) inline_message: Option<String>,
     pub(crate) notice: Option<String>,
     pub(crate) toasts: Toasts,
@@ -192,6 +208,8 @@ impl Shell {
             workspace_id: "default".into(),
             store: None,
             sidebar: SidebarModel::default(),
+            workspace_pending: false,
+            status_bar: StatusBarState::default(),
             so_workspaces: Vec::new(),
             agent_states: BTreeMap::new(),
             sidebar_prompt: SidebarPrompt::None,
@@ -208,10 +226,17 @@ impl Shell {
             bridge: None,
             chats: BTreeMap::new(),
             boards: BTreeMap::new(),
-            source_control: None,
-            source_control_sub: None,
-            source_control_dirty: false,
-            explorer_entries: Vec::new(),
+            workspace_reads: WorkspaceReads {
+                source_control: None,
+                source_control_workspace: None,
+                source_control_subscription: None,
+                source_control_dirty: false,
+                explorer_entries: Vec::new(),
+                explorer_task: None,
+                #[cfg(test)]
+                test_git_ops: None,
+            },
+            quick_open_task: None,
             inline_message: None,
             notice: None,
             toasts: Toasts::default(),
@@ -261,6 +286,11 @@ impl Shell {
         if let Ok(Some(layouts)) = WorkspaceLayouts::restore(&store, "ui.workspace_layouts") {
             self.workspace_layouts = layouts;
         }
+        match store.get_app_state_json(SETTINGS_KEY) {
+            Ok(Some(hidden)) => self.status_bar.hidden = hidden,
+            Ok(None) => self.status_bar.hidden.clear(),
+            Err(error) => self.inline_message = Some(error.to_string()),
+        }
         self.store = Some(store);
         self.refresh_sidebar_from_store();
         if let Some(active) = self.sidebar.active.clone() {
@@ -276,9 +306,7 @@ impl Shell {
             .next()
             .map(|r| r.workspace.id.clone())
         {
-            if let Some(store) = &self.store {
-                let _ = self.sidebar.activate(store, &first);
-            }
+            self.sidebar.show_active(&first);
             self.workspace_id = first.as_str().to_owned();
             if let Some(layout) = self.workspace_layouts.layouts.get(&self.workspace_id) {
                 self.layout = layout.clone();
@@ -289,14 +317,30 @@ impl Shell {
                 self.layout = layout.clone();
             }
         }
-        self.refresh_explorer();
-        self.source_control_dirty = true;
+        self.workspace_reads.explorer_entries.clear();
+        self.workspace_reads.explorer_task = None;
+        self.workspace_reads.source_control_dirty = true;
     }
 
     /// Attaches the profile Store and immediately initializes GPUI content views.
     pub fn attach_store_in(&mut self, store: Rc<Store>, cx: &mut Context<Self>) {
+        let select_first = match store.get_active_workspace_id() {
+            Ok(None) => true,
+            Ok(Some(_)) => false,
+            Err(error) => {
+                self.inline_message = Some(error.to_string());
+                false
+            }
+        };
         self.attach_store(store);
+        self.refresh_explorer_in(cx);
         self.sync_source_control(cx);
+        if select_first
+            && self.bridge.is_some()
+            && let Some(id) = self.sidebar.active.clone()
+        {
+            self.select_workspace(&id, cx);
+        }
         cx.notify();
     }
 
@@ -336,13 +380,20 @@ impl Shell {
             .cloned()
             .unwrap_or_else(|| Layout::new("pane-1"));
         self.workspace_id = workspace;
-        if let Some(store) = &self.store {
-            let _ = self
-                .workspace_layouts
-                .persist(store, "ui.workspace_layouts");
+        if self.overlay_mode == OverlayMode::QuickOpen {
+            self.quick_open_task = None;
+            self.overlay_mode = OverlayMode::None;
         }
-        self.refresh_explorer();
-        self.source_control_dirty = true;
+        if let Some(store) = &self.store
+            && let Err(error) = self
+                .workspace_layouts
+                .persist(store, "ui.workspace_layouts")
+        {
+            self.inline_message = Some(error.to_string());
+        }
+        self.workspace_reads.explorer_entries.clear();
+        self.workspace_reads.explorer_task = None;
+        self.workspace_reads.source_control_dirty = true;
     }
 
     /// Registers a display title for a tab kind.
@@ -373,26 +424,6 @@ impl Shell {
         self.terminal_factory.as_ref().map(|factory| factory(tab))
     }
 
-    /// Reports whether the left sidebar is visible.
-    pub fn left_sidebar_visible(&self) -> bool {
-        self.left_visible
-    }
-
-    /// Reports whether the right sidebar is visible.
-    pub fn right_sidebar_visible(&self) -> bool {
-        self.right_visible
-    }
-
-    /// Toggles the left sidebar.
-    pub fn toggle_left_sidebar(&mut self) {
-        self.left_visible = !self.left_visible;
-    }
-
-    /// Toggles the right sidebar.
-    pub fn toggle_right_sidebar(&mut self) {
-        self.right_visible = !self.right_visible;
-    }
-
     /// Returns the currently selected right sidebar tab.
     pub fn right_sidebar_tab(&self) -> RightSidebarTab {
         self.right_sidebar_tab
@@ -400,8 +431,11 @@ impl Shell {
 
     /// Switches the right sidebar between Explorer and Source Control.
     pub fn set_right_sidebar_tab(&mut self, tab: RightSidebarTab, cx: &mut Context<Self>) {
+        let changed = self.right_sidebar_tab != tab;
         self.right_sidebar_tab = tab;
-        if tab == RightSidebarTab::SourceControl && self.source_control_dirty {
+        if tab == RightSidebarTab::SourceControl
+            && (changed || self.workspace_reads.source_control_dirty)
+        {
             self.sync_source_control(cx);
         }
         cx.notify();
@@ -440,12 +474,12 @@ impl Shell {
 
     /// Returns the active explorer file listing.
     pub fn explorer_entries(&self) -> &[TreeEntry] {
-        &self.explorer_entries
+        &self.workspace_reads.explorer_entries
     }
 
     /// Returns the active source control panel entity, if the active workspace is a Git repo.
     pub fn source_control_panel(&self) -> Option<&Entity<SourceControlPanel>> {
-        self.source_control.as_ref()
+        self.workspace_reads.source_control.as_ref()
     }
 
     /// Returns the live [`EditorView`] entity for a tab id, if open.

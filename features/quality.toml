@@ -86,6 +86,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-007"
@@ -98,6 +99,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-008"
@@ -125,6 +127,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-010"
@@ -251,6 +254,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-024"
@@ -266,6 +270,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done" # M0 workspace, terminal, and edit/commit journeys.
 
 # ---------------------------------------------------------------------------------------------
 # 3. Rules only in prose

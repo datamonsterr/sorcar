@@ -32,27 +32,27 @@ pub(crate) fn register(registry: &mut Registry, store: &Arc<Mutex<Store>>) -> Re
     })?;
 
     let s = Arc::clone(store);
-    registry.register("git.stage", move |_ctx: CallContext, params: Value| {
+    registry.register("git.stage", move |ctx: CallContext, params: Value| {
         let store = Arc::clone(&s);
-        async move { stage_cmd(store, params).await }
+        async move { stage_cmd(store, params, ctx.is_local()).await }
     })?;
 
     let s = Arc::clone(store);
-    registry.register("git.unstage", move |_ctx: CallContext, params: Value| {
+    registry.register("git.unstage", move |ctx: CallContext, params: Value| {
         let store = Arc::clone(&s);
-        async move { unstage_cmd(store, params).await }
+        async move { unstage_cmd(store, params, ctx.is_local()).await }
     })?;
 
     let s = Arc::clone(store);
-    registry.register("git.discard", move |_ctx: CallContext, params: Value| {
+    registry.register("git.discard", move |ctx: CallContext, params: Value| {
         let store = Arc::clone(&s);
-        async move { discard_cmd(store, params).await }
+        async move { discard_cmd(store, params, ctx.is_local()).await }
     })?;
 
     let s = Arc::clone(store);
-    registry.register("git.commit", move |_ctx: CallContext, params: Value| {
+    registry.register("git.commit", move |ctx: CallContext, params: Value| {
         let store = Arc::clone(&s);
-        async move { commit_cmd(store, params).await }
+        async move { commit_cmd(store, params, ctx.is_local()).await }
     })?;
 
     let s = Arc::clone(store);
@@ -86,6 +86,39 @@ fn resolve_workspace_git(
         ));
     }
     Ok(Git::new(ws.path))
+}
+
+struct MutationTarget {
+    selector: Option<String>,
+    cwd: Option<PathBuf>,
+    directory: Option<PathBuf>,
+}
+
+impl MutationTarget {
+    fn from_params(map: &Map<String, Value>, local: bool) -> Result<Self, RpcError> {
+        // SO-owned worktrees are visible in the desktop before they exist in the profile store.
+        let directory = if local {
+            opt_str(map, "directory")?.map(PathBuf::from)
+        } else {
+            None
+        };
+        if directory.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err(invalid_params("'directory' must be an absolute path"));
+        }
+        Ok(Self {
+            directory,
+            selector: opt_str(map, "workspace")?.map(str::to_string),
+            cwd: opt_cwd(map)?,
+        })
+    }
+
+    fn resolve(self, store: &Arc<Mutex<Store>>) -> Result<Git, RpcError> {
+        if let Some(directory) = self.directory {
+            Ok(Git::new(directory))
+        } else {
+            resolve_workspace_git(store, self.selector.as_deref(), self.cwd.as_deref())
+        }
+    }
 }
 
 fn extract_paths(map: &Map<String, Value>) -> Result<Vec<String>, RpcError> {
@@ -136,14 +169,17 @@ async fn status_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, Rp
     .await
 }
 
-async fn stage_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError> {
+async fn stage_cmd(
+    store: Arc<Mutex<Store>>,
+    params: Value,
+    local: bool,
+) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
-    let selector = opt_str(&map, "workspace")?.map(str::to_string);
-    let cwd = opt_cwd(&map)?;
+    let target = MutationTarget::from_params(&map, local)?;
     let paths = extract_paths(&map)?;
 
     run_blocking(move || {
-        let git = resolve_workspace_git(&store, selector.as_deref(), cwd.as_deref())?;
+        let git = target.resolve(&store)?;
         let path_refs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         stage(&git, &path_refs).map_err(core_to_rpc)?;
         Ok(json!({ "staged": paths }))
@@ -151,14 +187,17 @@ async fn stage_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, Rpc
     .await
 }
 
-async fn unstage_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError> {
+async fn unstage_cmd(
+    store: Arc<Mutex<Store>>,
+    params: Value,
+    local: bool,
+) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
-    let selector = opt_str(&map, "workspace")?.map(str::to_string);
-    let cwd = opt_cwd(&map)?;
+    let target = MutationTarget::from_params(&map, local)?;
     let paths = extract_paths(&map)?;
 
     run_blocking(move || {
-        let git = resolve_workspace_git(&store, selector.as_deref(), cwd.as_deref())?;
+        let git = target.resolve(&store)?;
         let path_refs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         unstage(&git, &path_refs).map_err(core_to_rpc)?;
         Ok(json!({ "unstaged": paths }))
@@ -166,28 +205,34 @@ async fn unstage_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, R
     .await
 }
 
-async fn discard_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError> {
+async fn discard_cmd(
+    store: Arc<Mutex<Store>>,
+    params: Value,
+    local: bool,
+) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
-    let selector = opt_str(&map, "workspace")?.map(str::to_string);
-    let cwd = opt_cwd(&map)?;
+    let target = MutationTarget::from_params(&map, local)?;
     let path = require_str(&map, "path")?.to_string();
 
     run_blocking(move || {
-        let git = resolve_workspace_git(&store, selector.as_deref(), cwd.as_deref())?;
+        let git = target.resolve(&store)?;
         discard(&git, &path).map_err(core_to_rpc)?;
         Ok(json!({ "discarded": path }))
     })
     .await
 }
 
-async fn commit_cmd(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError> {
+async fn commit_cmd(
+    store: Arc<Mutex<Store>>,
+    params: Value,
+    local: bool,
+) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
-    let selector = opt_str(&map, "workspace")?.map(str::to_string);
-    let cwd = opt_cwd(&map)?;
+    let target = MutationTarget::from_params(&map, local)?;
     let message = require_str(&map, "message")?.to_string();
 
     run_blocking(move || {
-        let git = resolve_workspace_git(&store, selector.as_deref(), cwd.as_deref())?;
+        let git = target.resolve(&store)?;
         let res = commit(&git, &message).map_err(core_to_rpc)?;
         serde_json::to_value(res).map_err(|e| {
             RpcError::new(

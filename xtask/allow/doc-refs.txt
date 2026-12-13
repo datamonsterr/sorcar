@@ -16,8 +16,6 @@ features/quality.toml -> CHANGELOG.md
 features/quality.toml -> DESIGN.md
 features/quality.toml -> docs/how-it-works.md
 features/quality.toml -> parity/orca.lock
-features/quality.toml -> xtask/allow/ignored-results.txt
-features/quality.toml -> xtask/allow/struct-size.txt
 features/quality.toml -> xtask/allow/test-sleeps.txt
 release-plz.toml -> ./CHANGELOG.md
 release-plz.toml -> CHANGELOG.md

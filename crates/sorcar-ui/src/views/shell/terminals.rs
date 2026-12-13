@@ -33,7 +33,9 @@ impl Shell {
         let sink = self.store.clone().map(|store| {
             let (workspace, tab_id) = (self.workspace_id.clone(), tab.id.clone());
             move |record: &SavedTerminal| {
-                let _ = record.save(&store, &workspace, &tab_id);
+                if let Err(error) = record.save(&store, &workspace, &tab_id) {
+                    eprintln!("could not persist terminal {tab_id}: {error}");
+                }
             }
         });
         cx.new(|cx| {
@@ -63,8 +65,11 @@ impl Shell {
         if let Some(pane) = self.terminals.get(tab_id) {
             pane.update(cx, |pane, _| pane.discard_persistence());
         }
-        if let Some(store) = &self.store {
-            let _ = store.remove_app_state(&SavedTerminal::key(&self.workspace_id, tab_id));
+        if let Some(store) = &self.store
+            && let Err(error) =
+                store.remove_app_state(&SavedTerminal::key(&self.workspace_id, tab_id))
+        {
+            self.inline_message = Some(error.to_string());
         }
     }
 }

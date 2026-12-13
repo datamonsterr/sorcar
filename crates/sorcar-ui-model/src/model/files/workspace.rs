@@ -2,7 +2,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::model::files::{
+use super::{
     TreeEntry, is_excluded_by_prefix, mark_git_ignored, should_include_quick_open_path,
     sort_tree_entries,
 };
@@ -10,7 +10,8 @@ use crate::model::files::{
 /// The canonical form of `path` as tabs store it. A path that no longer exists (the old side of
 /// a rename) is resolved through its parent, so it still matches the canonical path a tab
 /// recorded while the file existed (macOS `/var` is `/private/var`).
-pub(super) fn normalize_path_string(path: &Path) -> String {
+/// Normalizes an editor tab path, including a removed file in a symlinked directory.
+pub fn normalize_path_string(path: &Path) -> String {
     let resolved = fs::canonicalize(path).unwrap_or_else(|_| {
         match (path.parent().map(fs::canonicalize), path.file_name()) {
             (Some(Ok(parent)), Some(name)) => parent.join(name),
@@ -21,14 +22,16 @@ pub(super) fn normalize_path_string(path: &Path) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_owned()
 }
 
-pub(super) fn paths_match(a: &str, b: &str) -> bool {
+/// Compares two tab paths with either directory separator.
+pub fn paths_match(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }
     a.replace('\\', "/") == b.replace('\\', "/")
 }
 
-pub(super) fn list_workspace_entries(root: &Path) -> Vec<TreeEntry> {
+/// Walks the workspace for the Explorer, marking ignored entries.
+pub fn list_workspace_entries(root: &Path) -> Vec<TreeEntry> {
     let mut entries = Vec::new();
     let mut todo = vec![root.to_path_buf()];
     while let Some(dir) = todo.pop() {
@@ -74,7 +77,8 @@ pub(super) fn list_workspace_entries(root: &Path) -> Vec<TreeEntry> {
     entries
 }
 
-pub(super) fn collect_files_recursive(
+/// Collects workspace-relative Quick Open matches, pruning excluded directories.
+pub fn collect_files_recursive(
     root: &Path,
     dir: &Path,
     exclude_prefixes: &[String],

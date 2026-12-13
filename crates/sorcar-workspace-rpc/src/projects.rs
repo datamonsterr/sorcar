@@ -16,9 +16,9 @@ use crate::run_blocking;
 /// Registers `project.add`, `project.list`, and `project.remove` on `registry`.
 pub(crate) fn register(registry: &mut Registry, store: &Arc<Mutex<Store>>) -> Result<(), RpcError> {
     let s = Arc::clone(store);
-    registry.register("project.add", move |_ctx: CallContext, params: Value| {
+    registry.register("project.add", move |ctx: CallContext, params: Value| {
         let store = Arc::clone(&s);
-        async move { add(store, params).await }
+        async move { add(store, params, ctx.is_local()).await }
     })?;
 
     let s = Arc::clone(store);
@@ -36,15 +36,16 @@ pub(crate) fn register(registry: &mut Registry, store: &Arc<Mutex<Store>>) -> Re
     Ok(())
 }
 
-async fn add(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError> {
+async fn add(store: Arc<Mutex<Store>>, params: Value, local: bool) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
     let path_str = require_str(&map, "path")?.trim().to_string();
     if path_str.is_empty() {
         return Err(invalid_params("'path' must not be empty"));
     }
     let kind = match opt_str(&map, "kind")? {
-        None | Some("repo") => ProjectKind::Repo,
-        Some("folder") => ProjectKind::Folder,
+        None | Some("repo") => Some(ProjectKind::Repo),
+        Some("folder") => Some(ProjectKind::Folder),
+        Some("auto") if local => None,
         Some(other) => {
             return Err(invalid_params(format!(
                 "invalid project kind '{other}'; expected 'repo' or 'folder'"
@@ -60,6 +61,13 @@ async fn add(store: Arc<Mutex<Store>>, params: Value) -> Result<Value, RpcError>
                 "store lock poisoned",
             )
         })?;
+        let kind = kind.unwrap_or_else(|| {
+            if path.join(".git").exists() {
+                ProjectKind::Repo
+            } else {
+                ProjectKind::Folder
+            }
+        });
         let registered = register_project(&guard, &path, kind).map_err(core_to_rpc)?;
         serde_json::to_value(registered).map_err(|e| {
             RpcError::new(

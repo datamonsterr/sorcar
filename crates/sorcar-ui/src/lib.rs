@@ -15,6 +15,8 @@ pub mod model {
         }
     }
 }
+#[cfg(test)]
+mod runtime_tests;
 pub mod views;
 
 use gpui::SharedString;

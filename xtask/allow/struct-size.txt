@@ -1,0 +1,2 @@
+# Existing shell state after grouping the workspace rendering reads.
+crates/sorcar-ui/src/views/shell/mod.rs|Shell|45

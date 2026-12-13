@@ -6,6 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::{future::Future, pin::Pin};
 
 use serde_json::Value;
 
@@ -29,10 +30,17 @@ impl BridgeError {
     }
 }
 
+/// A runtime call that can be awaited on the application's executor.
+pub type BridgeCall<'a> = Pin<Box<dyn Future<Output = Result<Value, BridgeError>> + Send + 'a>>;
+
 /// Access to the runtime from the UI.
 pub trait RuntimeBridge: Send + Sync + 'static {
     /// Calls `method` with `params` and waits for the reply.
     fn call(&self, method: &str, params: Value) -> Result<Value, BridgeError>;
+    /// Calls a method from an async worker without occupying a blocking Tokio thread.
+    fn call_async<'a>(&'a self, method: &'a str, params: Value) -> BridgeCall<'a> {
+        Box::pin(async move { self.call(method, params) })
+    }
     /// Subscribes to the event `topic` (`chat`, `account`, `orchestration`, ...). Each event's
     /// `data` payload arrives on the receiver; it closes when the bridge goes away.
     fn subscribe(&self, topic: &str) -> Receiver<Value>;

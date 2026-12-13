@@ -7,15 +7,11 @@ use gpui::{
     prelude::*, rgb,
 };
 use sorcar_core::error::Result;
-use sorcar_git::{
-    commit::CommitResult,
-    runner::Git,
-    status::{GitStatus, read_status},
-};
+use sorcar_git::status::GitStatus;
 use sorcar_ui_kit::{Button, ButtonStyle, ListRow, TextInputEvent, theme::Palette};
 
 use crate::model::source_control::{
-    ChangeSection, CliGitOps, SourceControlController, SourceControlModel,
+    ChangeSection, GitOps, SourceControlController, SourceControlModel,
 };
 
 /// Event requesting that the shell opens a diff tab.
@@ -31,7 +27,9 @@ pub struct OpenDiff {
 pub struct SourceControlPanel {
     controller: SourceControlController,
     focus_handle: FocusHandle,
-    error: Option<String>,
+    error: Option<sorcar_core::CoreError>,
+    loading: bool,
+    refresh_again: bool,
     message_input: Entity<CommitMessageInput>,
 }
 
@@ -60,16 +58,25 @@ impl SourceControlPanel {
             controller,
             focus_handle: cx.focus_handle(),
             error: None,
+            loading: false,
+            refresh_again: false,
             message_input,
         }
     }
-    /// Create a panel from an initial repository status and Git working directory.
-    pub fn from_git(status: GitStatus, git: Git, cx: &mut Context<Self>) -> Self {
-        Self::new(
-            SourceControlController::new(status, Arc::new(CliGitOps::new(git))),
-            cx,
-        )
+    /// Creates a panel and begins loading its status.
+    pub(crate) fn load(ops: Arc<dyn GitOps>, cx: &mut Context<Self>) -> Self {
+        let status = GitStatus {
+            entries: Vec::new(),
+            records: Vec::new(),
+            branch: Default::default(),
+            status_length: 0,
+            did_hit_limit: false,
+        };
+        let mut panel = Self::new(SourceControlController::new(status, ops), cx);
+        panel.refresh(cx);
+        panel
     }
+
     /// Current panel model.
     pub fn model(&self) -> &SourceControlModel {
         &self.controller.model
@@ -80,23 +87,21 @@ impl SourceControlPanel {
     }
     /// Stage one path and refresh status.
     pub fn stage_path(&mut self, path: &str, cx: &mut Context<Self>) {
-        let result = self.controller.stage_row(path);
-        self.apply(result, cx);
+        let path = path.to_owned();
+        self.run(move |controller| controller.stage_row(&path), cx);
     }
     /// Unstage one path and refresh status.
     pub fn unstage_path(&mut self, path: &str, cx: &mut Context<Self>) {
-        let result = self.controller.unstage_row(path);
-        self.apply(result, cx);
+        let path = path.to_owned();
+        self.run(move |controller| controller.unstage_row(&path), cx);
     }
     /// Stage all worktree changes.
     pub fn stage_all(&mut self, cx: &mut Context<Self>) {
-        let result = self.controller.stage_all();
-        self.apply(result, cx);
+        self.run(SourceControlController::stage_all, cx);
     }
     /// Unstage all index changes.
     pub fn unstage_all(&mut self, cx: &mut Context<Self>) {
-        let result = self.controller.unstage_all();
-        self.apply(result, cx);
+        self.run(SourceControlController::unstage_all, cx);
     }
     /// Update the commit message field.
     pub fn set_commit_message(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
@@ -107,35 +112,62 @@ impl SourceControlPanel {
         cx.notify();
     }
     /// Commit staged changes using the current message.
-    pub fn commit(&mut self, cx: &mut Context<Self>) -> Result<CommitResult> {
-        let result = self.controller.commit();
-        if let Err(error) = &result {
-            self.error = Some(error.to_string());
-        } else {
-            self.error = None;
-            self.message_input
-                .update(cx, |input, cx| input.set_text("", cx));
+    pub fn commit(&mut self, cx: &mut Context<Self>) {
+        self.run(|controller| controller.commit().map(drop), cx);
+    }
+    /// Refreshes the panel without blocking the UI.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.loading {
+            self.refresh_again = true;
+            return;
         }
-        cx.notify();
-        result
+        self.run(SourceControlController::refresh, cx);
     }
-    /// Refresh the panel from Git.
-    pub fn refresh(&mut self, git: &Git, cx: &mut Context<Self>) -> Result<()> {
-        let status = read_status(git, 1000).map_err(sorcar_core::error::CoreError::from)?;
-        let mut controller =
-            SourceControlController::new(status, Arc::new(CliGitOps::new(git.clone())));
-        controller.model.commit_message = self.message_input.read(cx).text().to_owned();
-        self.controller = controller;
-        cx.notify();
-        Ok(())
-    }
-    fn apply(&mut self, result: Result<()>, cx: &mut Context<Self>) {
-        self.error = result.err().map(|error| error.to_string());
+
+    fn run(
+        &mut self,
+        command: impl FnOnce(&mut SourceControlController) -> Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.loading {
+            return;
+        }
+        self.loading = true;
+        self.error = None;
+        let mut snapshot = self.controller.clone();
+        let original_message = snapshot.model.commit_message.clone();
+        let task = cx.background_spawn(async move {
+            let result = command(&mut snapshot);
+            (snapshot, result)
+        });
+        cx.spawn(async move |panel, cx| {
+            let (mut snapshot, result) = task.await;
+            let _ = panel.update(cx, |panel, cx| {
+                let current_message = panel.message_input.read(cx).text();
+                if current_message != original_message {
+                    snapshot.model.commit_message = current_message.to_owned();
+                }
+                panel.controller = snapshot;
+                let message = panel.controller.model.commit_message.clone();
+                if message != current_message {
+                    panel
+                        .message_input
+                        .update(cx, |input, cx| input.set_text(message, cx));
+                }
+                panel.error = result.err();
+                panel.loading = false;
+                if std::mem::take(&mut panel.refresh_again) && panel.error.is_none() {
+                    panel.refresh(cx);
+                }
+                cx.notify();
+            }); // ignore: the panel was dropped during the background work
+        })
+        .detach();
         cx.notify();
     }
     /// Emit an event requesting a diff tab for a path.
     pub fn open_path_diff(&mut self, path: String, staged: bool, cx: &mut Context<Self>) {
-        let _ = self.controller.model.select(path.clone());
+        self.controller.model.select(path.clone());
         cx.emit(OpenDiff { path, staged });
     }
 }
@@ -219,16 +251,30 @@ impl Render for SourceControlPanel {
                 if staged {
                     let unstage_path = row.path.clone();
                     row_view = row_view.child(
-                        Button::render("−", "−", ButtonStyle::Secondary, &theme).on_click(
-                            cx.listener(move |this, _, _, cx| this.unstage_path(&unstage_path, cx)),
-                        ),
+                        Button::render(
+                            format!("unstage-{unstage_path}"),
+                            "−",
+                            ButtonStyle::Secondary,
+                            &theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.unstage_path(&unstage_path, cx);
+                        })),
                     );
                 } else {
                     let stage_path = row.path.clone();
                     row_view = row_view.child(
-                        Button::render("+", "+", ButtonStyle::Secondary, &theme).on_click(
-                            cx.listener(move |this, _, _, cx| this.stage_path(&stage_path, cx)),
-                        ),
+                        Button::render(
+                            format!("stage-{stage_path}"),
+                            "+",
+                            ButtonStyle::Secondary,
+                            &theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.stage_path(&stage_path, cx);
+                        })),
                     );
                 }
                 root = root.child(row_view);
@@ -241,11 +287,8 @@ impl Render for SourceControlPanel {
                 .p_2()
                 .child(div().flex_grow_1().child(self.message_input.clone()))
                 .child(
-                    Button::render("Commit", "Commit", ButtonStyle::Secondary, &theme).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            let _ = this.commit(cx);
-                        }),
-                    ),
+                    Button::render("Commit", "Commit", ButtonStyle::Secondary, &theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.commit(cx))),
                 ),
         );
         if !model.can_commit() {
@@ -256,12 +299,21 @@ impl Render for SourceControlPanel {
                     .child("Commit requires a message and staged changes"),
             );
         }
+        if self.loading {
+            root = root.child(
+                div()
+                    .id("source-control-loading")
+                    .debug_selector(|| "source-control-loading".to_owned())
+                    .p_2()
+                    .child("Loading source control…"),
+            );
+        }
         if let Some(error) = &self.error {
             root = root.child(
                 div()
                     .px_2()
                     .text_color(rgb(theme.removed))
-                    .child(error.clone()),
+                    .child(error.to_string()),
             );
         }
         root
@@ -282,7 +334,9 @@ actions!(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::source_control::CliGitOps;
     use gpui::TestAppContext;
+    use sorcar_git::{runner::Git, status::read_status};
     use std::fs;
 
     fn repo() -> (tempfile::TempDir, Git, GitStatus) {
@@ -318,14 +372,20 @@ mod tests {
     #[gpui::test]
     fn git_005_view_stage_and_unstage_buttons(cx: &mut TestAppContext) {
         let (_dir, git, status) = repo();
-        let (panel, visual) =
-            cx.add_window_view(|_, cx| SourceControlPanel::from_git(status, git, cx));
+        let (panel, visual) = cx.add_window_view(|_, cx| {
+            SourceControlPanel::new(
+                SourceControlController::new(status, Arc::new(CliGitOps::new(git))),
+                cx,
+            )
+        });
         panel.update(visual, |panel, cx| panel.stage_path("README.md", cx));
+        visual.run_until_parked();
         assert_eq!(
             panel.read_with(visual, |panel, _| panel.model().counts.staged),
             1
         );
         panel.update(visual, |panel, cx| panel.unstage_path("README.md", cx));
+        visual.run_until_parked();
         assert_eq!(
             panel.read_with(visual, |panel, _| panel.model().counts.changes),
             1
@@ -336,8 +396,12 @@ mod tests {
     fn git_015_view_row_click_emits_open_diff(cx: &mut TestAppContext) {
         use gpui::Modifiers;
         let (_dir, git, status) = repo();
-        let (panel, visual) =
-            cx.add_window_view(|_, cx| SourceControlPanel::from_git(status, git, cx));
+        let (panel, visual) = cx.add_window_view(|_, cx| {
+            SourceControlPanel::new(
+                SourceControlController::new(status, Arc::new(CliGitOps::new(git))),
+                cx,
+            )
+        });
         let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<OpenDiff>::new()));
         let capture = events.clone();
         let _subscription = visual.update(|_, app| {
@@ -362,12 +426,17 @@ mod tests {
     #[gpui::test]
     fn git_007_view_commit_button(cx: &mut TestAppContext) {
         let (_dir, git, status) = repo();
-        let (panel, visual) =
-            cx.add_window_view(|_, cx| SourceControlPanel::from_git(status, git, cx));
+        let (panel, visual) = cx.add_window_view(|_, cx| {
+            SourceControlPanel::new(
+                SourceControlController::new(status, Arc::new(CliGitOps::new(git))),
+                cx,
+            )
+        });
         panel.update(visual, |panel, cx| panel.stage_path("README.md", cx));
+        visual.run_until_parked();
         panel.update(visual, |panel, cx| panel.set_commit_message("update", cx));
-        let result = panel.update(visual, |panel, cx| panel.commit(cx));
-        assert!(result.is_ok());
+        panel.update(visual, |panel, cx| panel.commit(cx));
+        visual.run_until_parked();
         assert_eq!(
             panel.read_with(visual, |panel, _| panel.model().counts.staged),
             0
