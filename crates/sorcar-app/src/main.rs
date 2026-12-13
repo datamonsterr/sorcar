@@ -14,6 +14,7 @@ use sorcar_ui::model::terminal::TerminalHost;
 use sorcar_ui::views::shell::{Shell, TerminalSurfaceFactory};
 use sorcar_ui::views::terminal_ptyd::ptyd_surface_factory;
 use sorcar_ui::views::terminal_slot::RecordingSurface;
+use sorcar_ui_kit::{UiKitAssets, register_fonts};
 
 fn ptyd_executable() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("SORCAR_PTYD_EXE").filter(|path| !path.is_empty()) {
@@ -98,7 +99,11 @@ fn main() {
     );
 
     let store_for_app = store.clone();
-    gpui_platform::application().run(move |cx: &mut App| {
+    let app = gpui_platform::application().with_assets(UiKitAssets);
+    app.run(move |cx: &mut App| {
+        if let Err(error) = register_fonts(cx) {
+            eprintln!("could not register Geist fonts: {error}");
+        }
         cx.bind_keys(sorcar_ui::views::keys::all_bindings());
         let bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
         cx.on_window_closed(|cx, _window_id| {

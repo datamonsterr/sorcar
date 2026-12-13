@@ -19,7 +19,7 @@ fn qual_020_light_shell_paints_palette_backgrounds(cx: &mut TestAppContext) {
         ("status-bar", light.status_background()),
         ("left-sidebar", light.panel),
         ("right-sidebar", light.panel),
-        ("palette-overlay", light.panel),
+        ("palette-overlay", light.popover),
         ("pane-pane-1", light.bg),
     ] {
         let bounds = visual

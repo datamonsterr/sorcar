@@ -1,17 +1,21 @@
 //! Standalone component gallery.
 
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
-use sorcar_ui_kit::{gallery::ComponentGallery, theme::ThemeMode};
+use sorcar_ui_kit::{UiKitAssets, gallery::ComponentGallery, register_fonts, theme::ThemeMode};
 
 fn main() {
-    gpui_platform::application().run(|cx: &mut App| {
+    let app = gpui_platform::application().with_assets(UiKitAssets);
+    app.run(|cx: &mut App| {
+        if let Err(error) = register_fonts(cx) {
+            eprintln!("could not register Geist fonts: {error}");
+        }
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(660.), px(720.)), cx);
+        let bounds = Bounds::centered(None, size(px(1120.), px(820.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

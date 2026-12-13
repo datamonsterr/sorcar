@@ -4,7 +4,7 @@ use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
 use crate::model::shell::sidebar::StatusGlyph;
 use crate::views::shell::{RightSidebarTab, Shell, SidebarPrompt};
 use sorcar_ui_kit::{
-    Button, ButtonStyle, Dialog, ListRow,
+    Button, ButtonStyle, Dialog, Icon, IconButton, IconButtonStyle, ListRow,
     theme::{Appearance, Palette, ThemeMode, resolve},
 };
 
@@ -37,19 +37,17 @@ pub(crate) fn render_left_sidebar(
                 .justify_between()
                 .child(div().text_color(rgb(theme.muted_text)).child("WORKSPACES"))
                 .child(
-                    div()
-                        .id("add-project-btn")
-                        .debug_selector(|| "add-project-button".to_owned())
-                        .px_2()
-                        .py_1()
-                        .bg(rgb(theme.bg))
-                        .border_1()
-                        .border_color(rgb(theme.border))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_sidebar_prompt(SidebarPrompt::AddProject, cx);
-                        }))
-                        .child("+ Add Project"),
+                    IconButton::render(
+                        "add-project-btn",
+                        Icon::Plus,
+                        "Add project",
+                        IconButtonStyle::Ghost,
+                        theme,
+                    )
+                    .debug_selector(|| "add-project-button".to_owned())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_sidebar_prompt(SidebarPrompt::AddProject, cx);
+                    })),
                 ),
         );
 
@@ -387,19 +385,21 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
                 .pb_1()
                 .child(div().text_color(rgb(theme.muted_text)).child("Files"))
                 .child(
-                    div()
-                        .id("explorer-new-file")
-                        .px_1()
-                        .cursor_pointer()
-                        .text_color(rgb(theme.accent))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_sidebar_prompt(SidebarPrompt::NewFile, cx);
-                        }))
-                        .child("+ File"),
+                    IconButton::render(
+                        "explorer-new-file",
+                        Icon::Plus,
+                        "New file",
+                        IconButtonStyle::Ghost,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_sidebar_prompt(SidebarPrompt::NewFile, cx);
+                    })),
                 ),
         );
 

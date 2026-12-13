@@ -14,6 +14,7 @@ workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 sorcar-ui = { path = "../sorcar-ui" }
+sorcar-ui-kit.workspace = true
 sorcar-terminal.workspace = true
 tokio.workspace = true
 sorcar-runtime.workspace = true
@@ -21,9 +22,6 @@ sorcar-rpc.workspace = true
 sorcar-core.workspace = true
 tempfile.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-sorcar-ui-kit.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
 sorcar-git = { workspace = true, features = ["test-support"] }
