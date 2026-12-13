@@ -1,10 +1,31 @@
-# M1 catalogue audit: current code, gaps, and open decisions
+# M1 implementation status and original catalogue audit
 
 Scope is the accepted M1 section of [ADR-0004](../docs/adr/0004-roadmap.md). The new planned
 acceptance catalogue is [m1.toml](m1.toml). Existing v1 IDs are left unchanged: CHAT-001..019,
 ACCT-001..014 and ORCH-001..030 retain their existing contracts and test prefixes.
 
-## Current baseline
+## Implementation status
+
+The desktop now includes Codex streaming and controls, Board dispatch, Accounts and Routing,
+worker views, Timeline and Machines. The SO dependency integrates the work tracked in
+[SO #163](https://github.com/datamonsterr/so/pull/163). The accepted
+[cloud design](../docs/adr/0007-sorcar-cloud.md) requires no deployed service for the mesh.
+
+Linux verification covered the chat and orchestration golden journeys, account mutations,
+routing persistence and masked provider settings. Two loopback machines joined by LAN code,
+replicated cap and priority changes and retained an unreachable member. The SO integration
+suite also exercised remote review and checkpoint recovery. The pinned Orca recording
+comparison and Rust replay both passed for all 41 units. The M1 criteria use specification
+tests and remain open independently of those recordings.
+
+Remaining checks include live harness and provider interactions, mixed-client worker updates,
+machine-decider selection, complete desktop recovery and review, native platform support and
+physical devices. The worker views currently poll. Rewind depends on driver support.
+
+## Original baseline before implementation
+
+The sections below record the initial investigation and dependencies at the M0 checkpoint.
+The implementation status above supersedes the original estimates and PR states.
 
 The checked-out sorcar revision is `a537542` and pins SO revision `33fd2db` in Cargo.toml. That
 pin predates mesh. Current code has headless chat persistence and SO run/event logic in
@@ -102,6 +123,3 @@ its listed IDs and coordinate the shared shell/tab infrastructure through the ow
 | Mesh accounts/runs | MESH-003..004 | US-04..08 account definitions/move, remote dispatch/failover; depends on merged SO #156..160 and updated pin |
 | Mesh setup | MESH-002 | US-10 guide; depends on merged SO #162 and updated pin |
 | Cloud design only | CLOUD-001 | Accepted ADR for pairing, backup and relay; cloud service deferred, no new M1 deployment |
-
-No implementation is included in this change. All M1 entries in `m1.toml` remain planned; existing
-v1 status and oracle parity are untouched.
