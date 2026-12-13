@@ -49,6 +49,8 @@ changelog_include = [
   "sorcar-terminal",
   "sorcar-terminal-rpc",
   "sorcar-ui",
+  "sorcar-ui-kit",
+  "sorcar-ui-model",
   "sorcar-workspace-rpc",
   "xtask",
 ]
@@ -120,6 +122,16 @@ git_tag_name = "v{{ version }}"
 
 [[package]]
 name = "sorcar-ui"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-ui-kit"
+version_group = "sorcar"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "sorcar-ui-model"
 version_group = "sorcar"
 git_tag_name = "v{{ version }}"
 

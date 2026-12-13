@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     allow_attrs, build_env, changed, doc_refs, dup_types, features, layering, lint_size, manifest,
-    policy, rules, spawn, sql, typed_ids, util,
+    policy, rules, spawn, sql, typed_ids, ui, util,
 };
 
 /// One gate step.
@@ -26,6 +26,8 @@ pub(crate) enum Step {
     Fmt,
     LintSize,
     Layering,
+    Theme,
+    Components,
     DupTypes,
     TypedIds,
     Spawn,
@@ -44,12 +46,14 @@ pub(crate) enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 19] = [
+pub(crate) const STEPS: [Step; 21] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::Theme,
+    Step::Components,
     Step::DupTypes,
     Step::TypedIds,
     Step::Spawn,
@@ -67,12 +71,14 @@ pub(crate) const STEPS: [Step; 19] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 15] = [
+pub(crate) const FAST_STEPS: [Step; 17] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::Theme,
+    Step::Components,
     Step::DupTypes,
     Step::TypedIds,
     Step::Spawn,
@@ -90,7 +96,7 @@ pub(crate) const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
 
 /// Crates `clippy-windows` leaves to the Windows job: gpui's Windows backend does not
 /// cross-check from Linux.
-pub(crate) const WINDOWS_CROSS_EXCLUDED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
+pub(crate) const WINDOWS_CROSS_EXCLUDED: [&str; 3] = ["sorcar-ui", "sorcar-ui-kit", "sorcar-app"];
 
 /// `cargo deny` arguments. The inclusion graph of every duplicate is thousands of log lines.
 pub(crate) const DENY_ARGS: [&str; 3] = ["deny", "check", "--hide-inclusion-graph"];
@@ -104,6 +110,8 @@ impl Step {
             Step::Fmt => "fmt",
             Step::LintSize => "lint-size",
             Step::Layering => "layering",
+            Step::Theme => "theme",
+            Step::Components => "components",
             Step::DupTypes => "dup-types",
             Step::TypedIds => "typed-ids",
             Step::Spawn => "spawn",
@@ -373,6 +381,8 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Fmt => util::cargo(root, &["fmt", "--all", "--check"]),
         Step::LintSize => lint_size::run(root),
         Step::Layering => layering::run(root),
+        Step::Theme => ui::theme(root),
+        Step::Components => ui::components(root),
         Step::DupTypes => dup_types::run(root),
         Step::TypedIds => typed_ids::run(root),
         Step::Spawn => spawn::run(root),

@@ -1,11 +1,10 @@
 //! GPUI source-control panel.
 
-use std::{ops::Range, sync::Arc};
+use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, Render, StatefulInteractiveElement, UTF16Selection, Window, actions,
-    div, prelude::*, rgb,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Render, Window, actions, div,
+    prelude::*, rgb,
 };
 use sorcar_core::error::Result;
 use sorcar_git::{
@@ -13,13 +12,11 @@ use sorcar_git::{
     runner::Git,
     status::{GitStatus, read_status},
 };
+use sorcar_ui_kit::{Button, ButtonStyle, ListRow, TextInputEvent, theme::Palette};
 
 use crate::model::source_control::{
     ChangeSection, CliGitOps, SourceControlController, SourceControlModel,
 };
-
-const BACKGROUND: u32 = 0x1e1e1e;
-const FOREGROUND: u32 = 0xd4d4d4;
 
 /// Event requesting that the shell opens a diff tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +32,6 @@ pub struct SourceControlPanel {
     controller: SourceControlController,
     focus_handle: FocusHandle,
     error: Option<String>,
-    message_focus: FocusHandle,
     message_input: Entity<CommitMessageInput>,
 }
 
@@ -44,13 +40,26 @@ impl EventEmitter<OpenDiff> for SourceControlPanel {}
 impl SourceControlPanel {
     /// Create a panel from a controller.
     pub fn new(controller: SourceControlController, cx: &mut Context<Self>) -> Self {
-        let message_input = cx.new(CommitMessageInput::new);
-        let message_focus = message_input.read(cx).focus_handle.clone();
+        let message_input = cx.new(|cx| {
+            let mut input = CommitMessageInput::new("commit-message", cx).with_multiline();
+            input.reset(
+                controller.model.commit_message.clone(),
+                "Commit message",
+                cx,
+            );
+            input
+        });
+        cx.subscribe(&message_input, |this, _, event: &TextInputEvent, cx| {
+            if let TextInputEvent::Changed(text) = event {
+                this.controller.model.commit_message.clone_from(text);
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             controller,
             focus_handle: cx.focus_handle(),
             error: None,
-            message_focus,
             message_input,
         }
     }
@@ -93,10 +102,8 @@ impl SourceControlPanel {
     pub fn set_commit_message(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         let message = message.into();
         self.controller.model.commit_message = message.clone();
-        self.message_input.update(cx, |input, cx| {
-            input.text = message;
-            cx.notify();
-        });
+        self.message_input
+            .update(cx, |input, cx| input.set_text(message, cx));
         cx.notify();
     }
     /// Commit staged changes using the current message.
@@ -106,6 +113,8 @@ impl SourceControlPanel {
             self.error = Some(error.to_string());
         } else {
             self.error = None;
+            self.message_input
+                .update(cx, |input, cx| input.set_text("", cx));
         }
         cx.notify();
         result
@@ -113,8 +122,10 @@ impl SourceControlPanel {
     /// Refresh the panel from Git.
     pub fn refresh(&mut self, git: &Git, cx: &mut Context<Self>) -> Result<()> {
         let status = read_status(git, 1000).map_err(sorcar_core::error::CoreError::from)?;
-        self.controller =
+        let mut controller =
             SourceControlController::new(status, Arc::new(CliGitOps::new(git.clone())));
+        controller.model.commit_message = self.message_input.read(cx).text().to_owned();
+        self.controller = controller;
         cx.notify();
         Ok(())
     }
@@ -140,7 +151,8 @@ impl Render for SourceControlPanel {
         clippy::too_many_lines,
         reason = "QUAL-010: existing long function; split it when it next changes"
     )]
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Palette::current(window, cx);
         let model = &self.controller.model;
         let branch = model
             .branch
@@ -153,8 +165,8 @@ impl Render for SourceControlPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BACKGROUND))
-            .text_color(rgb(FOREGROUND))
+            .bg(rgb(theme.bg))
+            .text_color(rgb(theme.text))
             .child(
                 div()
                     .p_3()
@@ -169,14 +181,19 @@ impl Render for SourceControlPanel {
                     .flex()
                     .gap_2()
                     .p_2()
-                    .child(button(
-                        "Stage All",
-                        cx.listener(|this, _, _, cx| this.stage_all(cx)),
-                    ))
-                    .child(button(
-                        "Unstage All",
-                        cx.listener(|this, _, _, cx| this.unstage_all(cx)),
-                    )),
+                    .child(
+                        Button::render("Stage All", "Stage All", ButtonStyle::Secondary, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.stage_all(cx))),
+                    )
+                    .child(
+                        Button::render(
+                            "Unstage All",
+                            "Unstage All",
+                            ButtonStyle::Secondary,
+                            &theme,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.unstage_all(cx))),
+                    ),
             );
         for (section, label) in [
             (ChangeSection::Conflicts, "Conflicts"),
@@ -187,14 +204,7 @@ impl Render for SourceControlPanel {
             for row in model.rows.iter().filter(|row| row.section == section) {
                 let path = row.path.clone();
                 let staged = section == ChangeSection::Staged;
-                let mut row_view = div()
-                    .id(format!("diff-row-{path}"))
-                    .debug_selector({
-                        let path = path.clone();
-                        move || format!("diff-row-{path}")
-                    })
-                    .flex()
-                    .items_center()
+                let mut row_view = ListRow::render(format!("diff-row-{path}"), false, &theme)
                     .gap_2()
                     .px_2()
                     .on_click(cx.listener({
@@ -208,16 +218,18 @@ impl Render for SourceControlPanel {
                     );
                 if staged {
                     let unstage_path = row.path.clone();
-                    row_view = row_view.child(button(
-                        "−",
-                        cx.listener(move |this, _, _, cx| this.unstage_path(&unstage_path, cx)),
-                    ));
+                    row_view = row_view.child(
+                        Button::render("−", "−", ButtonStyle::Secondary, &theme).on_click(
+                            cx.listener(move |this, _, _, cx| this.unstage_path(&unstage_path, cx)),
+                        ),
+                    );
                 } else {
                     let stage_path = row.path.clone();
-                    row_view = row_view.child(button(
-                        "+",
-                        cx.listener(move |this, _, _, cx| this.stage_path(&stage_path, cx)),
-                    ));
+                    row_view = row_view.child(
+                        Button::render("+", "+", ButtonStyle::Secondary, &theme).on_click(
+                            cx.listener(move |this, _, _, cx| this.stage_path(&stage_path, cx)),
+                        ),
+                    );
                 }
                 root = root.child(row_view);
             }
@@ -227,74 +239,38 @@ impl Render for SourceControlPanel {
                 .flex()
                 .gap_2()
                 .p_2()
-                .child(self.message_input.clone())
-                .child(button(
-                    "Commit",
-                    cx.listener(|this, _, _, cx| {
-                        let _ = this.commit(cx);
-                    }),
-                )),
+                .child(div().flex_grow_1().child(self.message_input.clone()))
+                .child(
+                    Button::render("Commit", "Commit", ButtonStyle::Secondary, &theme).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            let _ = this.commit(cx);
+                        }),
+                    ),
+                ),
         );
         if !model.can_commit() {
             root = root.child(
                 div()
                     .px_2()
-                    .text_color(rgb(0x858585))
+                    .text_color(rgb(theme.muted_text))
                     .child("Commit requires a message and staged changes"),
             );
         }
         if let Some(error) = &self.error {
-            root = root.child(div().px_2().text_color(rgb(0xf48771)).child(error.clone()));
+            root = root.child(
+                div()
+                    .px_2()
+                    .text_color(rgb(theme.removed))
+                    .child(error.clone()),
+            );
         }
-        let focus = self.message_focus.clone();
-        let input = self.message_input.clone();
-        root.child(
-            gpui::canvas(
-                |_, _, _| (),
-                move |bounds, _, window, cx| {
-                    window.handle_input(
-                        &focus,
-                        ElementInputHandler::new(bounds, input.clone()),
-                        cx,
-                    );
-                },
-            )
-            .h(gpui::px(32.)),
-        )
+        root
     }
-}
-
-fn button(
-    label: &'static str,
-    click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(label)
-        .px_2()
-        .py_1()
-        .bg(rgb(0x333333))
-        .on_click(click)
-        .child(label)
 }
 
 /// Editable commit message input backing the panel field.
-pub struct CommitMessageInput {
-    text: String,
-    focus_handle: FocusHandle,
-}
-impl CommitMessageInput {
-    fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            text: String::new(),
-            focus_handle: cx.focus_handle(),
-        }
-    }
-}
-impl Focusable for CommitMessageInput {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
-    }
-}
+pub use sorcar_ui_kit::TextInput as CommitMessageInput;
+
 actions!(
     sorcar_commit_message,
     [
@@ -302,97 +278,6 @@ actions!(
         CommitBackspace
     ]
 );
-impl EntityInputHandler for CommitMessageInput {
-    fn text_for_range(
-        &mut self,
-        range: Range<usize>,
-        actual: &mut Option<Range<usize>>,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<String> {
-        let start = range.start.min(self.text.len());
-        let end = range.end.min(self.text.len());
-        actual.replace(start..end);
-        Some(self.text[start..end].to_owned())
-    }
-    fn selected_text_range(
-        &mut self,
-        _: bool,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<UTF16Selection> {
-        let end = self.text.encode_utf16().count();
-        Some(UTF16Selection {
-            range: end..end,
-            reversed: false,
-        })
-    }
-    fn set_selected_text_range(&mut self, _: Range<usize>, _: &mut Window, _: &mut Context<Self>) {}
-    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        Some(self.text.encode_utf16().count())
-    }
-    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        None
-    }
-    fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {}
-    fn replace_text_in_range(
-        &mut self,
-        range: Option<Range<usize>>,
-        text: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let range = range.unwrap_or(self.text.len()..self.text.len());
-        let start = range.start.min(self.text.len());
-        let end = range.end.min(self.text.len());
-        self.text.replace_range(start..end, text);
-        window.notify_text_input_changed(&self.focus_handle);
-        cx.notify();
-    }
-    fn replace_and_mark_text_in_range(
-        &mut self,
-        range: Option<Range<usize>>,
-        text: &str,
-        _: Option<Range<usize>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.replace_text_in_range(range, text, window, cx);
-    }
-    fn bounds_for_range(
-        &mut self,
-        _: Range<usize>,
-        bounds: Bounds<gpui::Pixels>,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<Bounds<gpui::Pixels>> {
-        Some(bounds)
-    }
-    fn character_index_for_point(
-        &mut self,
-        _: gpui::Point<gpui::Pixels>,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<usize> {
-        Some(self.text.encode_utf16().count())
-    }
-}
-impl Render for CommitMessageInput {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("commit-message")
-            .track_focus(&self.focus_handle)
-            .flex_grow_1()
-            .border_1()
-            .border_color(rgb(0x454545))
-            .px_2()
-            .child(if self.text.is_empty() {
-                "Commit message".to_owned()
-            } else {
-                self.text.clone()
-            })
-    }
-}
 
 #[cfg(test)]
 mod tests {

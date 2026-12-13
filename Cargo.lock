@@ -6250,6 +6250,7 @@ dependencies = [
  "sorcar-terminal",
  "sorcar-terminal-rpc",
  "sorcar-ui",
+ "sorcar-ui-kit",
  "tempfile",
  "tokio",
 ]
@@ -6418,8 +6419,31 @@ dependencies = [
 name = "sorcar-ui"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "gpui",
+ "serde_json",
+ "sorcar-agents",
+ "sorcar-core",
+ "sorcar-git",
+ "sorcar-orchestration",
+ "sorcar-terminal",
+ "sorcar-ui-kit",
+ "sorcar-ui-model",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "sorcar-ui-kit"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+]
+
+[[package]]
+name = "sorcar-ui-model"
+version = "0.1.0"
+dependencies = [
+ "chrono",
  "regex",
  "serde",
  "serde_json",

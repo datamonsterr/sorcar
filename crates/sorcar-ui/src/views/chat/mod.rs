@@ -59,7 +59,7 @@ impl ChatView {
         cwd: String,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(InlineTextInput::new);
+        let input = cx.new(|cx| InlineTextInput::new("chat-input", cx));
         input.update(cx, |i, cx| i.reset("", "Message the agent…", cx));
         let sub = cx.subscribe(&input, |this, _, ev: &PromptInputEvent, cx| {
             if let PromptInputEvent::Submit(text) = ev {
