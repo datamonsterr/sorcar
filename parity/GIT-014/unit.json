@@ -1,0 +1,11 @@
+{
+  "feature": "GIT-014",
+  "units": [
+    {
+      "unit": "src/renderer/src/components/editor/diff/sections/diff-line-stats.ts",
+      "exports": [
+        "computeLineStats"
+      ]
+    }
+  ]
+}

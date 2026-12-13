@@ -1,0 +1,7 @@
+# Orca checkout the oracle recordings were made against (QUAL-046).
+# parity/record.sh reads these keys; bump them together and re-record.
+orca_repo=https://github.com/stablyai/orca.git
+orca_commit=c19ce4fcc3c412d771d19264180d0866e9598f4f
+node=24.23.0
+pnpm=12.18.0
+rust_anything=5.3.1

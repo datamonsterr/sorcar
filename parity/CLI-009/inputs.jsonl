@@ -1,0 +1,15 @@
+{"fn":"worktreeSelectorRecovery","args":["foo"]}
+{"fn":"worktreeSelectorRecovery","args":["/x/y"]}
+{"fn":"worktreeSelectorRecovery","args":["C:\\work\\tree"]}
+{"fn":"worktreeSelectorRecovery","args":["id:repo"]}
+{"fn":"worktreeSelectorRecovery","args":["id:repo::/x"]}
+{"fn":"worktreeSelectorRecovery","args":["name:foo"]}
+{"fn":"worktreeSelectorRecovery","args":["branch:foo"]}
+{"fn":"worktreeSelectorRecovery","args":["path:/x"]}
+{"fn":"worktreeSelectorRecovery","args":["current"]}
+{"fn":"worktreeSelectorRecovery","args":["active"]}
+{"fn":"worktreeSelectorRecovery","args":["new-child"]}
+{"fn":"worktreeSelectorRecovery","args":["new-top-level"]}
+{"fn":"worktreeSelectorRecovery","args":["folder:123"]}
+{"fn":"worktreeSelectorRecovery","args":["issue:42"]}
+{"fn":"worktreeSelectorRecovery","args":["identity:a:b"]}

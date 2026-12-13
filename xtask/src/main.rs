@@ -23,6 +23,7 @@ mod rules;
 mod scan;
 mod spawn;
 mod sql;
+mod test_discipline;
 mod timer;
 mod typed_ids;
 mod ui;
@@ -33,7 +34,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
-                     ci-policy|features|lint-size|layering|theme|components|dup-types|typed-ids|spawn|sql|\
+                     ci-policy|features|test-report|lint-size|layering|theme|components|dup-types|typed-ids|spawn|sql|\
                      allow-attrs|manifest|doc-refs|rules|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
@@ -47,6 +48,7 @@ fn main() -> ExitCode {
         Some("ci") => ci::run(&root, &args[1..]),
         Some("ci-policy") => policy::run(&root),
         Some("features") => features::run(&root),
+        Some("test-report") => test_discipline::report(&root),
         Some("lint-size") => lint_size::run(&root),
         Some("layering") => layering::run(&root),
         Some("theme") => ui::theme(&root),

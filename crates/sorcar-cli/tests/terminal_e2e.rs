@@ -18,8 +18,12 @@ use assert_cmd::Command;
 use serde_json::{Value, json};
 use sorcar_rpc::{Profile, RpcError};
 use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
-use sorcar_terminal::client::PtydClient;
 use sorcar_terminal_rpc::{TerminalModule, ptyd_endpoint};
+
+#[path = "../../sorcar-terminal/tests/support/ptyd.rs"]
+mod ptyd_fixture;
+
+use crate::ptyd_fixture::IsolatedPtyd;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -94,7 +98,7 @@ fn json_line(out: &Output) -> Result<Value, Box<dyn Error>> {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .args(args)
         .current_dir(dir)
         .output()?;
@@ -127,11 +131,11 @@ async fn start_runtime(home: &Path) -> Result<RuntimeHandle, RpcError> {
 }
 
 struct TestRuntime {
+    _daemon: IsolatedPtyd,
     _temp: tempfile::TempDir,
     home: PathBuf,
     repo: PathBuf,
     handle: Option<RuntimeHandle>,
-    daemon_pid: Option<u32>,
 }
 
 impl TestRuntime {
@@ -140,6 +144,12 @@ impl TestRuntime {
         let home = temp.path().join("home");
         fs::create_dir_all(&home)?;
         let repo = init_test_repo(temp.path())?;
+        let (daemon, _) = IsolatedPtyd::start(
+            &ensure_ptyd_exe(),
+            ptyd_endpoint(&home),
+            &temp.path().join("shell-home"),
+        )
+        .await?;
         let handle = start_runtime(&home).await?;
         let added = handle
             .call_local("project.add", json!({ "path": repo.to_string_lossy() }))
@@ -159,45 +169,19 @@ impl TestRuntime {
             home,
             repo,
             handle: Some(handle),
-            daemon_pid: None,
+            _daemon: daemon,
         })
-    }
-
-    async fn record_ptyd_pid(&mut self) {
-        if let Ok(client) = PtydClient::connect(&ptyd_endpoint(&self.home)).await {
-            self.daemon_pid = Some(client.daemon_pid());
-        }
     }
 
     async fn shutdown(mut self) -> TestResult {
         if let Some(handle) = self.handle.take() {
             handle.shutdown().await?;
         }
-        if let Ok(client) = PtydClient::connect(&ptyd_endpoint(&self.home)).await {
-            self.daemon_pid = Some(client.daemon_pid());
-            let _ = client.shutdown(true).await;
-        }
-        self.daemon_pid = None;
         Ok(())
     }
 }
 
-impl Drop for TestRuntime {
-    fn drop(&mut self) {
-        if let Some(pid) = self.daemon_pid {
-            #[cfg(unix)]
-            let _ = StdCommand::new("kill")
-                .args(["-9", &pid.to_string()])
-                .status();
-            #[cfg(windows)]
-            let _ = StdCommand::new("taskkill")
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .status();
-        }
-    }
-}
-
-async fn poll_cli_read(
+async fn wait_until_async(
     home: &Path,
     args: &[&str],
     envs: &[(&str, &str)],
@@ -226,7 +210,7 @@ async fn poll_cli_read(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_011_terminal_create_prints_handle_and_runs_command() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     #[cfg(unix)]
     let cmd = "sh -c 'echo READY-$((1+1))'";
@@ -246,7 +230,6 @@ async fn cli_011_terminal_create_prints_handle_and_runs_command() -> TestResult 
         ],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let doc = json_line(&out)?;
     assert_eq!(doc["ok"], true);
@@ -256,7 +239,7 @@ async fn cli_011_terminal_create_prints_handle_and_runs_command() -> TestResult 
         .to_string();
     assert!(handle.starts_with("term_"), "expected term_*, got {handle}");
 
-    let read_out = poll_cli_read(
+    let read_out = wait_until_async(
         &rt.home,
         &["terminal", "read", "--terminal", &handle, "--json"],
         &[],
@@ -271,7 +254,7 @@ async fn cli_011_terminal_create_prints_handle_and_runs_command() -> TestResult 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_011_terminal_list_shows_handle_workspace_title_state() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     let created = run_cli(
         &rt.home,
@@ -286,7 +269,6 @@ async fn cli_011_terminal_list_shows_handle_workspace_title_state() -> TestResul
         ],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let doc = json_line(&created)?;
     let handle = doc["result"]["handle"].as_str().expect("handle");
@@ -308,7 +290,7 @@ async fn cli_011_terminal_list_shows_handle_workspace_title_state() -> TestResul
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_011_send_ls_then_read_contains_listing() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
     fs::write(rt.repo.join("marker.txt"), "marker\n")?;
 
     let created = run_cli(
@@ -316,7 +298,6 @@ async fn cli_011_send_ls_then_read_contains_listing() -> TestResult {
         &["terminal", "create", "--workspace", "active", "--json"],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let handle = json_line(&created)?["result"]["handle"]
         .as_str()
@@ -344,7 +325,7 @@ async fn cli_011_send_ls_then_read_contains_listing() -> TestResult {
     .await?;
     assert_eq!(sent.status.code(), Some(0), "{sent:?}");
 
-    let output = poll_cli_read(
+    let output = wait_until_async(
         &rt.home,
         &["terminal", "read", "--terminal", &handle, "--json"],
         &[],
@@ -359,7 +340,7 @@ async fn cli_011_send_ls_then_read_contains_listing() -> TestResult {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_011_read_uses_sorcar_terminal_handle_env() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     let created = run_cli(
         &rt.home,
@@ -374,14 +355,13 @@ async fn cli_011_read_uses_sorcar_terminal_handle_env() -> TestResult {
         ],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let handle = json_line(&created)?["result"]["handle"]
         .as_str()
         .expect("handle")
         .to_string();
 
-    let output = poll_cli_read(
+    let output = wait_until_async(
         &rt.home,
         &["terminal", "read", "--json"],
         &[("SORCAR_TERMINAL_HANDLE", &handle)],
@@ -396,7 +376,7 @@ async fn cli_011_read_uses_sorcar_terminal_handle_env() -> TestResult {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_012_terminal_wait_for_text_succeeds() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     #[cfg(unix)]
     let cmd = "sleep 1 && echo READY";
@@ -416,7 +396,6 @@ async fn cli_012_terminal_wait_for_text_succeeds() -> TestResult {
         ],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let handle = json_line(&created)?["result"]["handle"]
         .as_str()
@@ -445,14 +424,13 @@ async fn cli_012_terminal_wait_for_text_succeeds() -> TestResult {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_012_terminal_wait_for_text_times_out() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     let created = run_cli(
         &rt.home,
         &["terminal", "create", "--workspace", "active", "--json"],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let handle = json_line(&created)?["result"]["handle"]
         .as_str()
@@ -485,7 +463,7 @@ async fn cli_012_terminal_wait_for_text_times_out() -> TestResult {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_012_terminal_wait_for_exit_prints_exit_code() -> TestResult {
-    let mut rt = TestRuntime::start_with_project().await?;
+    let rt = TestRuntime::start_with_project().await?;
 
     let created = run_cli(
         &rt.home,
@@ -500,7 +478,6 @@ async fn cli_012_terminal_wait_for_exit_prints_exit_code() -> TestResult {
         ],
     )
     .await?;
-    rt.record_ptyd_pid().await;
     assert_eq!(created.status.code(), Some(0));
     let handle = json_line(&created)?["result"]["handle"]
         .as_str()

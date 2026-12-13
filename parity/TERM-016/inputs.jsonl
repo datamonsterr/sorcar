@@ -1,0 +1,12 @@
+{"fn":"recognizeAgentProcessFromCommandLine","args":["sh - /usr/local/bin/claude"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["& \"C:\\x\\codex.exe\""]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["sh -- /usr/local/bin/claude -p hi"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["node server.js --root /x/claude"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["bash -oe pipefail /usr/local/bin/claude"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["pwsh -NoProfile -ExecutionPolicy Bypass -File C:\\bin\\claude.ps1"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["python3 -I -c import hermes_bootstrap; hermes_bootstrap.main()"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["node -- /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --print hi"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["sh /usr/local/bin/dsb"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["node /usr/lib/node_modules/@deepseek-ai/dsh/lib/bin.js"]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":[""]}
+{"fn":"recognizeAgentProcessFromCommandLine","args":["  & 'C:\\Program Files\\codex\\codex.exe' --model x"]}

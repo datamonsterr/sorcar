@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      parity: ${{ steps.filter.outputs.parity }}
     steps:
       # The pull_request checkout is the merge commit; its first parent is the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +54,7 @@ jobs:
           # event (merge queue, push to main, manual) runs the whole gate.
           if [ "$EVENT" != pull_request ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "parity=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only HEAD^1 HEAD)"
@@ -62,6 +64,11 @@ jobs:
           else
             echo "docs-only pull request: the build jobs skip"
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(parity/|crates/|\.github/workflows/parity\.yml$)' <<<"$changed"; then
+            echo "parity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "parity=false" >> "$GITHUB_OUTPUT"
           fi
 
   lint:
@@ -120,7 +127,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only test,doctest,features
+      - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
       - name: Upload JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -168,10 +175,16 @@ jobs:
         if: always()
         run: sccache --show-stats
 
+  parity:
+    name: oracle parity
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.parity == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    uses: ./.github/workflows/parity.yml
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, lint, test-linux, test-os]
+    needs: [changes, lint, test-linux, test-os, parity]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

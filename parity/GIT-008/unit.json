@@ -1,0 +1,11 @@
+{
+  "feature": "GIT-008",
+  "units": [
+    {
+      "unit": "src/shared/git/refs/branch-ref-label.ts",
+      "exports": [
+        "branchRefLabel"
+      ]
+    }
+  ]
+}

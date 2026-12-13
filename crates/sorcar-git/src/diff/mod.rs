@@ -10,7 +10,7 @@ pub use model::{
     DiffCell, DiffLine, DiffLineKind, DiffModel, DiffOptions, DiffRow, DiffSide, Hunk,
     NavigationCursor, build_diff_model,
 };
-pub use stats::{DiffLineStats, compute_line_stats};
+pub use stats::{DiffLineStats, compute_line_stats, compute_line_stats_with_status};
 pub use unified::unified_diff;
 
 #[cfg(test)]

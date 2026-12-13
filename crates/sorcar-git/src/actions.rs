@@ -32,11 +32,11 @@ pub struct PrimaryActionInput {
 }
 /// Select the action matching Orca's core source-control priority.
 pub fn primary_action(i: PrimaryActionInput) -> PrimaryAction {
-    if i.has_unstaged {
-        return PrimaryAction::Stage;
-    }
     if i.staged > 0 {
         return PrimaryAction::Commit;
+    }
+    if i.has_unstaged {
+        return PrimaryAction::Stage;
     }
     if !i.has_upstream {
         return PrimaryAction::Commit;
@@ -63,7 +63,7 @@ mod tests {
         assert_eq!(primary_action(base), PrimaryAction::Stage);
         assert_eq!(
             primary_action(PrimaryActionInput { staged: 1, ..base }),
-            PrimaryAction::Stage
+            PrimaryAction::Commit
         );
         assert_eq!(
             primary_action(PrimaryActionInput {

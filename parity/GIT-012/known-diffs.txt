@@ -1,0 +1,1 @@
+9 Orca accepts any uppercase name-status code and maps unrecognized codes to modified; the Rust parser rejects unknown codes, matching the feature acceptance's Invalid requirement.

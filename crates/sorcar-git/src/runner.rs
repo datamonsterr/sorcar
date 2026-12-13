@@ -87,6 +87,9 @@ impl Git {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        #[cfg(test)]
+        let mut cmd = crate::test_repo::hermetic_git();
+        #[cfg(not(test))]
         let mut cmd = git_command();
         cmd.current_dir(&self.cwd)
             .args(args)

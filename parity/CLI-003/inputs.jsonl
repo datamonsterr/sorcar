@@ -1,0 +1,12 @@
+{"fn":"inspectArgs","args":[["stats"]]}
+{"fn":"inspectArgs","args":[["terminal","sned"]]}
+{"fn":"inspectArgs","args":[["status","--bogus"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--bogus"]]}
+{"fn":"inspectArgs","args":[["account","list","--bogus"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--unknown"]]}
+{"fn":"inspectArgs","args":[["account","list","--unknown"]]}
+{"fn":"inspectArgs","args":[["status","--json"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--json"]]}
+{"fn":"inspectArgs","args":[["status"]]}
+{"fn":"inspectArgs","args":[["termianl","send"]]}
+{"fn":"inspectArgs","args":[["account","list","--help"]]}

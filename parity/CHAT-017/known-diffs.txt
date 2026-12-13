@@ -1,0 +1,4 @@
+11 Orca gives manage_task a task verb and task id while the Rust tool label has no task-row specialization
+12 Orca gives manage_task a task verb and action target while the Rust tool label has no task-row specialization
+13 Orca gives schedule calls the scheduled verb while the Rust port has no schedule-row specialization
+14 Orca gives schedule calls the scheduling verb while the Rust port has no schedule-row specialization

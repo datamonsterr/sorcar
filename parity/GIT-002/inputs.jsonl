@@ -1,0 +1,31 @@
+{"fn": "resolveGitStatusLimit", "args": [null]}
+{"fn": "resolveGitStatusLimit", "args": [0]}
+{"fn": "resolveGitStatusLimit", "args": [1]}
+{"fn": "resolveGitStatusLimit", "args": [1000]}
+{"fn": "resolveGitStatusLimit", "args": [-1]}
+{"fn": "resolveGitStatusLimit", "args": [1.5]}
+{"fn": "resolveGitStatusLimit", "args": ["1000"]}
+{"fn": "resolveGitStatusLimit", "args": [true]}
+{"fn": "resolveGitStatusLimit", "args": [[]]}
+{"fn": "resolveGitStatusLimit", "args": [{}]}
+{"fn": "resolveGitStatusLimit", "args": [""]}
+{"fn": "resolveGitStatusLimit", "args": ["NaN"]}
+{"fn": "resolveGitStatusLimit", "args": [999]}
+{"fn": "resolveGitStatusLimit", "args": [1001]}
+{"fn": "resolveGitStatusLimit", "args": [-0.5]}
+{"fn": "resolveGitStatusLimit", "args": ["😀"]}
+{"fn": "capGitStatusEntries", "args": [[], 0, {}]}
+{"fn": "capGitStatusEntries", "args": [[0], 1, {}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1], 1, {}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2], 2, {}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2], 3, {}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2, 3], 2, {"didHitLimit": true}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1], 5, {"didHitLimit": true, "statusLength": 9}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2, 3, 4], 0, {"didHitLimit": true, "statusLength": 8}]}
+{"fn": "capGitStatusEntries", "args": [[0], 1, {"didHitLimit": false}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1], 1, {"statusLength": 7}]}
+{"fn": "capGitStatusEntries", "args": [[], 3, {"didHitLimit": true}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2, 3], 4, {"didHitLimit": true, "statusLength": 2}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2, 3], 3, {"didHitLimit": true, "statusLength": 10}]}
+{"fn": "capGitStatusEntries", "args": [[0], 0, {}]}
+{"fn": "capGitStatusEntries", "args": [[0, 1, 2], 2, {"didHitLimit": true, "statusLength": 1}]}

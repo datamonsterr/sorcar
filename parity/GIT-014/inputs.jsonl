@@ -1,0 +1,17 @@
+{"fn": "computeLineStats", "args": ["", "first\nsecond\n", "added"]}
+{"fn": "computeLineStats", "args": ["first\nsecond\n", "", "deleted"]}
+{"fn": "computeLineStats", "args": ["", "first\nsecond", "added"]}
+{"fn": "computeLineStats", "args": ["one\ntwo\nthree\n", "one\r\ntwo changed\r\nthree\r\n", "modified"]}
+{"fn": "computeLineStats", "args": ["", "", "modified"]}
+{"fn": "computeLineStats", "args": ["a\n", "a\n", "modified"]}
+{"fn": "computeLineStats", "args": ["a\na\n", "a\n", "modified"]}
+{"fn": "computeLineStats", "args": ["x", "x\nx", "modified"]}
+{"fn": "computeLineStats", "args": ["x\nx", "x", "modified"]}
+{"fn": "computeLineStats", "args": ["日本語\n😀\n", "😀\n新\n", "modified"]}
+{"fn": "computeLineStats", "args": ["a\n", "b\n", "unknown"]}
+{"fn": "computeLineStats", "args": ["one\r\ntwo", "one\ntwo", "modified"]}
+{"fn": "computeLineStats", "args": ["a\n\nb\n", "a\nb\n", "modified"]}
+{"fn": "computeLineStats", "args": ["", "😀", "added"]}
+{"fn": "computeLineStats", "args": ["😀", "", "deleted"]}
+{"fn": "computeLineStats", "args": ["a\n", "a\n", "added"]}
+{"fn": "computeLineStats", "args": ["a\n", "a\n", "deleted"]}

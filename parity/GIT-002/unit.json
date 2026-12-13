@@ -1,0 +1,12 @@
+{
+  "feature": "GIT-002",
+  "units": [
+    {
+      "unit": "src/shared/git/status/git-status-limit.ts",
+      "exports": [
+        "resolveGitStatusLimit",
+        "capGitStatusEntries"
+      ]
+    }
+  ]
+}

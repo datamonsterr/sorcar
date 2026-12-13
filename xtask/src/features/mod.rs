@@ -114,7 +114,22 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let features = load_dir(&root.join("features")).unwrap();
         let allowlist = Allowlist::load(&root, ALLOWLIST_NAME).unwrap();
-        let violations = check_oracle(&features, &[], |id| has_oracle_recording(&root, id));
+        let mut tests = Vec::new();
+        for path in crate::scan::rust_files(&root.join("crates")).unwrap() {
+            let source = std::fs::read_to_string(path).unwrap();
+            for line in source.lines() {
+                if let Some((_, rest)) = line.split_once("fn ") {
+                    let name: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if name.contains("_oracle_replay") {
+                        tests.push(name);
+                    }
+                }
+            }
+        }
+        let violations = check_oracle(&features, &tests, |id| has_oracle_recording(&root, id));
         allowlist.check(ALLOWLIST_NAME, &violations).unwrap();
     }
 }

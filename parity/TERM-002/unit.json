@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-002",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordShellPath"] }
+  ]
+}

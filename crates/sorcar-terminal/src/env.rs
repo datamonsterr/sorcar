@@ -4,8 +4,9 @@ use std::collections::HashMap;
 
 /// Builds a child environment from inherited variables and terminal-specific defaults.
 ///
-/// The parent's `NO_COLOR` value is removed. Existing `LANG` and `TERM` values are retained;
-/// the terminal identity and color environment are always set to Sorcar's values.
+/// The parent's `NO_COLOR` value is removed, and a terminal-only `FORCE_COLOR=0` is cleared.
+/// Existing `LANG` and `TERM` values are retained; the terminal identity and color environment
+/// are always set to Sorcar's values.
 pub fn build_pty_environment(
     parent: &HashMap<String, String>,
     handle: &str,
@@ -16,7 +17,8 @@ pub fn build_pty_environment(
 /// Builds a child environment with explicit per-terminal overrides.
 ///
 /// Overrides apply after inherited variables, while Sorcar's terminal identity variables and
-/// defaults are applied afterward. `NO_COLOR` is removed even when present in the overrides.
+/// defaults are applied afterward. `NO_COLOR` and `FORCE_COLOR=0` are removed even when present
+/// in the overrides.
 pub fn build_pty_environment_with(
     parent: &HashMap<String, String>,
     overrides: &HashMap<String, String>,
@@ -25,6 +27,9 @@ pub fn build_pty_environment_with(
     let mut child = parent.clone();
     child.extend(overrides.clone());
     child.remove("NO_COLOR");
+    if child.get("FORCE_COLOR").is_some_and(|value| value == "0") {
+        child.remove("FORCE_COLOR");
+    }
     child.insert("TERM".to_owned(), "xterm-256color".to_owned());
     child.insert("COLORTERM".to_owned(), "truecolor".to_owned());
     child.insert("TERM_PROGRAM".to_owned(), "sorcar".to_owned());

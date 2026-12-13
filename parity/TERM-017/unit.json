@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-017",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordAgentStatusPayloads"] }
+  ]
+}

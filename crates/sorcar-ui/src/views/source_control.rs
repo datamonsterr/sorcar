@@ -341,30 +341,33 @@ mod tests {
 
     fn repo() -> (tempfile::TempDir, Git, GitStatus) {
         let dir = tempfile::tempdir().expect("temp repo");
-        let git = Git::new(dir.path());
-        git.run(["init", "-q"]).expect("git init");
-        // The panel's own commit needs an identity; CI runners have no global one.
+        let run = |args: &[&str]| {
+            let output = sorcar_git::test_repo::hermetic_git()
+                .current_dir(dir.path())
+                .args(args)
+                .output()
+                .expect("run git");
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        run(&["init", "-q", "-b", "main"]);
+        // The panel commits through its own runner, so pin its repo-local settings.
         for (key, value) in [
-            ("user.name", "t"),
-            ("user.email", "t@t"),
+            ("user.name", "Sorcar Test"),
+            ("user.email", "test@sorcar.invalid"),
             ("core.autocrlf", "false"),
+            ("commit.gpgsign", "false"),
         ] {
-            git.run(["config", key, value]).expect("git config");
+            run(&["config", key, value]);
         }
         fs::write(dir.path().join("README.md"), "base\n").expect("file");
-        git.run(["add", "README.md"]).expect("stage initial");
-        git.run([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-m",
-            "initial",
-            "-q",
-        ])
-        .expect("initial commit");
+        run(&["add", "README.md"]);
+        run(&["commit", "-m", "initial", "-q"]);
         fs::write(dir.path().join("README.md"), "changed\n").expect("modify");
+        let git = Git::new(dir.path());
         let status = read_status(&git, 100).expect("status");
         (dir, git, status)
     }

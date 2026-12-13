@@ -1,0 +1,11 @@
+{
+  "feature": "CHAT-014",
+  "units": [
+    {
+      "unit": "driver.ts",
+      "exports": [
+        "reserveSequence"
+      ]
+    }
+  ]
+}

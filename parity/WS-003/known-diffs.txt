@@ -1,0 +1,3 @@
+2 the display-name helper preserves decomposed Unicode while Rust storage sanitization normalizes NFC
+4 Orca truncates at 120 UTF-16 code units while Rust storage sanitization caps at 120 graphemes
+10 Orca truncates at 120 UTF-16 code units while Rust storage sanitization caps at 120 graphemes

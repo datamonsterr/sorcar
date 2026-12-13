@@ -56,7 +56,13 @@ impl SoConfig {
     /// Resolves the endpoint and config directory exactly as SO does
     /// (`SO_SOCKET`, `SO_CONFIG_DIR`, XDG, ...); `so` is looked up on `PATH`.
     pub fn from_env() -> Result<Self, SoError> {
-        let endpoint = Endpoint::for_client().map_err(|e| SoError::Other(e.to_string()))?;
+        #[cfg(unix)]
+        let endpoint = Endpoint::for_client();
+        #[cfg(windows)]
+        let endpoint = so_core::env::get("SOCKET")
+            .map(Endpoint::new)
+            .map_or_else(Endpoint::for_client, Ok);
+        let endpoint = endpoint.map_err(|e| SoError::Other(e.to_string()))?;
         let paths = Paths::resolve().map_err(|e| SoError::Other(e.to_string()))?;
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Ok(Self::new(endpoint, paths, PathBuf::from("so"), cwd))

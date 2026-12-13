@@ -1,0 +1,12 @@
+{"fn":"inspectArgs","args":[["status","--json","--json=false"]]}
+{"fn":"inspectArgs","args":[["status","--json=false","--json"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text=--not-a-flag"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","hello"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--enter=true"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--enter"]]}
+{"fn":"inspectArgs","args":[["account","list","--json"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","x","--enter=true"]]}
+{"fn":"inspectArgs","args":[["status","--help=true"]]}
+{"fn":"inspectArgs","args":[["status","--json=1"]]}
+{"fn":"inspectArgs","args":[["account","list","--limit","2"]]}
+{"fn":"inspectArgs","args":[["terminal","send","--text","😀"]]}
