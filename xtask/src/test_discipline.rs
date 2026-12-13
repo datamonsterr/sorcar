@@ -270,7 +270,10 @@ fn integration_count(root: &Path, crate_name: &str) -> usize {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "rs"))
-        .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_e2e.rs")))
+        .filter(|p| {
+            !p.file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with("_e2e.rs"))
+        })
         .map(|p| count_tests(&p))
         .sum::<usize>();
     consolidated + top_level
