@@ -1,0 +1,1 @@
+4 Orca returns `active` and emits a stuck log when only blocked tasks remain; Sorcar surfaces the requested `stuck` state with the same message.

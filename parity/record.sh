@@ -69,6 +69,10 @@ for id in "${ids[@]}"; do
     unit="$(node -e '
       const u = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).units[+process.argv[2]]
       console.log(u.unit)' "$dir/unit.json" "$i")"
+    # DB-backed units may declare a stable override for cold-start cost.
+    case_timeout="$(node -e '
+      const u = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).units[+process.argv[2]]
+      console.log(u.case_timeout_seconds ?? "")' "$dir/unit.json" "$i")"
     # A unit under parity/<ID>/ is a driver: a small TS module that calls Orca code for
     # scenario-style features. It is copied into the Orca checkout (as .sorcar-parity/<ID>/)
     # so its relative imports (../../src/...) resolve, and removed after recording.
@@ -100,7 +104,11 @@ for id in "${ids[@]}"; do
       fs.writeFileSync(cratePath + "/inputs.jsonl", own.join("\n") + "\n")
     ' "$dir/unit.json" "$i" "$orca" "$crate" "$dir/inputs.jsonl" "$unit"
     rec=0
-    "$ra" record "$crate" --inputs "$crate/inputs.jsonl" --count 0 >"$crate/record.log" 2>&1 || rec=$?
+    if [ -n "$case_timeout" ]; then
+      RUST_ANYTHING_CASE_TIMEOUT="$case_timeout" "$ra" record "$crate" --inputs "$crate/inputs.jsonl" --count 0 >"$crate/record.log" 2>&1 || rec=$?
+    else
+      "$ra" record "$crate" --inputs "$crate/inputs.jsonl" --count 0 >"$crate/record.log" 2>&1 || rec=$?
+    fi
     if [ -n "$driver" ]; then rm -rf "$orca/.sorcar-parity"; fi
     if [ "$rec" != 0 ]; then
       echo "$id: rust-anything record failed for $unit" >&2

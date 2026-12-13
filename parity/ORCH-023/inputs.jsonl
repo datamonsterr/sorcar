@@ -1,0 +1,5 @@
+{"fn":"evaluateCounts","args":[{"pending":0,"ready":0,"dispatched":0,"completed":0,"failed":0,"blocked":0}]}
+{"fn":"evaluateCounts","args":[{"pending":0,"ready":0,"dispatched":0,"completed":2,"failed":0,"blocked":0}]}
+{"fn":"evaluateCounts","args":[{"pending":0,"ready":0,"dispatched":0,"completed":0,"failed":1,"blocked":0}]}
+{"fn":"evaluateCounts","args":[{"pending":0,"ready":0,"dispatched":0,"completed":0,"failed":0,"blocked":2}]}
+{"fn":"evaluateCounts","args":[{"pending":1,"ready":0,"dispatched":0,"completed":0,"failed":0,"blocked":1}]}

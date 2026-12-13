@@ -1,0 +1,5 @@
+{"fn":"createTaskCase","args":[{"kind":"no_deps"}],"ok":{"status":"ready","deps":[]},"post":true,"from":{"source":"inputs","file":"parity/ORCH-002/inputs.jsonl"},"unit":".sorcar-parity/ORCH-002/driver.ts"}
+{"fn":"createTaskCase","args":[{"kind":"pending_dep"}],"ok":{"status":"pending","deps":["task_dep"]},"post":true,"from":{"source":"inputs","file":"parity/ORCH-002/inputs.jsonl"},"unit":".sorcar-parity/ORCH-002/driver.ts"}
+{"fn":"createTaskCase","args":[{"kind":"completed_dep"}],"ok":{"status":"ready","deps":["task_dep"]},"post":true,"from":{"source":"inputs","file":"parity/ORCH-002/inputs.jsonl"},"unit":".sorcar-parity/ORCH-002/driver.ts"}
+{"fn":"createTaskCase","args":[{"kind":"cross_run"}],"ok":{"error":"Dependency task task_foreign must belong to run run_legacy_local"},"post":true,"from":{"source":"inputs","file":"parity/ORCH-002/inputs.jsonl"},"unit":".sorcar-parity/ORCH-002/driver.ts"}
+{"fn":"createTaskCase","args":[{"kind":"missing_run"}],"ok":{"error":"Run is required"},"post":true,"from":{"source":"inputs","file":"parity/ORCH-002/inputs.jsonl"},"unit":".sorcar-parity/ORCH-002/driver.ts"}

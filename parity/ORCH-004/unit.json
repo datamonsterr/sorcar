@@ -1,0 +1,9 @@
+{
+  "feature": "ORCH-004",
+  "units": [
+    {
+      "unit": "src/main/runtime/orchestration/coordinator/dispatch/task-deps-flag.ts",
+      "exports": ["parseOrchestrationTaskDepsFlag"]
+    }
+  ]
+}
