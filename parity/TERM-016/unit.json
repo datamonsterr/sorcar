@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-016",
+  "units": [
+    { "unit": "src/shared/agent-status/process/agent-process-recognition.ts", "exports": ["recognizeAgentProcessFromCommandLine"] }
+  ]
+}

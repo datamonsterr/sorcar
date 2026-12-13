@@ -1,0 +1,1 @@
+4 Orca honors explicit TERM=vt100 while the Sorcar port enforces TERM=xterm-256color.

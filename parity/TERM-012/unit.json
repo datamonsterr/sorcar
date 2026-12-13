@@ -1,0 +1,7 @@
+{
+  "feature": "TERM-012",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordTitleNumbering"] },
+    { "unit": "src/shared/workspace-layout/tab-groups/tab-title-resolution.ts", "exports": ["resolveTerminalTabTitle"] }
+  ]
+}

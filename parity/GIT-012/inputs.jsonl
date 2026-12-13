@@ -1,0 +1,16 @@
+{"fn": "parseGitChangeList", "args": ["M\u0000file.txt\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["A\u0000new\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["D\u0000gone\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["R100\u0000old\u0000new\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["C080\u0000src\u0000copy\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["T\u0000type\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["M\u0000\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["R100\u0000old\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["Q\u0000bad\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["M\u0000日本語\tline\n\"quoted\" 😀\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["M\u0000space name\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["M\u0000file\u0000A\u0000add\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["R0\u0000old\u0000new\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["C999\u0000old\u0000new\u0000", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["", "name-status"]}
+{"fn": "parseGitChangeList", "args": ["M\u0000終端😀\u0000", "name-status"]}

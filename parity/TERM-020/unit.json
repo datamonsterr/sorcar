@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-020",
+  "units": [
+    { "unit": "src/shared/native-chat/input/composer/native-chat-paste-bytes.ts", "exports": ["buildNativeChatPasteBytes", "buildNativeChatImagePasteBytes"] }
+  ]
+}

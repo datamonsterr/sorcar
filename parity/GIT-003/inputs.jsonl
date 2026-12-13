@@ -1,0 +1,25 @@
+{"fn": "unmergedXyFromStages", "args": [[1]]}
+{"fn": "unmergedXyFromStages", "args": [[2]]}
+{"fn": "unmergedXyFromStages", "args": [[1, 2]]}
+{"fn": "unmergedXyFromStages", "args": [[3]]}
+{"fn": "unmergedXyFromStages", "args": [[1, 3]]}
+{"fn": "unmergedXyFromStages", "args": [[2, 3]]}
+{"fn": "unmergedXyFromStages", "args": [[1, 2, 3]]}
+{"fn": "unmergedXyFromStages", "args": [[]]}
+{"fn": "unmergedXyFromStages", "args": [[0]]}
+{"fn": "unmergedXyFromStages", "args": [[4]]}
+{"fn": "unmergedXyFromStages", "args": [[1, 1]]}
+{"fn": "unmergedXyFromStages", "args": [[3, 2, 1]]}
+{"fn": "unmergedXyFromStages", "args": [[255]]}
+{"fn": "unmergedXyFromStages", "args": [[-1]]}
+{"fn": "parseUnmergedStageRecord", "args": ["160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 3\tdir/both modified"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 1\t日本語😀"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 0\tmerged"]}
+{"fn": "parseUnmergedStageRecord", "args": ["no tab"]}
+{"fn": "parseUnmergedStageRecord", "args": [""]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 4\tbad"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 2\t"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644  abc 2\tspace"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 2"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 02\tleading"]}
+{"fn": "parseUnmergedStageRecord", "args": ["100644 abc 3\tline\nname"]}

@@ -1,0 +1,11 @@
+{
+  "feature": "GIT-012",
+  "units": [
+    {
+      "unit": "src/shared/git/diff/git-change-list.ts",
+      "exports": [
+        "parseGitChangeList"
+      ]
+    }
+  ]
+}

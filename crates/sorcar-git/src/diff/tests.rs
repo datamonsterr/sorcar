@@ -51,7 +51,7 @@ fn git_013_applies_textconv_to_index_head_and_worktree_sides() {
 #[test]
 fn git_014_counts_an_added_file() {
     assert_eq!(
-        compute_line_stats("", "first\nsecond\n"),
+        compute_line_stats("", "first\nsecond\n", "added"),
         DiffLineStats {
             added: 2,
             removed: 0
@@ -62,7 +62,11 @@ fn git_014_counts_an_added_file() {
 #[test]
 fn git_014_ignores_crlf_against_an_lf_index_version() {
     assert_eq!(
-        compute_line_stats("one\ntwo\nthree\n", "one\r\ntwo changed\r\nthree\r\n"),
+        compute_line_stats(
+            "one\ntwo\nthree\n",
+            "one\r\ntwo changed\r\nthree\r\n",
+            "modified"
+        ),
         DiffLineStats {
             added: 1,
             removed: 1
