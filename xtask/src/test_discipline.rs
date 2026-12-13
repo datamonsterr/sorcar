@@ -158,18 +158,22 @@ pub(crate) fn report(root: &Path) -> Result<(), String> {
     let xml_path = root.join(crate::ci::JUNIT_PATH);
     let xml = std::fs::read_to_string(&xml_path).unwrap_or_default();
     let totals = junit_totals(&xml, &packages);
-    println!("crate                unit integration e2e gpui nextest-seconds");
+    println!("crate                unit integration e2e gpui nextest-count nextest-seconds");
     for name in packages {
-        let unit = count_tests(&root.join("crates").join(&name).join("src"));
+        let source = if name == "xtask" {
+            root.join("xtask/src")
+        } else {
+            root.join("crates").join(&name).join("src")
+        };
+        let unit = count_tests(&source);
         let (cases, seconds) = totals.get(&name).copied().unwrap_or_default();
         let integration = integration_count(root, &name);
         let e2e = e2e_count(root, &name);
         let gpui = gpui_count(root, &name);
         println!(
-            "{name:<20} {unit:>4} {integration:>11} {e2e:>3} {gpui:>4} {:>15.2}",
-            seconds
+            "{name:<20} {unit:>4} {integration:>11} {e2e:>3} {gpui:>4} {cases:>13} {:>15.2}",
+            seconds,
         );
-        let _ = cases;
     }
     if xml.is_empty() {
         eprintln!(
@@ -229,11 +233,15 @@ fn crate_names(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 fn count_tests(dir: &Path) -> usize {
-    rust_files(dir)
-        .unwrap_or_default()
+    let files = if dir.is_file() {
+        vec![dir.to_path_buf()]
+    } else {
+        rust_files(dir).unwrap_or_default()
+    };
+    files
         .iter()
         .filter_map(|p| read_to_string(p).ok())
-        .map(|s| s.matches("#[test]").count() + s.matches("#[tokio::test]").count())
+        .map(|s| s.matches("#[test]").count() + s.matches("#[tokio::test").count())
         .sum()
 }
 fn gpui_count(root: &Path, crate_name: &str) -> usize {
@@ -360,5 +368,33 @@ mod tests {
         assert_eq!(got["sorcar-ui"], (1, 1.2));
         assert_eq!(got["sorcar-ui-kit"], (1, 3.0));
         assert_eq!(got["xtask"], (1, 0.4));
+    }
+
+    #[test]
+    fn qual_044_counts_rust_files_and_parameterized_tokio_tests() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("it.rs");
+        std::fs::write(
+            &file,
+            "#[test] fn plain() {}\n#[tokio::test(flavor = \"multi_thread\")] async fn async_test() {}\n",
+        )
+        .unwrap();
+        assert_eq!(count_tests(&file), 2);
+        assert_eq!(count_tests(d.path()), 2);
+    }
+
+    #[test]
+    fn qual_044_counts_top_level_and_e2e_test_files() {
+        let d = tempfile::tempdir().unwrap();
+        let tests = d.path().join("crates/a/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        std::fs::write(tests.join("it.rs"), "#[test] fn integration() {}\n").unwrap();
+        std::fs::write(
+            tests.join("flow_e2e.rs"),
+            "#[tokio::test(flavor = \"current_thread\")] async fn e2e() {}\n",
+        )
+        .unwrap();
+        assert_eq!(integration_count(d.path(), "a"), 1);
+        assert_eq!(e2e_count(d.path(), "a"), 1);
     }
 }
