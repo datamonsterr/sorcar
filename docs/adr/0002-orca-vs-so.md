@@ -2,6 +2,10 @@
 
 Status: accepted (2026-12-11). Numbers refer to `features/OPEN_QUESTIONS.md`.
 
+The follow-up engine-adoption PR will bring SO into the sorcar workspace. The decisions below
+record the v1 integration and chat model. The planned engine and harness UX are defined in
+[ADR-0006](0006-final-state-and-engine.md).
+
 ## Decided by the user
 
 - **SO gaps are fixed in SO** (Q3, Q4, Q5): we add `list_runs`, `subscribe` (live events), account RPCs (add, login, enable, disable, flag, remove), an operator review capability (accept/reject runs from other sessions) and a Windows transport (named pipe) to datamonsterr/so through PRs. sorcar stays a `SupervisorClient`-only client.

@@ -1,8 +1,13 @@
 # sorcar
 
-A Rust + [GPUI](https://gpui.rs) port of [Orca](https://github.com/stablyai/orca), the multi-agent
-IDE. Agent work is delegated through [SO](https://github.com/datamonsterr/so) across many accounts.
-See [CONTEXT.md](CONTEXT.md) for terms and scope, and [docs/adr/](docs/adr/) for decisions.
+Sorcar is an Orca-inspired native Rust + GPUI multi-agent IDE. Its final state adopts and extends
+the SO engine for interactive agent work across accounts and machines. The desktop brings together
+workspaces, persistent terminals, git and editing, with automatic remote project setup, encrypted
+account sync, remote Artifacts and Design Canvas, and declarative and TypeScript SDK plugins.
+[Orca](https://github.com/stablyai/orca) · [GPUI](https://gpui.rs) · [SO](https://github.com/datamonsterr/so)
+
+[Final State Acceptance Criteria](docs/AC.md) · [Engine decision](docs/adr/0006-final-state-and-engine.md)
+· [Project context](CONTEXT.md) · [Architecture decisions](docs/adr/)
 
 ## The gate
 

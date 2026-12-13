@@ -1,0 +1,43 @@
+# Planned SO engine adoption and native interaction.
+
+[[feature]]
+id = "ENG-001"
+title = "Adopt the SO engine into the Sorcar workspace"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a release built from the migrated workspace and a machine without an external SO installation, when a configured account launches a run, then the Sorcar-shipped engine handles the run",
+  "given the migrated workspace, when cargo metadata is inspected, then accounts, usage, router, harness, supervisor with advisor and stall escalation, and mesh resolve to workspace source instead of the pinned SO git dependency",
+  "given the migrated build and distribution manifests, when their members, targets and entry points are inspected, then they include neither so-web, the SO TUI nor so-workflow",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ENG-002"
+title = "Stream and control interactive harness sessions"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a harness emitting token deltas and tool lifecycle events, when a user watches its active chat, then output and tool activity appear in order before the run completes",
+  "given a harness-native tool request and a separate ask_parent question, when the user approves or denies the tool, then that decision reaches the harness and the ask_parent question stays pending until answered separately",
+  "given a run with an existing transcript and worktree edits, when the user interrupts and resumes it, then the same session continues with its transcript and edits intact",
+  "given harnesses with and without rewind support, when the user inspects chat controls, then the supported harness can rewind to a prior supported checkpoint and the unsupported harness cannot invoke rewind",
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ENG-003"
+title = "Manage and observe the engine in native GPUI views"
+source = "docs/AC.md; docs/adr/0004-roadmap.md"
+acceptance = [
+  "given a configured engine, when the user opens GPUI Settings, then Accounts shows sign-in and usage headroom and supports account management without an external SO UI",
+  "given a routing configuration, when the user saves a level and a system-1 provider and model in Smart Router and previews a task, then the preview shows the selected level, harness, model and account while the saved API key stays masked",
+  "given joined machines with active runs and login holders, when the user opens Machines, then it shows their status, caps, active runs and login holders and lets the user edit caps and routing strategy",
+  "given a coordinator run with dependent tasks, when the user edits a dependency in the Task DAG and opens a task on the Board, then the changed dependency controls readiness and a worker result awaiting review can be reviewed from the Board",
+  "given a dispatched worker with an active chat, when the user opens it from the Agent Tree and watches the Timeline, then the user can send a follow-up in the worker workspace and see its ordered events with parent and machine context",
+]
+headless = false
+parity = "spec"
+priority = "p0"

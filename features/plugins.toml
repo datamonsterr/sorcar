@@ -1,0 +1,40 @@
+# Planned declarative, executable and UI plugin tiers.
+
+[[feature]]
+id = "PLUG-001"
+title = "Load native declarative and data plugins"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given declarative packages and a machine without a plugin runtime, when the user enables the packages, then Sorcar loads themes, terminal palettes, icon themes, fonts, syntaxes, keymaps and language packs using its native loaders",
+  "given declarative command and MCP server contributions, when the package is enabled, then their definitions appear in the command and MCP registries without starting a plugin runtime",
+  "given a package with an invalid contribution, when enabled, then Sorcar identifies the invalid entry and keeps the previously active configuration usable",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "PLUG-002"
+title = "Host out-of-process JSON-RPC plugins with a TypeScript SDK"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a sample plugin built with the official TypeScript SDK and user-provided Bun, Node or Deno, when the host enables it over stdio, then the plugin registers a command and returns its result over JSON-RPC in a separate process",
+  "given a plugin implemented in another language, when it connects over the configured socket, then it can use the same JSON-RPC protocol as the SDK plugin",
+  "given a plugin process exits during a command, when the host detects the disconnect, then the command reports the plugin failure and the IDE stays usable",
+  "given a core distribution, when its binaries and bundled runtimes are inspected, then they include no embedded Node or V8",
+]
+headless = true
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "PLUG-003"
+title = "Render sandboxed plugin UI panels"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a plugin submits a supported component tree as JSON, when its panel opens, then sorcar-ui-kit renders the tree with the active theme and the panel sends permitted events through the plugin bridge",
+  "given a plugin provides HTML, when its wry panel opens, then the panel renders in isolation and attempts to access another panel or call an ungranted Sorcar RPC operation are denied",
+]
+headless = false
+parity = "spec"
+priority = "p1"
