@@ -27,6 +27,22 @@ fn review_action(
         .border_color(rgb(palette.border))
 }
 
+fn toggle_option(
+    id: impl Into<SharedString>,
+    label: &str,
+    selected: bool,
+    palette: &Palette,
+) -> Stateful<gpui::Div> {
+    let style = if selected {
+        ButtonStyle::Accent
+    } else {
+        ButtonStyle::Secondary
+    };
+    Button::render(id, label.to_owned(), style, palette)
+        .border_1()
+        .border_color(rgb(palette.border))
+}
+
 impl BoardView {
     pub(super) fn render_board(
         &mut self,
@@ -287,7 +303,7 @@ impl BoardView {
         for target in std::iter::once(None).chain(self.machines.iter().cloned().map(Some)) {
             let name = target.as_deref().unwrap_or("Auto");
             buttons = buttons.child(
-                review_action(
+                toggle_option(
                     format!("board-machine-{name}"),
                     name,
                     self.machine == target,
@@ -301,7 +317,7 @@ impl BoardView {
         }
         buttons
             .child(
-                review_action(
+                toggle_option(
                     "board-harness-codex",
                     "Codex",
                     self.dispatch_harness.as_deref() == Some("codex"),
@@ -310,7 +326,7 @@ impl BoardView {
                 .on_click(cx.listener(|this, _, _, cx| this.select_dispatch_harness("codex", cx))),
             )
             .child(
-                review_action(
+                toggle_option(
                     "board-harness-claude",
                     "Claude",
                     self.dispatch_harness.as_deref() == Some("claude"),
