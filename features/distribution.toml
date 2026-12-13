@@ -1,0 +1,41 @@
+# Planned remote dispatch and account continuity across joined machines.
+
+[[feature]]
+id = "DIST-001"
+title = "Provision remote projects automatically on dispatch"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a joined target without the repository and a dispatch with a requested base, required local context and approved bootstrap, when dispatch starts, then the IDE reports progress while the target clones, resolves the base, syncs the context, creates an isolated worktree and completes bootstrap before launching the agent",
+  "given a cached repository and a subsequent dispatch with an updated base ref, when the target prepares it, then the target fetches into the cache and creates a fresh isolated worktree at the requested revision",
+  "given a project whose bootstrap has not been approved, when remote setup reaches bootstrap, then the IDE shows the required approval and the target runs neither the script nor the agent while approval is pending",
+  "given a fetch, base resolution or bootstrap failure, when setup stops, then the IDE reports the failed stage and a corrective action and no agent starts on that incomplete worktree",
+  "given the initial remote attempt loses its machine and a prepared retry succeeds elsewhere, when the original attempt reconnects with a competing result, then the IDE exposes one authoritative diff for local review and merge and rejects the stale result",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "DIST-002"
+title = "Sync account data and API keys end-to-end encrypted"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given two joined machines with Sorcar Cloud disabled, when a user adds an account and API key and changes routing configuration and levels on the first, then the second receives and can use the same configuration without re-entering the key",
+  "given two enrolled machines using optional Sorcar Cloud for sync, when an offline machine reconnects and decrypts synced account data, then it receives the definition, routing configuration, levels and API key while network and server storage captures contain no plaintext from the synced payload",
+]
+headless = true
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "DIST-003"
+title = "Transfer single-holder OAuth logins with fencing"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a valid Claude, Codex or agy OAuth subscription login on machine A, when the user selects Move here on machine B, then B starts a run without re-authentication and A can no longer launch or refresh that login",
+  "given a dispatch that needs a valid OAuth login on another joined machine, when automatic transfer completes, then the destination starts with the new lease and the former holder's stale lease cannot authenticate or start another run",
+  "given concurrent or interrupted transfer attempts, when the contenders try to use the login, then at most one machine can use it and a handoff that cannot safely finish reports an actionable blocker before the destination starts",
+]
+headless = true
+parity = "spec"
+priority = "p0"

@@ -1,0 +1,26 @@
+# Planned local rendering of visual output from local and mesh workspaces.
+
+[[feature]]
+id = "CANVAS-001"
+title = "Render local and remote Artifacts and inline visuals"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a local run publishes an Artifact and an inline visual, when the user opens them, then the local wry webview renders both in the IDE",
+  "given a remote run on a machine without a GUI or GPU publishes an Artifact and streams inline visual updates, when the user opens the output, then the desktop fetches the Artifact and receives the updates over mesh RPC and renders them in its local wry webview",
+]
+headless = false
+parity = "spec"
+priority = "p1"
+
+[[feature]]
+id = "CANVAS-002"
+title = "Edit and preview local and remote projects in Design Canvas"
+source = "docs/AC.md; docs/adr/0006-final-state-and-engine.md"
+acceptance = [
+  "given a local workspace with a running dev server, when a user opens its Design Canvas and changes a file, then the local webview displays the preview and reflects the change",
+  "given a dev server on a joined remote machine without a GUI or GPU, when Design Canvas opens, then the local wry webview loads the live preview from a mesh-forwarded 127.0.0.1:<port> endpoint and updates when the server emits a change",
+  "given an open remote preview, when the user applies an edit and adds an annotation in Design Canvas, then Sorcar RPC delivers both to the intended workspace and the preview reflects the edit",
+]
+headless = false
+parity = "spec"
+priority = "p1"

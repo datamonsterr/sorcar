@@ -2,6 +2,9 @@
 
 Status: accepted (2026-12-11)
 
+The follow-up engine-adoption PR will move SO into the sorcar workspace. The SO integration
+decision below governs the current checkout until that migration lands. [ADR-0006](0006-final-state-and-engine.md)
+
 ## Decisions
 
 1. **Stack**: Rust (edition 2024, pinned toolchain), GPUI for the UI, tokio for async, SQLite (rusqlite, bundled) for persistence, JSON-RPC 2.0 for the runtime and CLI.

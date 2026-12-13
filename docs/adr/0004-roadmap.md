@@ -1,6 +1,12 @@
 # ADR-0004: Milestones after v1
 
-Status: accepted (2026-12-12), M1 inserted the same day. Order set by the user. Each milestone starts with a feature catalogue (`features/*.toml`, status planned) mined from Orca and SO, and an open-questions pass with the user, before implementation.
+Status: accepted (2026-12-12), M1 inserted the same day. The user set the milestone order. Before
+implementation, each milestone starts with a planned feature catalogue (`features/*.toml`) based on
+accepted Sorcar specs and relevant Orca and SO behaviour, and a review of open questions.
+
+Sorcar is an Orca-inspired native Rust + GPUI multi-agent IDE that adopts and extends the SO
+engine. This roadmap sequences the native desktop, engine, remote work, account sync, visual
+surfaces and plugins. [Final State Acceptance Criteria](../AC.md) · [ADR-0006](0006-final-state-and-engine.md)
 
 ## M0: Codebase quality (before M1)
 Goal: make the v1 codebase a clean base for many parallel agents. Done means each item is enforced by `cargo xtask ci` or a CI job, not by prose.
@@ -11,36 +17,75 @@ Goal: make the v1 codebase a clean base for many parallel agents. Done means eac
 5. **CI/CD on public GitHub**: fast and cheap, and **one run reports every failure** (user decision, 2026-12-12): no step or job stops the others. The OS matrix uses `fail-fast: false`; nextest runs with `--no-fail-fast`; `cargo xtask ci` runs every step and prints a summary of all failed steps at the end (exit non-zero if any failed). JUnit reports are uploaded, failing tests and measured test wall time go to the job summary, and `ci-ok` lists every job result and fails on any failure or cancellation. Tiers: a **draft gate** (Linux lint and tests), a **ready gate** (adds macOS and Windows when marked ready), and a **merge gate** (Linux, macOS and Windows on `merge_group`, plus full checks on pushes to main). Linux nextest wall time must stay under 120 seconds (QUAL-042); add archive/partition stages only if measurements show they improve cost. Pull request path classification skips builds for docs-only changes while preserving `ci-ok`; concurrency cancellation, shared caches and timeouts keep runs efficient. The repository is under a personal account; this decision leaves its branch protection/ruleset settings untouched.
 6. **Release management** (user decisions): conventional commits enforced by a PR-title / commit-message check; **release-plz** opens a release PR with the version bump and CHANGELOG generated from commits; merging it tags `vX.Y.Z`; **cargo-dist** builds Linux, macOS and Windows artifacts and publishes the GitHub Release. Artifacts: the `sorcar` CLI and `sorcar-ptyd` binaries plus **unsigned** desktop bundles (AppImage/.deb, .dmg, .msi or zip). Code signing and notarization come later, when certificates exist.
 
-## M1: Chat and orchestration experience (Orca + SO merged)
-<!-- not a rule -->
-Goal: chat feels as good as Orca's native chat, and orchestrating through SO creates a new workspace and chat per worker that the user can watch and talk to. SO's configuration surfaces become sorcar settings next to Orca's. None of this exists in v1 (checked 2026-12-12: only headless account and route-preview logic exists).
-1. **Chat fidelity**: live token and tool streaming, live tool approvals, stop/resume, rewind where the harness allows it. Supersedes ADR-0002's "approvals only via ask_parent": SO's harness drivers are extended (PRs on datamonsterr/so) to pass streaming and approval events through runs.
-2. **Accounts in settings**: account list, add, login, enable/disable, flag, remove, headroom, as Orca's settings UI does, backed by the v1 ACCT logic.
-3. **Smart router settings**: a new settings section for SO routing with a fast "system 1" model that scores task complexity and picks level, harness, model and account; edit levels, preview routes. Replaces open question 32's "levels stay in SO's UI". System 1 provider options (user decision): **OpenRouter** (its system-1 models), **Cloudflare** (Clef / Clairic), or **Jev** (typesafe API). The user picks a provider, pastes an API key, and selects the model name. Keys are stored as secrets, never shown again in full.
-4. **Agent visualization**: parent/child tree of workspaces and agents (coordinator chat, worker workspaces, SO subagents), replacing WS-019's p2 lineage.
-5. **Timeline tab**: a new tab type next to terminal in the new-tab menu, showing a live timeline of SO runs and subagents; a setting turns it on by default for sessions with multiple SO subagents. Only runs started from sorcar are shown, not other SO clients (user decision). Replaces open question 33's link-out and ORCH-029.
+## M1: Adopted engine, native chat and orchestration
 
-<!-- not a rule -->
-6. **Machines (SO mesh), user decision 2026-12-12**: where Orca manages each remote machine separately (one SSH host per connection), sorcar uses SO's **mesh of machines** so one engine spreads runs across many machines and scales horizontally. Spec: datamonsterr/so PR #152 (SPEC.md, SO ADRs 0022-0025); stories US-01..US-10 in stacked PRs #153-#162. Sorcar builds the UI and client side on top:
-   - **Add machine**: a Machines settings page and an "Add machine" dialog that wraps `so invite` / `so join`. Sorcar words it as *add a machine / join this machine* and shows the short code (same network), the link (any network) and a QR code; joining one machine connects it to every member (US-01..03).
-   - **Machine list**: every machine with status, caps, running runs and holder of each login; per-machine caps and the routing strategy (`fill_first`, `round_robin`, `agent`, `decider`) live next to the smart router settings (item 3, US-07).
-   - **Accounts across machines**: account definitions sync through the mesh, each login has one holder and moves with `so account move` or automatically (US-04/05). This replaces any credential copying between machines; the accounts page (item 2) shows which machine holds each login and offers *Move here*. Takeover requires verified fencing as decided in [ADR-0006](0006-sorcar-cloud.md#fencing-offline-behavior-and-failure).
-   - **Remote runs**: spawn a worker on a chosen machine or let routing choose (US-06/07); review and merge happen locally; the timeline (item 5) and agent tree (item 4) show the machine of each run; a run on a lost machine finishes elsewhere with one result (US-08).
-   - **Sorcar cloud (optional)**: M1 records the design in [ADR-0006](0006-sorcar-cloud.md) only; no Cloud service code or deployment ships in M1. Future service work provides opt-in device enrollment, end-to-end encrypted account-definition backup (never live logins), and relay fallback. SO mesh remains independently usable without Cloud.
-   - **Dependency**: SO PRs #152-#162 merged, then sorcar's pinned SO rev bumped. The SO mesh targets Linux first; on Windows sorcar runs it inside WSL.
+1. **Engine adoption** brings the needed SO crates into the workspace and prunes `so-web`, the SO
+   TUI and `so-workflow`. The migration changes the dependency and its CI rules together as defined
+   in [ADR-0006](0006-final-state-and-engine.md).
+2. **Chat fidelity** includes live token and tool streaming, harness-native approvals independent of
+   `ask_parent`, non-destructive interrupt and resume, and capability-gated rewind. Orchestration
+   opens a workspace and an attachable chat per worker so users can watch and talk to it.
+3. **Native Accounts and Smart Router settings** cover account import, add, sign-in, enable, disable,
+   cooldowns, removal and usage headroom. Users edit levels and preview the level, harness, model
+   and account chosen for a task. The fast system-1 model scores complexity. Providers are OpenRouter,
+   Cloudflare (Clef or Clairic), and Jev. Users choose the provider and model and supply a masked API
+   key that is stored as a secret.
+4. **Native orchestration views** include the Board and interactive Task DAG, the Agent Tree for
+   coordinator and worker lineage, and a live Timeline tab for runs and subagents started in Sorcar.
+   A setting opens the Timeline by default for sessions with multiple SO subagents.
+5. **Machines** exposes mesh invitations and joining by code, link and QR, and shows member status,
+   caps, active runs and login holders. Users can set machine caps and routing strategy (`fill_first`,
+   `round_robin`, `agent`, `decider`). The mesh targets Linux first, with WSL on Windows.
+   The upstream mesh design and its implementation stories are in datamonsterr/so PRs #152–#162.
+   [Engine features](../../features/engine.toml)
+6. **Sorcar Cloud** is design-only for M1. [ADR-0007](0007-sorcar-cloud.md) describes pairing,
+   encrypted backup and relay. Mesh joins, worker dispatch and review work without a cloud deployment.
+   [M1 acceptance criteria](../../features/m1.toml)
 
-## M2: Remote workspaces over the mesh
-Open a workspace on another mesh machine: terminals (its `sorcar-ptyd`), files, git and chats run there and render locally, over the mesh transport from M1 instead of an SSH-tunnelled socket. Plain SSH hosts without SO remain a fallback (Orca's model). Reference: Orca `src/main/{ssh,orcad,managed-server}`.
+## M2: Remote workspaces, project setup and account sync
+
+1. **Remote workspaces** run terminals (using the host's `sorcar-ptyd`), files, git and chats on a
+   joined mesh machine and render them locally. Plain SSH hosts remain a workspace fallback.
+2. **Automatic remote project setup** runs before the agent on a chosen or routed mesh machine.
+   Clone or fetch, resolve the base ref, sync needed local context, isolate a worktree, and run
+   approved bootstrap. Reuse the repository cache and show progress and actionable failures in the
+   desktop. The Agent Tree and Timeline identify the execution machine. Failover leaves one
+   authoritative result for local diff, review and merge.
+3. **End-to-end encrypted account sync** shares account definitions, routing configuration and
+   levels, and API keys over the direct mesh and optional Sorcar Cloud. The service can remember
+   enrolled devices and relay connections, and receives zero plaintext secrets. Its design gets an
+   ADR before implementation.
+4. **Fenced OAuth transfer** keeps a single holder per valid Claude, Codex or agy subscription login.
+   Accounts shows the holder and offers *Move here*. Dispatch can transfer the lease automatically
+   so the user can keep working without another sign-in. [Distribution features](../../features/distribution.toml)
 
 ## M3: Mobile, Android first, then iOS
-<!-- not a rule -->
-Rust core shared through UniFFI (sorcar-rpc client, view-models); native UI in Kotlin/Compose (Android) and SwiftUI (iOS). M1 delivers the Sorcar Cloud design in [ADR-0006](0006-sorcar-cloud.md) only; service implementation is deferred. In M3 the phone reaches a desktop or mesh machine through Sorcar Cloud, which provides pairing, splicing of phone and host connections, end-to-end encryption, and a push gateway. Reference: Orca `mobile/`, `cloud/`. M3 must validate relay guarantees and settle deployment choices before code.
 
-## M4: Browser pane, artifacts, design canvas
-Embedded native webview (wry: WebKitGTK, WebView2, WKWebView) hosted in a GPUI pane. Artifacts and the design canvas render as web pages inside it; automation via CDP where the platform webview allows it. Reference: Orca `src/main/browser`, `src/main/artifacts`.
+Share the Rust RPC client and view models through UniFFI, with native UI in Kotlin/Compose (Android)
+and SwiftUI (iOS). The phone reaches the desktop or a mesh machine through **Sorcar Cloud** from M2,
+extended for pairing, splicing phone and host connections, end-to-end encryption and push. The
+relay design gets its own ADR before implementation. Reference: Orca `mobile/` and `cloud/`.
+
+## M4: Browser pane, Artifacts and Design Canvas
+
+A local `wry` webview (WebKitGTK, WebView2, WKWebView) in a GPUI pane renders local Artifacts and
+inline visuals, and fetches or streams remote ones via mesh RPC. Design Canvas uses the same local
+view for live previews. A remote dev-server port is forwarded over the mesh to local
+`127.0.0.1:<port>`, and Sorcar RPC carries edits and annotations back to the remote workspace.
+Remote hosts run without GUI or GPU. Browser pane automation can use CDP where supported.
+[Canvas features](../../features/canvas.toml)
 
 ## M5: Bots + automations
 Triggered work (cron, PR watch, webhooks, Slack/Linear/GitHub) that runs through SO. Reference: Orca `src/main/{bots,automations,webhooks}`.
 
+## M6: Hybrid plugins
+
+Deliver native declarative and data plugins with zero plugin runtime, then an out-of-process
+JSON-RPC host over stdio or sockets and an official TypeScript SDK for the user's Bun, Node or Deno.
+Finish with sandboxed UI panels using component-tree JSON through `sorcar-ui-kit` and isolated `wry`
+HTML panels. [Plugin features](../../features/plugins.toml)
+
 ## Later
-Everything else from Orca (plugins, computer use, emulators, Google/Slack/Linear/Jira integrations), each as its own milestone when chosen.
+
+Computer use, device emulators and ad-hoc Google, Slack, Linear and Jira IDE integrations remain
+outside scope until chartered. WASM/WIT is an optional later plugin runtime.

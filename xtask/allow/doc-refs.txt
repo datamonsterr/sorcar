@@ -5,6 +5,5 @@
 crates/sorcar-agents/src/accounts/service.rs -> ADR-0020
 crates/sorcar-so/src/connection.rs -> ADR-0020
 crates/sorcar-terminal/src/agent.rs -> SPEC.md
-docs/adr/0004-roadmap.md -> SPEC.md
 features/quality.toml -> DESIGN.md
 features/quality.toml -> docs/how-it-works.md

@@ -1,4 +1,4 @@
-# ADR-0006: Sorcar Cloud device enrollment, backup and relay
+# ADR-0007: Sorcar Cloud device enrollment, backup and relay
 
 <!-- not a rule -->
 Status: accepted (2026-12-13). M1 delivers this design only; cloud service code and a Sorcar
