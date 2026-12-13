@@ -1,12 +1,5 @@
 //! Isolated runtime + fake-SO fixture for desktop chat golden journeys.
 #![cfg(unix)]
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    reason = "test fixture: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
-)]
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};

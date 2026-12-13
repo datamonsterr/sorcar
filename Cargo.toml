@@ -35,6 +35,7 @@ sorcar-terminal = { path = "crates/sorcar-terminal" }
 sorcar-runtime = { path = "crates/sorcar-runtime" }
 sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
+sorcar-agents-rpc = { path = "crates/sorcar-agents-rpc" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
 sorcar-so = { path = "crates/sorcar-so" }
 sorcar-ui-kit = { path = "crates/sorcar-ui-kit" }
