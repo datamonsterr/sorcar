@@ -7401,7 +7401,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-agents"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -7422,7 +7422,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-agents-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7438,7 +7438,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gpui",
  "gpui_platform",
@@ -7461,7 +7461,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
  "predicates",
@@ -7480,7 +7480,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -7493,7 +7493,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-git"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7505,7 +7505,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-orchestration"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -7521,7 +7521,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-orchestration-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7534,7 +7534,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-ptyd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sorcar-terminal",
  "tempfile",
@@ -7543,7 +7543,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "interprocess",
@@ -7558,7 +7558,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7574,7 +7574,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-so"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7591,7 +7591,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-terminal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
@@ -7606,7 +7606,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-terminal-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7622,7 +7622,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gpui",
  "qrcodegen",
@@ -7646,7 +7646,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-ui-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gpui",
  "gpui_platform",
@@ -7654,7 +7654,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-ui-model"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "regex",
@@ -7674,7 +7674,7 @@ dependencies = [
 
 [[package]]
 name = "sorcar-workspace-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -10035,7 +10035,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "regex",
