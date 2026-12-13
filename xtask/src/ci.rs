@@ -504,10 +504,7 @@ fn run_test_step(root: &Path, fast: bool, draft: bool) -> Result<(), String> {
         match junit_wall_time(root) {
             Some(junit_wall_time) => {
                 report_test_wall_time(junit_wall_time, process_wall_time);
-                if is_linux_ci()
-                    && linux_wall_time_exceeded(junit_wall_time)
-                    && result.is_ok()
-                {
+                if is_linux_ci() && linux_wall_time_exceeded(junit_wall_time) && result.is_ok() {
                     return Err(format!(
                         "QUAL-042: Linux nextest JUnit wall time {:.1}s exceeded the 120s budget",
                         junit_wall_time.as_secs_f64()
@@ -515,9 +512,7 @@ fn run_test_step(root: &Path, fast: bool, draft: bool) -> Result<(), String> {
                 }
             }
             None if result.is_ok() => {
-                return Err(
-                    "QUAL-042: nextest JUnit report has no root testsuites time".into()
-                );
+                return Err("QUAL-042: nextest JUnit report has no root testsuites time".into());
             }
             None => {
                 append_step_summary(
