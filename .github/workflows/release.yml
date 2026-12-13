@@ -201,7 +201,7 @@ jobs:
     with:
       plan: ${{ needs.plan.outputs.val }}
 
-  # Uploads everything to the draft release and publishes it. Tag refs only.
+  # Upload dist artifacts to the existing draft. The release stays draft until custom assets land.
   host:
     needs:
       - plan
@@ -239,8 +239,10 @@ jobs:
       - id: host
         shell: bash
         run: |
-          dist host ${{ needs.plan.outputs.tag-flag }} --steps=upload --steps=release --output-format=json > dist-manifest.json
-          echo "artifacts uploaded and released successfully"
+          # `create-release = false` undrafts during dist's release step. Run upload only here;
+          # publish after bundles and their checksums are attached below.
+          dist host ${{ needs.plan.outputs.tag-flag }} --steps=upload --output-format=json > dist-manifest.json
+          echo "dist artifacts uploaded; release remains draft until custom assets are attached"
           cat dist-manifest.json
           echo "manifest=$(jq -c "." dist-manifest.json)" >> "$GITHUB_OUTPUT"
       - name: "Upload dist-manifest.json"

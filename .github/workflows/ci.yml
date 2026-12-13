@@ -178,9 +178,13 @@ jobs:
       # A skipped job (test-os on a draft, the build jobs on a docs-only PR) is fine; a failed
       # or cancelled one is not.
       - name: Every required job passed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}'
-          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "a required job failed or was cancelled"
+          printf '| Job | Result |\n| --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$NEEDS_JSON" >> "$GITHUB_STEP_SUMMARY"
+          failed="$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<< "$NEEDS_JSON")"
+          if [ -n "$failed" ]; then
+            echo "Failed or cancelled jobs: $failed" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

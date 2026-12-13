@@ -37,6 +37,27 @@ fn steps_run_in_the_documented_order() {
 }
 
 #[test]
+fn qual_042_linux_nextest_wall_time_must_stay_under_120_seconds() {
+    assert!(!linux_wall_time_exceeded(Duration::from_secs(119)));
+    assert!(linux_wall_time_exceeded(Duration::from_secs(120)));
+}
+
+#[test]
+fn qual_042_uses_junit_root_time_not_summed_testcase_times() {
+    let xml = r#"<testsuites name="nextest-run" tests="2" time="0.636">
+      <testsuite name="one" tests="2">
+        <testcase name="a" time="80.0"/>
+        <testcase name="b" time="70.0"/>
+      </testsuite>
+    </testsuites>"#;
+    assert_eq!(
+        junit_wall_time_from_xml(xml),
+        Some(Duration::from_millis(636))
+    );
+    assert_eq!(junit_wall_time_from_xml("<testsuites tests=\"1\"/>"), None);
+}
+
+#[test]
 fn qual_032_readme_lists_gate_steps() {
     let readme_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
