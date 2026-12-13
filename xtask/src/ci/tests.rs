@@ -156,15 +156,15 @@ fn qual_054_windows_clippy_covers_the_headless_crates() {
 #[test]
 fn qual_040_ci_uses_the_ci_nextest_profile() {
     assert_eq!(
-        test_args(true, true, None).join(" "),
+        test_args(true, true, None, false).join(" "),
         "nextest run --workspace --locked --no-fail-fast --profile ci"
     );
     assert_eq!(
-        test_args(true, false, Some(&["xtask".to_string()])).join(" "),
+        test_args(true, false, Some(&["xtask".to_string()]), false).join(" "),
         "nextest run -p xtask --locked --no-fail-fast"
     );
     assert_eq!(
-        test_args(false, true, None).join(" "),
+        test_args(false, true, None, false).join(" "),
         "test --workspace --locked --no-fail-fast"
     );
 }
@@ -220,8 +220,8 @@ fn qual_055_summary_lists_every_failed_step() {
 
 #[test]
 fn qual_055_tests_and_doctests_do_not_fail_fast() {
-    assert!(test_args(true, false, None).contains(&"--no-fail-fast".to_string()));
-    assert!(test_args(false, false, None).contains(&"--no-fail-fast".to_string()));
+    assert!(test_args(true, false, None, false).contains(&"--no-fail-fast".to_string()));
+    assert!(test_args(false, false, None, false).contains(&"--no-fail-fast".to_string()));
     assert!(DOCTEST_ARGS.contains(&"--no-fail-fast"));
     assert!(clippy_args(None).contains(&"--keep-going"));
 }

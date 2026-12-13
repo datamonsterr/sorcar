@@ -482,11 +482,12 @@ fn run_step(root: &Path, step: Step, fast: bool, draft: bool) -> Result<(), Stri
             };
             let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
             let ci = util::in_ci();
-            let args = test_args(nextest, ci, packages.as_deref());
+            let args = test_args(nextest, ci, packages.as_deref(), draft);
             let started = Instant::now();
             let result = util::cargo_test_hermetic(
                 root,
                 &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                !draft,
             );
             if nextest && ci {
                 let process_wall_time = started.elapsed();
@@ -595,7 +596,12 @@ pub(crate) fn clippy_args(target: Option<&str>) -> Vec<&str> {
 /// The test command, which runs every test even after one fails (`--no-fail-fast`).
 /// `packages` limits it to those crates (`--fast`); CI uses the `ci` nextest profile
 /// (JUnit report).
-pub(crate) fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<String> {
+pub(crate) fn test_args(
+    nextest: bool,
+    ci: bool,
+    packages: Option<&[String]>,
+    unit_only: bool,
+) -> Vec<String> {
     let mut args: Vec<String> = if nextest {
         vec!["nextest".into(), "run".into()]
     } else {
@@ -609,11 +615,54 @@ pub(crate) fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) ->
         }
         None => args.push("--workspace".into()),
     }
+    if unit_only {
+        if nextest {
+            args.extend(["--filter-expr".into(), "kind(lib) | kind(bin)".into()]);
+        } else {
+            args.extend(["--lib".into(), "--bins".into()]);
+        }
+    }
     args.extend(["--locked".into(), "--no-fail-fast".into()]);
     if nextest && ci {
         args.extend(["--profile".into(), "ci".into()]);
     }
     args
+}
+
+#[cfg(test)]
+mod draft_test_args_tests {
+    use super::test_args;
+
+    #[test]
+    fn qual_053_draft_nextest_selects_only_unit_test_kinds() {
+        let packages = ["example".to_string()];
+        let args = test_args(true, true, Some(&packages), true);
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--filter-expr", "kind(lib) | kind(bin)"])
+        );
+        assert!(args.contains(&"-p".into()));
+        assert!(args.contains(&"example".into()));
+        assert!(args.contains(&"--no-fail-fast".into()));
+    }
+
+    #[test]
+    fn qual_053_draft_cargo_fallback_selects_only_unit_targets() {
+        let packages = ["example".to_string()];
+        let args = test_args(false, false, Some(&packages), true);
+        assert!(args.contains(&"--lib".into()));
+        assert!(args.contains(&"--bins".into()));
+        assert!(!args.contains(&"--test".into()));
+    }
+
+    #[test]
+    fn qual_053_regular_and_pre_push_tests_keep_full_target_selection() {
+        let packages = ["example".to_string()];
+        let nextest = test_args(true, true, Some(&packages), false);
+        assert!(!nextest.iter().any(|arg| arg == "--filter-expr"));
+        let cargo = test_args(false, false, Some(&packages), false);
+        assert!(!cargo.iter().any(|arg| arg == "--lib" || arg == "--bins"));
+    }
 }
 
 /// Decides whether to use an optional tool. Missing locally: warn and fall back.

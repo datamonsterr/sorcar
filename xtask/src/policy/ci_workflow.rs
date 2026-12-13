@@ -296,6 +296,21 @@ pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
             );
         }
     }
+    for name in ["lint", "test-linux"] {
+        if let Some((_, job)) = all.iter().find(|(n, _)| n == name) {
+            let shallow_checkout = steps(job).into_iter().any(|step| {
+                uses(step).starts_with("actions/checkout@")
+                    && with(step, "fetch-depth").and_then(Value::as_i64) == Some(2)
+            });
+            if !shallow_checkout {
+                r.at(
+                    &format!("  {name}:"),
+                    "draft-base-checkout",
+                    format!("job `{name}` must fetch depth 2 for the draft PR first-parent diff"),
+                );
+            }
+        }
+    }
     for os in ["ubuntu", "macos", "windows"] {
         if !tested_oses.iter().any(|o| o.contains(os)) {
             r.at(

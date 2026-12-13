@@ -17,6 +17,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@{SHA}
+        with:
+          fetch-depth: 2
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
@@ -31,6 +34,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@{SHA}
+        with:
+          fetch-depth: 2
       - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
         if: needs.changes.outputs.draft != 'true'
       - run: cargo xtask ci --only test --draft
@@ -260,6 +266,23 @@ fn qual_053_draft_gate_selects_lint_and_changed_crate_tests() {
         rules(&missing_full)
             .iter()
             .any(|v| v.contains("must retain the full Linux test gate"))
+    );
+}
+
+#[test]
+fn qual_053_draft_jobs_fetch_the_merge_ref_first_parent() {
+    assert!(rules(&good()).is_empty(), "{:?}", rules(&good()));
+    let missing_lint_depth = good().replacen("          fetch-depth: 2\n", "", 1);
+    assert!(
+        rules(&missing_lint_depth)
+            .iter()
+            .any(|v| v.contains("job `lint` must fetch depth 2"))
+    );
+    let missing_test_depth = good().replacen("          fetch-depth: 2\n", "", 2);
+    assert!(
+        rules(&missing_test_depth)
+            .iter()
+            .any(|v| v.contains("job `test-linux` must fetch depth 2"))
     );
 }
 
