@@ -6396,6 +6396,7 @@ dependencies = [
  "portable-pty",
  "serde",
  "serde_json",
+ "sorcar-rpc",
  "tempfile",
  "tokio",
 ]

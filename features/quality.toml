@@ -39,14 +39,15 @@ status = "done"
 [[feature]]
 id = "QUAL-003"
 title = "One local IPC transport for the runtime and sorcar-ptyd"
-source = "audit: crates/sorcar-terminal/src/protocol/transport.rs:20 (Endpoint) and :133 (Listener) reimplement crates/sorcar-rpc/src/discovery.rs:25 and crates/sorcar-rpc/src/transport.rs:21 (Unix socket / named pipe, framing)"
+source = "audit: crates/sorcar-terminal/src/protocol/transport.rs duplicated the Unix socket and Windows named pipe transport, now shared through crates/sorcar-rpc/src/transport/local.rs"
 acceptance = [
-  "given the workspace, when the dup-types step runs, then Endpoint and Listener are defined only in sorcar-rpc",
+  "given the workspace, when the dup-types step runs, then Endpoint and Listener are each defined exactly once in sorcar-rpc, with no allowlist exemptions",
   "given sorcar-ptyd tests, when a client attaches, writes and reads a terminal over the shared sorcar-rpc transport on Linux, macOS and Windows CI, then the existing TERM ptyd tests pass unchanged",
 ]
 headless = true
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-004"
