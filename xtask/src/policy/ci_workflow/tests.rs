@@ -175,6 +175,7 @@ fn qual_046_parity_job_uses_locked_setup_and_checks_recordings() {
     assert!(workflow.contains("checkout --quiet FETCH_HEAD"));
     assert!(workflow.contains("npm install --global \"rust-anything@$VERSION\" \"pnpm@$PNPM\""));
     assert!(workflow.contains("pnpm install --frozen-lockfile --ignore-scripts"));
+    assert!(workflow.contains("pnpm --filter @orca/process-host build"));
     assert!(workflow.contains("parity/record.sh --check"));
 }
 

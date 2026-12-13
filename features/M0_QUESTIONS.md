@@ -116,7 +116,7 @@ Findings (each one becomes a QUAL feature):
 **rust-anything recordings.** Good first candidates are the pure functions under Orca `src/shared/*`. Each needs only node, no Electron:
 GIT-001..004, 008, 012, 014 (git status/diff parsers), WS-003 (naming), TERM-007, 012, 016, 017, 020 (OSC/status/title), UI-002, 004, 005, 007, 013 (layout and keybinding normalisation), EDIT-008, 010, 011 (file filter, quick open, text search), CHAT-008, 014, 017, ACCT-007 (labels), CLI-003..005, 009 (arg parsing in `src/cli`).
 Harder: ORCH-002, 003, 011, 022, 023 (`src/main/runtime/orchestration/db` needs SQLite fixtures), TERM-002/003 (local-pty spawn env, platform-specific) and TERM-022 (headless xterm emulator: record VT input → screen text).
-Setup: node 24 and pnpm 12 (`refs/orca/package.json`), `pnpm install --frozen-lockfile` in an Orca checkout pinned by SHA, and `npm i -g rust-anything`. Each unit then goes through `rust-anything bridge` → `record` → a committed `parity/<ID>/cases.jsonl` → a pure-Rust replay test in the owning crate. CI only needs node in the path-filtered parity job (QUAL-046).
+Setup: node 24 and pnpm 12 (`refs/orca/package.json`), `pnpm install --frozen-lockfile --ignore-scripts` in an Orca checkout pinned by SHA, `pnpm --filter @orca/process-host build`, and `npm i -g rust-anything`. Each unit then goes through `rust-anything bridge` → `record` → a committed `parity/<ID>/cases.jsonl` → a pure-Rust replay test in the owning crate. CI only needs node in the path-filtered parity job (QUAL-046).
 
 ## 5. CI
 

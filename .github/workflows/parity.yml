@@ -57,6 +57,11 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/orca
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # The orchestration drivers resolve @orca/process-host's dist exports.
+      - name: Build Orca's process host package
+        shell: bash
+        working-directory: ${{ runner.temp }}/orca
+        run: pnpm --filter @orca/process-host build
       - name: Re-record and diff every unit
         shell: bash
         run: ORCA_DIR="$RUNNER_TEMP/orca" parity/record.sh --check

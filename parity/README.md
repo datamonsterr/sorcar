@@ -25,8 +25,11 @@ and a replay test in the owning crate (QUAL-045, QUAL-046).
 ```sh
 npm i -g rust-anything@$(sed -n 's/^rust_anything=//p' parity/orca.lock)
 parity/record.sh GIT-004            # re-record one feature (clones Orca automatically)
+# TERM-010/022 drivers import @xterm/headless; ORCH-002/003/011/022 resolve
+# @orca/process-host's dist exports. In the Orca checkout, run setup before checking:
+#   pnpm install --frozen-lockfile --ignore-scripts
+#   pnpm --filter @orca/process-host build
 ORCA_DIR=~/orca-at-lock parity/record.sh --check   # fail on any drift
-# TERM-010/022 drivers import @xterm/headless: run `pnpm install --frozen-lockfile --ignore-scripts` in the Orca checkout first
 ```
 
 `record.sh` writes the `rust-anything.json` that `rust-anything bridge` would write (the
