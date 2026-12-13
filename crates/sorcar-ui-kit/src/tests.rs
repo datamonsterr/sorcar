@@ -1,3 +1,5 @@
+mod components;
+
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::path::Path;

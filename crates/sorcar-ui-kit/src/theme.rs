@@ -2,7 +2,7 @@
 
 use gpui::{BoxShadow, Hsla, px, rgb};
 
-pub use crate::metrics::{Density, Radii, Spacing, ThemeMetrics, TypeScale};
+pub use crate::metrics::{ComponentSize, Density, Radii, Spacing, ThemeMetrics, TypeScale};
 
 use crate::assets::UI_FONT_FAMILY;
 
@@ -263,6 +263,10 @@ impl Palette {
         rgb(self.border_focus).into()
     }
 
+    pub(crate) fn focus_outline(&self) -> Vec<BoxShadow> {
+        vec![BoxShadow::new(px(0.), px(0.), self.focus_ring().opacity(0.45)).spread_radius(px(1.))]
+    }
+
     /// Translucent overlay behind modal surfaces.
     pub fn scrim(&self) -> Hsla {
         Hsla::black().opacity(self.when_light(0.28, 0.60))
@@ -304,6 +308,26 @@ impl Palette {
     /// Text on an accent-colored background.
     pub fn on_accent(&self) -> u32 {
         self.when_light(0xfafafa, 0x171717)
+    }
+
+    /// Warning text with sufficient contrast on the warning surface.
+    pub fn warning_text(&self) -> u32 {
+        self.when_light(0x815200, self.warning)
+    }
+
+    /// Indicator for work in progress.
+    pub fn working(&self) -> u32 {
+        self.when_light(0x7443c7, 0xb49af8)
+    }
+
+    pub(crate) fn destructive_hover(&self) -> Hsla {
+        rgb(self.when_light(0xcd0013, 0xff797c)).into()
+    }
+
+    pub(crate) fn pressed(&self, fill: u32) -> Hsla {
+        let mut color = Hsla::from(rgb(fill));
+        color.l *= 0.9;
+        color
     }
 
     /// Background for the status bar.

@@ -9,6 +9,7 @@ pub mod theme;
 
 pub use assets::{UI_FONT_FAMILY, UiKitAssets, register_fonts};
 pub use icons::{Icon, IconSize};
+pub use metrics::ComponentSize;
 
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,59 @@
 use gpui::{App, Global, Pixels, px};
 
+use crate::IconSize;
+
+/// Standard size for an individual control.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ComponentSize {
+    /// 22 px high for compact chrome.
+    Xs,
+    /// 28 px high for standard desktop controls.
+    #[default]
+    Sm,
+    /// 34 px high for more prominent controls.
+    Md,
+}
+
+impl ComponentSize {
+    /// The height of a single-line control.
+    pub fn height(self) -> Pixels {
+        px(match self {
+            Self::Xs => 22.,
+            Self::Sm => 28.,
+            Self::Md => 34.,
+        })
+    }
+
+    /// Horizontal padding on each side of a label.
+    pub fn padding_x(self) -> Pixels {
+        px(match self {
+            Self::Xs => 6.,
+            Self::Sm => 9.,
+            Self::Md => 12.,
+        })
+    }
+
+    pub(crate) fn text_size(self) -> Pixels {
+        px(match self {
+            Self::Xs => 11.,
+            Self::Sm => 12.,
+            Self::Md => 13.,
+        })
+    }
+
+    pub(crate) fn line_height(self) -> Pixels {
+        self.text_size() + px(4.)
+    }
+
+    pub(crate) fn icon_size(self) -> IconSize {
+        match self {
+            Self::Xs => IconSize::Xs,
+            Self::Sm => IconSize::Sm,
+            Self::Md => IconSize::Md,
+        }
+    }
+}
+
 /// Layout density for controls and spacing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Density {

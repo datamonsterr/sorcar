@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::identified;
-use crate::theme::Palette;
+use crate::{ComponentSize, Icon, theme::Palette};
 
 /// An edit or command from a [`TextInput`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +31,8 @@ pub struct TextInput {
     focus: FocusHandle,
     id: SharedString,
     prefix: SharedString,
+    icon: Option<Icon>,
+    size: ComponentSize,
     palette: Option<Palette>,
     multiline: bool,
     secret: bool,
@@ -49,6 +51,8 @@ impl TextInput {
             focus: cx.focus_handle(),
             id: id.into(),
             prefix: "".into(),
+            icon: None,
+            size: ComponentSize::Sm,
             palette: None,
             multiline: false,
             secret: false,
@@ -70,6 +74,18 @@ impl TextInput {
     /// Sets a decorative prefix outside the editable value.
     pub fn with_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
         self.prefix = prefix.into();
+        self
+    }
+
+    /// Sets a leading icon outside the editable value.
+    pub fn with_icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Sets the control size. Multiline inputs use it as their minimum height.
+    pub fn with_size(mut self, size: ComponentSize) -> Self {
+        self.size = size;
         self
     }
 
@@ -301,6 +317,7 @@ impl Render for TextInput {
             .clone()
             .unwrap_or_else(|| Palette::current(window, cx));
         let focus = self.focus.clone();
+        let focused = focus.is_focused(window);
         let entity = cx.entity();
         let display = if self.text.is_empty() {
             div()
@@ -327,15 +344,40 @@ impl Render for TextInput {
             .flex()
             .items_center()
             .overflow_hidden()
-            .px_2()
-            .py_1()
-            .bg(rgb(palette.bg))
+            .px(self.size.padding_x())
+            .gap_1p5()
+            .min_h(self.size.height())
+            .when(self.multiline, |element| element.py_1())
+            .when(!self.multiline, |element| {
+                element.h(self.size.height()).whitespace_nowrap()
+            })
+            .rounded(gpui::px(6.))
+            .bg(rgb(palette.input_bg))
             .text_color(rgb(palette.text))
+            .font_family(palette.font_ui())
+            .text_size(self.size.text_size())
+            .line_height(self.size.line_height())
             .border_1()
             .border_color(rgb(palette.border))
-            .focus(|style| style.border_color(rgb(palette.accent)))
-            .child(self.prefix.clone())
-            .child(display)
+            .when(!focused, |element| {
+                element.hover(|style| style.border_color(rgb(palette.border_strong)))
+            })
+            .focus(|style| style.border_color(palette.focus_ring()))
+            .when_some(self.icon, |element, icon| {
+                element.child(
+                    identified(format!("{}-icon", self.id))
+                        .flex_none()
+                        .child(icon.render(self.size.icon_size(), rgb(palette.muted_text).into())),
+                )
+            })
+            .when(!self.prefix.is_empty(), |element| {
+                element.child(self.prefix.clone())
+            })
+            .child(
+                display
+                    .min_w_0()
+                    .when(!self.multiline, |display| display.overflow_hidden()),
+            )
             .child(
                 canvas(
                     |_, _, _| (),
@@ -348,6 +390,8 @@ impl Render for TextInput {
                     },
                 )
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
     }
