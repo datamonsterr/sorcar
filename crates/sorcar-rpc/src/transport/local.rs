@@ -349,12 +349,23 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(OsStr::from_bytes(b"ptyd-\xff.sock"));
         let endpoint = LocalEndpoint::from_path(&path);
-        let mut listener = Listener::bind(&endpoint).await?;
 
-        let (client, accepted) = tokio::try_join!(connect(&endpoint), listener.accept())?;
-        drop((client, accepted));
-        drop(listener);
-        assert!(path.exists());
+        // Endpoint construction must preserve the original Unix path bytes even on
+        // filesystems that reject non-UTF-8 socket names (for example, macOS).
+        assert_eq!(
+            endpoint.path.as_os_str().as_bytes(),
+            path.as_os_str().as_bytes()
+        );
+
+        #[cfg(target_os = "linux")]
+        {
+            let mut listener = Listener::bind(&endpoint).await?;
+
+            let (client, accepted) = tokio::try_join!(connect(&endpoint), listener.accept())?;
+            drop((client, accepted));
+            drop(listener);
+            assert!(path.exists());
+        }
         Ok(())
     }
 }

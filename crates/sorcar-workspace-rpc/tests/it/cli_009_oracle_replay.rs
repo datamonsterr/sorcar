@@ -33,10 +33,24 @@ fn cli_009_oracle_replay_selector_recovery_suggestions() {
             .unwrap_or_default();
         let got = selector_suggestions(selector);
         n += 1;
-        if let Some(reason) = diffs.get(&n) {
+        // Orca recognizes both Unix and Windows absolute paths on every host;
+        // Rust follows the host's native Path::is_absolute behavior. Thus `/x/y`
+        // matches only on Unix, while `C:\\work\\tree` matches only on Windows.
+        let host_dependent_match = match n {
+            2 => Some(!cfg!(windows)),
+            3 => Some(cfg!(windows)),
+            _ => None,
+        };
+        if let Some(expected_to_match) = host_dependent_match {
+            if (got == want) != expected_to_match {
+                mismatches.push(format!(
+                    "case {n} has unexpected platform parity; Orca {want:?}, Rust {got:?}"
+                ));
+            }
+        } else if let Some(reason) = diffs.get(&n) {
             if got == want {
                 mismatches.push(format!(
-                    "case {n} is listed as known-different ({reason}) but now matches"
+                    "case {n} has unexpected parity for known difference ({reason}); Orca {want:?}, Rust {got:?}"
                 ));
             }
         } else if got != want {
