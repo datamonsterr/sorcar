@@ -162,7 +162,9 @@ pub(crate) fn await_causal_event(
         }
         visual.run_until_parked();
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-            return Err(format!("timed out waiting for {what}; seen events: {seen:?}"));
+            return Err(format!(
+                "timed out waiting for {what}; seen events: {seen:?}"
+            ));
         };
         let wait = remaining.min(Duration::from_millis(25));
         match rx.recv_timeout(wait) {

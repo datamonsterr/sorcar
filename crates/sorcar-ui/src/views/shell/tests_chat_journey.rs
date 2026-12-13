@@ -71,7 +71,7 @@ fn qual_024_chat(cx: &mut TestAppContext) {
     let profile = tempfile::tempdir().expect("profile");
     let runtime = ChatTestRuntime::start(
         profile.path(),
-        &[("codex-a", "codex", ok_script(CHAT_PROMPT, &[]))],
+        &[("claude-a", "claude", ok_script(CHAT_PROMPT, &[]))],
     );
     let chat_events = runtime.bridge.subscribe("chat");
 
@@ -113,23 +113,23 @@ fn qual_024_chat(cx: &mut TestAppContext) {
         let ws_text = chat_view.read_with(visual, |v, _| v.cwd.clone());
         assert_eq!(ws_text, workspace_path);
 
-        // Wait for account catalog so `pick-harness-codex` is rendered, then click it.
+        // Wait for account catalog so `pick-harness-claude` is rendered, then click it.
         let deadline = Instant::now() + WAIT_TIMEOUT;
-        while visual.debug_bounds("pick-harness-codex").is_none() {
+        while visual.debug_bounds("pick-harness-claude").is_none() {
             assert!(
                 Instant::now() < deadline,
-                "pick-harness-codex never appeared"
+                "pick-harness-claude never appeared"
             );
             visual.run_until_parked();
         }
-        click(visual, "pick-harness-codex");
+        click(visual, "pick-harness-claude");
         assert_eq!(
             chat_view.read_with(visual, |v, _| v
                 .picker
                 .harness
                 .as_deref()
                 .map(str::to_owned)),
-            Some("codex".to_string())
+            Some("claude".to_string())
         );
 
         // Focus composer, enter prompt, and click submit.
@@ -144,30 +144,29 @@ fn qual_024_chat(cx: &mut TestAppContext) {
             "optimistic user turn should render immediately on submit"
         );
 
-        // Await causal `chat` finished(done) event from the runtime event bus (no fixed sleep).
-        let done_ev = await_causal_event(
-            &chat_events,
-            visual,
-            "chat finished done",
-            WAIT_TIMEOUT,
-            |ev| {
+        // Await causal `chat` finished event from the runtime event bus (no fixed sleep).
+        let done_ev =
+            await_causal_event(&chat_events, visual, "chat finished", WAIT_TIMEOUT, |ev| {
                 ev.get("kind").and_then(Value::as_str) == Some("finished")
-                    && ev.get("status").and_then(Value::as_str) == Some("done")
-            },
-        )
-        .unwrap_or_else(|err| {
-            let state = chat_view.read_with(visual, |v, cx| {
-                format!(
-                    "chat_id={:?} pending={:?} banner={:?} vm_status={:?} draft={:?}",
-                    v.chat_id,
-                    v.pending_user,
-                    v.banner(),
-                    v.vm.as_ref().map(|m| m.status),
-                    v.draft(cx),
-                )
+            })
+            .unwrap_or_else(|err| {
+                let state = chat_view.read_with(visual, |v, cx| {
+                    format!(
+                        "chat_id={:?} pending={:?} banner={:?} vm_status={:?} draft={:?}",
+                        v.chat_id,
+                        v.pending_user,
+                        v.banner(),
+                        v.vm.as_ref().map(|m| m.status),
+                        v.draft(cx),
+                    )
+                });
+                panic!("{err}; {state}");
             });
-            panic!("{err}; {state}");
-        });
+        assert_eq!(
+            done_ev.get("status").and_then(Value::as_str),
+            Some("done"),
+            "chat finished with non-done status: {done_ev:?}"
+        );
         let chat_id = done_ev
             .get("chatId")
             .and_then(Value::as_str)
@@ -210,7 +209,7 @@ fn qual_024_chat(cx: &mut TestAppContext) {
             }))
             .expect("get_run");
         assert_eq!(run_view.cwd.as_deref(), Some(workspace_path.as_str()));
-        assert_eq!(run_view.harness, Some(Harness::Codex));
+        assert_eq!(run_view.harness, Some(Harness::Claude));
         assert!(run_view.worktree.is_none() && run_view.branch.is_none());
 
         // Verify transcript order and existing event presentation: user -> tool(Done) -> assistant.
@@ -299,7 +298,7 @@ fn qual_024_chat(cx: &mut TestAppContext) {
 
     chat_view.read_with(visual, |v, _| {
         let vm = v.vm.as_ref().expect("restored ChatViewModel");
-        assert_eq!(vm.header.harness, "Codex");
+        assert_eq!(vm.header.harness, "Claude");
         assert!(
             vm.items
                 .iter()
