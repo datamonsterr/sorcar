@@ -487,7 +487,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
-status = "planned"
+status = "done"
 
 [[feature]]
 id = "QUAL-054"
@@ -601,7 +601,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
-status = "planned"
+status = "done"
 
 [[feature]]
 id = "QUAL-065"
@@ -615,7 +615,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
-status = "planned"
+status = "done"
 
 [[feature]]
 id = "QUAL-066"
@@ -629,7 +629,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
-status = "planned"
+status = "done"
 
 [[feature]]
 id = "QUAL-067"
