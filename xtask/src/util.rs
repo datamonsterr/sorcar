@@ -246,15 +246,29 @@ fn prebuild_so_test_bins(
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        let executable = String::from_utf8_lossy(&output.stdout)
+        let reported_executable = String::from_utf8_lossy(&output.stdout)
             .lines()
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .find(|message| {
                 message["reason"] == "compiler-artifact"
                     && message["target"]["name"] == bin
             })
-            .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-            .ok_or_else(|| format!("cargo build for {bin} reported no executable"))?;
+            .and_then(|message| message["executable"].as_str().map(PathBuf::from));
+        let executable_name = if cfg!(windows) {
+            format!("{bin}.exe")
+        } else {
+            bin.to_string()
+        };
+        let fallback_dir = std::env::var_os("CARGO_BUILD_TARGET")
+            .map(|target| support.join(target).join("debug"))
+            .unwrap_or_else(|| support.join("debug"));
+        let executable = reported_executable.unwrap_or_else(|| fallback_dir.join(executable_name));
+        if !executable.is_file() {
+            return Err(format!(
+                "cargo build for {bin} produced no executable at {}",
+                executable.display()
+            ));
+        }
         let stamp = match features {
             Some(features) => support.join(format!("{bin}-{features}.stamp")),
             None => support.join(format!("{bin}.stamp")),
