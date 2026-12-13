@@ -26,6 +26,7 @@ mod sql;
 mod timer;
 mod typed_ids;
 mod ui;
+mod ui_runtime;
 mod util;
 
 use std::path::PathBuf;

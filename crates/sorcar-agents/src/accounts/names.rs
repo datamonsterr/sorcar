@@ -14,8 +14,8 @@ const MAX_NUMBERED: u32 = 999;
 /// Checks an account name with SO's own rule (`so_core::validate_account_name`): the shape
 /// [`NAME_RULE`] and not a reserved name that would shadow a binary (`claude`, `codex`, `agy`,
 /// `opencode`, `so`, `superorchestrator`). The error cites the rule.
-pub fn check_account_name(name: &str) -> Result<(), String> {
-    so_core::validate_account_name(name).map_err(|e| e.to_string())
+pub fn check_account_name(name: &str) -> so_core::Result<()> {
+    so_core::validate_account_name(name)
 }
 
 /// Executable file names a command `name` may have in a PATH directory on this platform.

@@ -188,6 +188,11 @@ pub struct CliGitOps {
 }
 
 impl CliGitOps {
+    /// Creates a Git provider for a workspace directory.
+    pub fn for_path(path: impl AsRef<Path>) -> Self {
+        Self::new(Git::new(path.as_ref()))
+    }
+
     /// Create CLI operations rooted at a repository or worktree directory.
     pub fn new(git: Git) -> Self {
         Self { git }
@@ -224,6 +229,7 @@ impl GitOps for CliGitOps {
 }
 
 /// Stateful source-control controller with refresh-after-mutation operations.
+#[derive(Clone)]
 pub struct SourceControlController {
     /// Current panel snapshot.
     pub model: SourceControlModel,
@@ -282,22 +288,29 @@ impl SourceControlController {
     }
 
     fn mutate_stage(&mut self, paths: Vec<String>) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
         self.ops.stage(&paths)?;
         self.refresh()
     }
 
     fn mutate_unstage(&mut self, paths: Vec<String>) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
         self.ops.unstage(&paths)?;
         self.refresh()
     }
 
-    fn refresh(&mut self) -> Result<()> {
+    /// Refreshes the snapshot while retaining the selected path and draft.
+    pub fn refresh(&mut self) -> Result<()> {
         let selected = self.model.selected_path.clone();
         let message = self.model.commit_message.clone();
         self.model = SourceControlModel::from_status(&self.ops.status()?);
         self.model.commit_message = message;
         if let Some(path) = selected {
-            let _ = self.model.select(path);
+            self.model.select(path);
         }
         Ok(())
     }

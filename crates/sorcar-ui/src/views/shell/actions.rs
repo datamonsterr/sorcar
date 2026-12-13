@@ -1,7 +1,7 @@
 //! Keymap action handlers, overlay execution, and tab drag-and-drop handlers for [`Shell`].
-use gpui::{Context, Focusable, Window};
+use gpui::{AppContext as _, Context, Focusable, Window};
 
-use crate::model::files::rank_quick_open_paths;
+use crate::model::files::{collect_files_recursive, rank_quick_open_paths};
 use crate::model::keymap::{Action, Keymap, Platform};
 use crate::model::layout::{LayoutTabsExt, LayoutTreeExt, SplitDirection};
 use crate::model::shell::palette::{PaletteItem, search as palette_search};
@@ -11,6 +11,26 @@ use crate::views::palette::{PaletteEvent, PaletteRow};
 use super::{OverlayMode, Shell, SidebarPrompt};
 
 impl Shell {
+    /// Reports whether the left sidebar is visible.
+    pub fn left_sidebar_visible(&self) -> bool {
+        self.left_visible
+    }
+
+    /// Reports whether the right sidebar is visible.
+    pub fn right_sidebar_visible(&self) -> bool {
+        self.right_visible
+    }
+
+    /// Toggles the left sidebar.
+    pub fn toggle_left_sidebar(&mut self) {
+        self.left_visible = !self.left_visible;
+    }
+
+    /// Toggles the right sidebar.
+    pub fn toggle_right_sidebar(&mut self) {
+        self.right_visible = !self.right_visible;
+    }
+
     /// Drops a dragged tab onto a target pane's tab bar.
     pub fn drop_tab_on_pane(&mut self, tab_id: &str, target_pane: &str, cx: &mut Context<Self>) {
         let index = self
@@ -62,6 +82,7 @@ impl Shell {
 
     /// Opens the command palette overlay.
     pub fn open_command_palette(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
+        self.quick_open_task = None;
         self.overlay_mode = OverlayMode::CommandPalette;
         let rows = self.compute_palette_rows("");
         if let Some(overlay) = self.palette_overlay.clone() {
@@ -81,7 +102,8 @@ impl Shell {
     /// Opens the quick-open file overlay (`Mod+P`).
     pub fn open_quick_open(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
         self.overlay_mode = OverlayMode::QuickOpen;
-        self.quick_open_paths = self.collect_quick_open_files();
+        self.quick_open_task = None;
+        self.quick_open_paths.clear();
         let rows = self.compute_quick_open_rows("");
         if let Some(overlay) = self.palette_overlay.clone() {
             overlay.update(cx, |ov, cx| {
@@ -94,11 +116,33 @@ impl Shell {
                 self.pending_overlay_focus = true;
             }
         }
+        if let Some((root, exclude_prefixes)) = self.quick_open_location() {
+            let task = cx.background_spawn(async move {
+                let mut files = Vec::new();
+                collect_files_recursive(&root, &root, &exclude_prefixes, &mut files);
+                files.sort();
+                files
+            });
+            self.quick_open_task = Some(cx.spawn(async move |this, cx| {
+                let files = task.await;
+                let _ = this.update(cx, |shell, cx| {
+                    let Some(overlay) = shell.palette_overlay.clone() else {
+                        return;
+                    };
+                    let query = overlay.read(cx).query().to_owned();
+                    shell.quick_open_paths = files;
+                    let rows = shell.compute_quick_open_rows(&query);
+                    overlay.update(cx, |overlay, cx| overlay.set_rows(rows, cx));
+                    cx.notify();
+                }); // ignore: the shell was dropped during the background scan
+            }));
+        }
         cx.notify();
     }
 
     /// Closes any open modal overlay.
     pub fn close_overlay(&mut self, cx: &mut Context<Self>) {
+        self.quick_open_task = None;
         self.overlay_mode = OverlayMode::None;
         cx.notify();
     }
@@ -190,6 +234,7 @@ impl Shell {
 
     fn execute_overlay_selection(&mut self, index: usize, cx: &mut Context<Self>) {
         let mode = self.overlay_mode;
+        self.quick_open_task = None;
         self.overlay_mode = OverlayMode::None;
         match mode {
             OverlayMode::CommandPalette => {
@@ -207,7 +252,7 @@ impl Shell {
                             .first()
                             .map(|group| group.project.id.clone())
                         {
-                            let _ = self.create_workspace(&project_id, name, cx);
+                            self.create_workspace(&project_id, name, cx);
                         }
                     }
                 }
@@ -217,7 +262,9 @@ impl Shell {
                     let path = self
                         .active_workspace_root()
                         .map_or_else(|| std::path::PathBuf::from(&rel), |root| root.join(&rel));
-                    let _ = self.open_file(&path, false, cx);
+                    if let Err(error) = self.open_file(&path, false, cx) {
+                        self.inline_message = Some(error.to_string());
+                    }
                 }
             }
             OverlayMode::None => {}
@@ -242,7 +289,7 @@ impl Shell {
             }
             Action::CloseTab => {
                 if let Some(tab_id) = self.layout.active_tab().map(|tab| tab.id.clone()) {
-                    let _ = self.close_tab_by_id(&tab_id, false, cx);
+                    self.close_tab_by_id(&tab_id, false, cx);
                 }
             }
             Action::GoToFile => self.open_quick_open(window, cx),

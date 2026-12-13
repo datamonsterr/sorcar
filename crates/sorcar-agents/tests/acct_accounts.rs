@@ -96,7 +96,7 @@ fn acct_002_new_name_is_the_lowest_free_number() {
 #[test]
 fn acct_002_invalid_name_cites_the_rule() {
     let err = check_account_name("Codex_1").unwrap_err();
-    assert!(err.contains(NAME_RULE), "{err}");
+    assert!(err.to_string().contains(NAME_RULE), "{err}");
     assert_eq!(NAME_RULE, "^[a-z][a-z0-9-]{1,31}$");
     for bad in ["a", "1abc", "has space", "-x", &"a".repeat(33)] {
         assert!(check_account_name(bad).is_err(), "{bad}");

@@ -28,6 +28,10 @@ pub(crate) enum Step {
     Layering,
     Theme,
     Components,
+    UiBlocking,
+    RuntimeBuilder,
+    Errors,
+    StructSize,
     DupTypes,
     TypedIds,
     Spawn,
@@ -46,7 +50,7 @@ pub(crate) enum Step {
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub(crate) const STEPS: [Step; 21] = [
+pub(crate) const STEPS: [Step; 25] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -54,6 +58,10 @@ pub(crate) const STEPS: [Step; 21] = [
     Step::Layering,
     Step::Theme,
     Step::Components,
+    Step::UiBlocking,
+    Step::RuntimeBuilder,
+    Step::Errors,
+    Step::StructSize,
     Step::DupTypes,
     Step::TypedIds,
     Step::Spawn,
@@ -71,7 +79,7 @@ pub(crate) const STEPS: [Step; 21] = [
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub(crate) const FAST_STEPS: [Step; 17] = [
+pub(crate) const FAST_STEPS: [Step; 21] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
@@ -79,6 +87,10 @@ pub(crate) const FAST_STEPS: [Step; 17] = [
     Step::Layering,
     Step::Theme,
     Step::Components,
+    Step::UiBlocking,
+    Step::RuntimeBuilder,
+    Step::Errors,
+    Step::StructSize,
     Step::DupTypes,
     Step::TypedIds,
     Step::Spawn,
@@ -112,6 +124,10 @@ impl Step {
             Step::Layering => "layering",
             Step::Theme => "theme",
             Step::Components => "components",
+            Step::UiBlocking => "ui-blocking",
+            Step::RuntimeBuilder => "runtime-builder",
+            Step::Errors => "errors",
+            Step::StructSize => "struct-size",
             Step::DupTypes => "dup-types",
             Step::TypedIds => "typed-ids",
             Step::Spawn => "spawn",
@@ -383,6 +399,10 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
         Step::Layering => layering::run(root),
         Step::Theme => ui::theme(root),
         Step::Components => ui::components(root),
+        Step::UiBlocking => crate::ui_runtime::ui_blocking(root),
+        Step::RuntimeBuilder => crate::ui_runtime::runtime_builder(root),
+        Step::Errors => crate::ui_runtime::errors(root),
+        Step::StructSize => crate::ui_runtime::struct_size(root),
         Step::DupTypes => dup_types::run(root),
         Step::TypedIds => typed_ids::run(root),
         Step::Spawn => spawn::run(root),

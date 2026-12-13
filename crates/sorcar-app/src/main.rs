@@ -9,31 +9,16 @@ use std::sync::Arc;
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
 use sorcar_core::{paths, store::Store};
 use sorcar_rpc::profile::Profile;
-use sorcar_terminal::daemon::endpoint_from;
-use sorcar_terminal::protocol::Endpoint;
 use sorcar_ui::model::bridge::SharedBridge;
 use sorcar_ui::model::terminal::TerminalHost;
 use sorcar_ui::views::shell::{Shell, TerminalSurfaceFactory};
 use sorcar_ui::views::terminal_ptyd::ptyd_surface_factory;
 use sorcar_ui::views::terminal_slot::RecordingSurface;
 
-fn ptyd_endpoint(profile_dir: &Path) -> Endpoint {
-    #[cfg(unix)]
-    {
-        endpoint_from(&profile_dir.join("ptyd.sock").to_string_lossy())
-    }
-    #[cfg(windows)]
-    {
-        let sanitized: String = profile_dir
-            .to_string_lossy()
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect();
-        endpoint_from(&format!("sorcar-ptyd-{sanitized}"))
-    }
-}
-
 fn ptyd_executable() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("SORCAR_PTYD_EXE").filter(|path| !path.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
     let parent = std::env::current_exe().ok()?.parent()?.to_path_buf();
     Some(parent.join(format!("sorcar-ptyd{}", std::env::consts::EXE_SUFFIX)))
 }
@@ -41,16 +26,24 @@ fn ptyd_executable() -> Option<PathBuf> {
 fn build_terminal_factory(
     profile_dir: &Path,
     daemon_exe: Option<PathBuf>,
+    runtime: Option<&runtime::EmbeddedRuntime>,
+    bridge: Option<SharedBridge>,
 ) -> (TerminalSurfaceFactory, Option<String>) {
-    let endpoint = ptyd_endpoint(profile_dir);
-    let Some(exe) = daemon_exe else {
-        let notice = "Terminal daemon unavailable (could not locate sorcar-ptyd); using fallback recording surface.".to_owned();
+    let (Some(exe), Some(runtime), Some(bridge)) = (daemon_exe, runtime, bridge) else {
+        let notice = "Terminal unavailable (sorcar-ptyd or runtime missing); using fallback recording surface.".to_owned();
         return (
             Arc::new(|_| Box::new(RecordingSurface::new())),
             Some(notice),
         );
     };
-    match TerminalHost::connect_or_spawn(endpoint, &exe) {
+    let endpoint = sorcar_runtime::ptyd_endpoint(profile_dir);
+    let handle = runtime.tokio();
+    match handle.block_on(TerminalHost::connect_or_spawn(
+        endpoint,
+        &exe,
+        handle.clone(),
+        bridge,
+    )) {
         Ok(host) => (ptyd_surface_factory(host), None),
         Err(error) => {
             let notice = format!(
@@ -83,9 +76,7 @@ fn main() {
             None
         }
     };
-    let (terminal_factory, terminal_notice) =
-        build_terminal_factory(profile.dir(), ptyd_executable());
-    let _runtime = match runtime::EmbeddedRuntime::start(profile.clone()) {
+    let runtime = match runtime::EmbeddedRuntime::start(profile.clone()) {
         Ok(runtime) => Some(runtime),
         Err(error) => {
             eprintln!("sorcar runtime failed to start: {error}");
@@ -93,13 +84,18 @@ fn main() {
         }
     };
 
-    let ui_bridge: Option<SharedBridge> = match bridge::RpcBridge::connect(&profile) {
-        Ok(bridge) => Some(Arc::new(bridge)),
-        Err(error) => {
-            eprintln!("sorcar: UI could not connect to the runtime: {error}");
-            None
-        }
-    };
+    let ui_bridge: Option<SharedBridge> = runtime.as_ref().map(|runtime| {
+        Arc::new(bridge::LocalBridge::new(
+            runtime.tokio().clone(),
+            runtime.client(),
+        )) as SharedBridge
+    });
+    let (terminal_factory, terminal_notice) = build_terminal_factory(
+        profile.dir(),
+        ptyd_executable(),
+        runtime.as_ref(),
+        ui_bridge.clone(),
+    );
 
     let store_for_app = store.clone();
     gpui_platform::application().run(move |cx: &mut App| {
@@ -144,7 +140,7 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
-    if let Some(runtime) = _runtime {
+    if let Some(runtime) = runtime {
         runtime.shutdown();
     }
 }
@@ -158,7 +154,14 @@ mod tests {
     fn ui_001_missing_ptyd_falls_back_to_recording_surface_with_notice() {
         let dir = tempfile::tempdir().expect("temp profile");
         let missing = dir.path().join("nonexistent-sorcar-ptyd");
-        let (factory, notice) = build_terminal_factory(dir.path(), Some(missing));
+        let runtime =
+            runtime::EmbeddedRuntime::start(Profile::at(dir.path())).expect("runtime starts");
+        let bridge = Arc::new(bridge::LocalBridge::new(
+            runtime.tokio().clone(),
+            runtime.client(),
+        ));
+        let (factory, notice) =
+            build_terminal_factory(dir.path(), Some(missing), Some(&runtime), Some(bridge));
         assert!(
             notice
                 .as_deref()

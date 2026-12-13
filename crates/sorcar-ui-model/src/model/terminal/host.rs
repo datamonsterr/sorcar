@@ -1,128 +1,86 @@
-//! Dedicated Tokio runtime and `sorcar-ptyd` client.
+//! Terminal host driven by the application Tokio executor.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::json;
 use sorcar_terminal::client::{ClientError, PtydClient, TerminalEvent};
-use sorcar_terminal::protocol::{Endpoint, Event, SpawnRequest, TerminalState};
-use tokio::runtime::{Builder, Handle};
+use sorcar_terminal::protocol::{Endpoint, Event, TerminalState};
+use tokio::runtime::Handle;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+use crate::model::bridge::{BridgeError, SharedBridge};
 
 use super::session::{SessionState, TerminalSession};
 
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
 
-/// Errors while connecting to or using the PTY daemon.
-#[derive(Debug)]
-pub enum HostError {
-    /// Daemon connection failed.
-    Client(ClientError),
-    /// The host runtime thread could not be started.
-    Runtime(String),
+/// Errors while connecting to the PTY daemon.
+pub type HostError = ClientError;
+
+type Sessions = Arc<Mutex<std::collections::HashMap<String, std::sync::Weak<SessionState>>>>;
+
+#[derive(Debug, thiserror::Error)]
+enum TerminalCommandError {
+    #[error(transparent)]
+    Runtime(#[from] BridgeError),
+    #[error(transparent)]
+    Daemon(#[from] ClientError),
 }
 
-impl std::fmt::Display for HostError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Client(error) => write!(formatter, "{error}"),
-            Self::Runtime(error) => write!(formatter, "terminal runtime: {error}"),
-        }
-    }
-}
-impl std::error::Error for HostError {}
-
-impl From<ClientError> for HostError {
-    fn from(error: ClientError) -> Self {
-        Self::Client(error)
-    }
+pub(super) enum TerminalInput {
+    Write(Vec<u8>),
+    Resize { cols: u16, rows: u16 },
 }
 
-/// PTY connection and async runtime owned by `sorcar-ui` on a dedicated thread.
+/// PTY data connection and terminal commands backed by the embedded runtime.
 pub struct TerminalHost {
     handle: Handle,
     client: Arc<PtydClient>,
-    sessions: Arc<Mutex<std::collections::HashMap<String, std::sync::Weak<SessionState>>>>,
-    runtime_thread: Mutex<Option<JoinHandle<()>>>,
-    stop: Mutex<Option<mpsc::Sender<()>>>,
+    bridge: SharedBridge,
+    sessions: Sessions,
+    events: Option<JoinHandle<()>>,
 }
 
 impl TerminalHost {
     /// Connect to an already running daemon at `endpoint`.
-    pub fn new(endpoint: Endpoint) -> Result<Arc<Self>, HostError> {
-        Self::start(endpoint, None)
+    pub async fn new(
+        endpoint: Endpoint,
+        handle: Handle,
+        bridge: SharedBridge,
+    ) -> Result<Arc<Self>, HostError> {
+        let client = PtydClient::connect(&endpoint).await?;
+        Ok(Self::from_client(client, handle, bridge))
     }
 
     /// Connect to a daemon at `endpoint`, starting `daemon_exe` when no daemon answers.
-    pub fn connect_or_spawn(
+    pub async fn connect_or_spawn(
         endpoint: Endpoint,
         daemon_exe: impl AsRef<Path>,
+        handle: Handle,
+        bridge: SharedBridge,
     ) -> Result<Arc<Self>, HostError> {
-        Self::start(endpoint, Some(daemon_exe.as_ref().to_path_buf()))
+        let client =
+            PtydClient::connect_or_spawn(&endpoint, daemon_exe.as_ref(), Duration::from_secs(5))
+                .await?;
+        Ok(Self::from_client(client, handle, bridge))
     }
 
-    fn start(
-        endpoint: Endpoint,
-        daemon_exe: Option<std::path::PathBuf>,
-    ) -> Result<Arc<Self>, HostError> {
-        let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-        let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let thread = thread::Builder::new()
-            .name("sorcar-terminal-host".into())
-            .spawn(move || {
-                let runtime = match Builder::new_multi_thread()
-                    .enable_all()
-                    .thread_name("sorcar-terminal-io")
-                    .build()
-                {
-                    Ok(runtime) => runtime,
-                    Err(error) => {
-                        let _ = ready_tx.send(Err(error.to_string()));
-                        return;
-                    }
-                };
-                let connected = runtime.block_on(async {
-                    match daemon_exe {
-                        Some(exe) => {
-                            PtydClient::connect_or_spawn(&endpoint, &exe, Duration::from_secs(5))
-                                .await
-                        }
-                        None => PtydClient::connect(&endpoint).await,
-                    }
-                });
-                let mut client = match connected {
-                    Ok(client) => client,
-                    Err(error) => {
-                        let _ = ready_tx.send(Err(error.to_string()));
-                        return;
-                    }
-                };
-                let events = client.take_events();
-                let client = Arc::new(client);
-                let handle = runtime.handle().clone();
-                let sessions = Arc::new(Mutex::new(std::collections::HashMap::new()));
-                if let Some(events) = events {
-                    runtime.spawn(dispatch_events(events, Arc::clone(&sessions)));
-                }
-                let _ = ready_tx.send(Ok((handle, Arc::clone(&client), Arc::clone(&sessions))));
-                let _ = stop_rx.recv();
-                drop(client);
-                runtime.shutdown_timeout(Duration::from_secs(1));
-            })
-            .map_err(|error| HostError::Runtime(error.to_string()))?;
-
-        let (handle, client, sessions) = ready_rx
-            .recv()
-            .map_err(|error| HostError::Runtime(error.to_string()))?
-            .map_err(HostError::Runtime)?;
-        Ok(Arc::new(Self {
+    fn from_client(mut client: PtydClient, handle: Handle, bridge: SharedBridge) -> Arc<Self> {
+        let sessions = Sessions::default();
+        let events = client
+            .take_events()
+            .map(|events| handle.spawn(dispatch_events(events, Arc::clone(&sessions))));
+        Arc::new(Self {
             handle,
-            client,
+            client: Arc::new(client),
+            bridge,
             sessions,
-            runtime_thread: Mutex::new(Some(thread)),
-            stop: Mutex::new(Some(stop_tx)),
-        }))
+            events,
+        })
     }
 
     /// Begin a terminal in `cwd` at the requested grid size without blocking the caller.
@@ -133,68 +91,74 @@ impl TerminalHost {
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.insert(handle.clone(), Arc::downgrade(&state));
         }
-        let session = TerminalSession::new(Arc::clone(self), Arc::clone(&state));
-        let client = Arc::clone(&self.client);
-        let cwd = cwd.as_ref().to_path_buf();
+        let (tx, rx) = mpsc::unbounded_channel();
+        let session = TerminalSession::new(Arc::clone(self), Arc::clone(&state), tx);
+        let host = Arc::clone(self);
+        let directory = cwd.as_ref().to_path_buf();
         self.handle.spawn(async move {
-            let request = SpawnRequest {
-                handle: handle.clone(),
-                program: None,
-                args: None,
-                cwd,
-                env: Default::default(),
-                cols,
-                rows,
-                startup_command: None,
-            };
-            match client.spawn(request).await {
-                Ok(info) => {
-                    state.update_info(info);
-                    match client.attach(&handle, None).await {
-                        Ok(attached) => {
-                            state.feed(&attached.scrollback);
-                            if attached.info.state != TerminalState::Running {
-                                state.set_alive(false);
-                            }
-                        }
-                        Err(error) => state.set_error(error.to_string()),
-                    }
-                }
-                Err(error) => state.set_error(error.to_string()),
+            let result = host.run_session(&state, directory, cols, rows, rx).await;
+            if let Err(error) = result {
+                state.set_error(error.to_string());
             }
         });
         session
+    }
+
+    async fn run_session(
+        &self,
+        state: &SessionState,
+        directory: std::path::PathBuf,
+        cols: u16,
+        rows: u16,
+        mut input: mpsc::UnboundedReceiver<TerminalInput>,
+    ) -> Result<(), TerminalCommandError> {
+        let handle = &state.handle;
+        self.bridge
+            .call_async(
+                "terminal.create",
+                json!({ "handle": handle, "directory": directory, "cols": cols, "rows": rows }),
+            )
+            .await?;
+        let attached = self.client.attach(handle, None).await?;
+        let running = attached.info.state == TerminalState::Running;
+        state.update_info(attached.info);
+        state.feed(&attached.scrollback);
+        if !running {
+            return Ok(());
+        }
+        while let Some(input) = input.recv().await {
+            let (method, params) = match input {
+                TerminalInput::Write(bytes) => (
+                    "terminal.send",
+                    json!({ "terminal": handle, "bytes": bytes }),
+                ),
+                TerminalInput::Resize { cols, rows } => (
+                    "terminal.resize",
+                    json!({ "terminal": handle, "cols": cols, "rows": rows }),
+                ),
+            };
+            self.bridge.call_async(method, params).await?;
+        }
+        Ok(())
     }
 
     /// Returns a Tokio handle for scheduling related asynchronous UI integration.
     pub fn runtime_handle(&self) -> &Handle {
         &self.handle
     }
-
-    pub(super) fn client(&self) -> Arc<PtydClient> {
-        Arc::clone(&self.client)
-    }
 }
 
 impl Drop for TerminalHost {
     fn drop(&mut self) {
-        if let Ok(mut stop) = self.stop.lock()
-            && let Some(stop) = stop.take()
-        {
-            let _ = stop.send(());
-        }
-        if let Ok(mut thread) = self.runtime_thread.lock()
-            && let Some(thread) = thread.take()
-        {
-            // The runtime shuts down promptly; PTYs remain owned by ptyd.
-            let _ = thread.join();
+        if let Some(events) = &self.events {
+            events.abort();
         }
     }
 }
 
 async fn dispatch_events(
     mut events: tokio::sync::mpsc::UnboundedReceiver<TerminalEvent>,
-    sessions: Arc<Mutex<std::collections::HashMap<String, std::sync::Weak<SessionState>>>>,
+    sessions: Sessions,
 ) {
     while let Some(TerminalEvent { handle, event }) = events.recv().await {
         let state = sessions.lock().ok().and_then(|mut map| {

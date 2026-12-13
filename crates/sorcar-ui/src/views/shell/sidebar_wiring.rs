@@ -1,28 +1,40 @@
 //! Workspace sidebar wiring backed by [`SidebarModel`], [`WorkspaceActions`], and [`Store`].
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use gpui::Context;
-use sorcar_core::{ProjectId, ProjectKind, Workspace, WorkspaceId};
-use sorcar_git::projects::RegisteredProject;
-use sorcar_git::worktree::{CreateOptions, RemoveOptions};
+use gpui::{AppContext as _, Context};
+use serde_json::{Value, json};
+use sorcar_core::{ProjectId, Workspace, WorkspaceId};
 
+use crate::model::bridge::BridgeError;
 use crate::model::shell::sidebar::{AgentState, SidebarModel};
-use crate::model::shell::workspace_actions::{WorkspaceActionError, WorkspaceActions};
 
 use super::{Shell, SidebarPrompt};
 
 impl Shell {
-    /// Rebuilds [`SidebarModel`] from the attached [`Store`].
+    /// Rebuilds sidebar rows from the profile store.
     pub fn refresh_sidebar_from_store(&mut self) {
-        let (projects, workspaces, active) = if let Some(store) = &self.store {
-            (
-                store.list_projects().unwrap_or_default(),
-                store.list_workspaces(None).unwrap_or_default(),
-                store.get_active_workspace_id().ok().flatten(),
-            )
-        } else {
-            (Vec::new(), Vec::new(), None)
+        let snapshot = self.store.as_ref().map(|store| {
+            Ok::<_, sorcar_core::CoreError>((
+                store.list_projects()?,
+                store.list_workspaces(None)?,
+                store.get_active_workspace_id()?,
+            ))
+        });
+        let (projects, workspaces, mut active) = match snapshot {
+            Some(Ok(snapshot)) => snapshot,
+            Some(Err(error)) => {
+                self.inline_message = Some(error.to_string());
+                return;
+            }
+            None => (Vec::new(), Vec::new(), None),
         };
+        if let Some(workspace) = self
+            .so_workspaces
+            .iter()
+            .find(|workspace| workspace.id.as_str() == self.workspace_id)
+        {
+            active = Some(workspace.id.clone());
+        }
         self.sidebar = SidebarModel::new(&projects, &workspaces, active, self.agent_states.clone())
             .with_so_workspaces(&projects, &self.so_workspaces);
     }
@@ -46,158 +58,172 @@ impl Shell {
         cx.notify();
     }
 
-    /// Activates a workspace in the store and sidebar, saving and restoring layouts.
+    /// Activates a workspace and restores its pane layout.
     pub fn select_workspace(&mut self, id: &WorkspaceId, cx: &mut Context<Self>) {
-        if let Some(store) = self.store.clone()
-            && let Err(err) = self.sidebar.activate(&store, id)
-        {
-            self.inline_message = Some(err.to_string());
-            cx.notify();
+        if self.so_workspaces.iter().any(|ws| ws.id == *id) {
+            if !self.workspace_pending {
+                self.show_workspace(id, cx);
+            }
             return;
         }
-        self.switch_workspace(id.as_str().to_owned());
+        let id = id.clone();
+        self.workspace_command(
+            "workspace.switch",
+            json!({ "workspace": format!("id:{id}") }),
+            move |shell, _, cx| shell.show_workspace(&id, cx),
+            cx,
+        );
+    }
+
+    fn show_workspace(&mut self, id: &WorkspaceId, cx: &mut Context<Self>) {
+        self.sidebar.show_active(id);
+        if self.workspace_id != id.as_str() {
+            self.switch_workspace(id.as_str().to_owned());
+        }
+        self.refresh_explorer_in(cx);
         self.sync_source_control(cx);
         cx.notify();
     }
 
     /// Activates the next workspace in sidebar order (`Mod+Shift+Down`).
     pub fn next_workspace(&mut self, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else {
-            return;
-        };
-        if let Ok(Some(next_id)) = self.sidebar.next(&store) {
-            self.switch_workspace(next_id.as_str().to_owned());
-            self.sync_source_control(cx);
-            cx.notify();
+        if let Some(id) = self.sidebar.relative_workspace(1) {
+            self.select_workspace(&id, cx);
         }
     }
 
     /// Activates the previous workspace in sidebar order (`Mod+Shift+Up`).
     pub fn prev_workspace(&mut self, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else {
-            return;
-        };
-        if let Ok(Some(prev_id)) = self.sidebar.prev(&store) {
-            self.switch_workspace(prev_id.as_str().to_owned());
-            self.sync_source_control(cx);
-            cx.notify();
+        if let Some(id) = self.sidebar.relative_workspace(-1) {
+            self.select_workspace(&id, cx);
         }
     }
 
     /// Activates the 1-based workspace index (`Mod+1..9`).
     pub fn select_workspace_index(&mut self, index: u8, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else {
-            return;
-        };
-        if let Ok(Some(id)) = self.sidebar.select_index(&store, index) {
-            self.switch_workspace(id.as_str().to_owned());
-            self.sync_source_control(cx);
-            cx.notify();
+        if let Some(id) = self.sidebar.workspace_at(index) {
+            self.select_workspace(&id, cx);
         }
     }
 
-    /// Registers a project directory (Git repo or folder) via [`WorkspaceActions`].
-    pub fn add_project(
-        &mut self,
-        path: impl AsRef<Path>,
-        kind: ProjectKind,
-        cx: &mut Context<Self>,
-    ) -> Result<RegisteredProject, WorkspaceActionError> {
-        let store = self.store.clone().ok_or_else(|| WorkspaceActionError {
-            code: "store".into(),
-            message: "no store attached".into(),
-        })?;
-        let registered = WorkspaceActions::new(&store).register_project(path.as_ref(), kind)?;
-        self.refresh_sidebar_from_store();
-        if self.sidebar.active.is_none()
-            && let Some(first) = registered.workspaces.first()
-        {
-            self.select_workspace(&first.id, cx);
-        } else {
-            cx.notify();
-        }
-        Ok(registered)
+    /// Registers a project directory and selects its first workspace if none was selected.
+    pub fn add_project(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.workspace_command(
+            "project.add",
+            json!({ "path": path, "kind": "auto" }),
+            |shell, value, cx| {
+                shell.refresh_sidebar_from_store();
+                if shell.sidebar.active.is_none()
+                    && let Some(workspace) = value["workspaces"].get(0)
+                {
+                    shell.select_workspace_reply(workspace, false, cx);
+                }
+            },
+            cx,
+        );
     }
 
-    /// Creates a new git worktree workspace under `project_id` via [`WorkspaceActions`].
+    /// Creates a worktree, selects it, and opens its initial terminal.
     pub fn create_workspace(
         &mut self,
         project_id: &ProjectId,
-        name: impl Into<String>,
+        name: String,
         cx: &mut Context<Self>,
-    ) -> Result<Workspace, WorkspaceActionError> {
-        let store = self.store.clone().ok_or_else(|| WorkspaceActionError {
-            code: "store".into(),
-            message: "no store attached".into(),
-        })?;
-        let project = store
-            .get_project(project_id)
-            .map_err(WorkspaceActionError::from)?
-            .ok_or_else(|| WorkspaceActionError {
-                code: "not_found".into(),
-                message: format!("project {} not found", project_id.as_str()),
-            })?;
-        let name = name.into();
-        let options = CreateOptions {
-            name: name.clone(),
-            branch: None,
-            base: None,
-            default_base: project.default_base.clone(),
-            branch_prefix: None,
-            worktrees_dir: PathBuf::from("../sorcar-worktrees"),
-        };
-        let created = WorkspaceActions::new(&store).create(&project, options)?;
-        self.refresh_sidebar_from_store();
-        self.select_workspace(&created.id, cx);
-        Ok(created)
+    ) {
+        self.workspace_command(
+            "workspace.create",
+            json!({ "project": project_id, "name": name, "adjacent": true }),
+            |shell, value, cx| {
+                shell.refresh_sidebar_from_store();
+                shell.select_workspace_reply(&value, true, cx);
+            },
+            cx,
+        );
     }
 
-    /// Removes a non-main workspace via [`WorkspaceActions`].
+    fn select_workspace_reply(&mut self, value: &Value, terminal: bool, cx: &mut Context<Self>) {
+        let Some(id) = value["id"].as_str().map(|id| WorkspaceId(id.to_owned())) else {
+            self.inline_message = Some("Runtime response did not include a workspace ID".into());
+            return;
+        };
+        self.workspace_command(
+            "workspace.switch",
+            json!({ "workspace": format!("id:{id}") }),
+            move |shell, _, cx| {
+                shell.show_workspace(&id, cx);
+                if terminal && let Some(root) = shell.active_workspace_root() {
+                    shell.open_terminal(root.to_string_lossy().into_owned(), cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Removes a non-main workspace through the runtime.
     pub fn remove_workspace(
         &mut self,
         id: &WorkspaceId,
         force: bool,
         cx: &mut Context<Self>,
-    ) -> Result<(), WorkspaceActionError> {
+    ) -> Result<(), BridgeError> {
         if self.so_workspaces.iter().any(|ws| ws.id == *id) {
-            return Err(WorkspaceActionError {
-                code: "conflict".into(),
-                message: "SO-owned workspaces are read-only".into(),
-            });
+            let error = BridgeError::new(-32009, "SO-owned workspaces are read-only");
+            self.inline_message = Some(error.to_string());
+            cx.notify();
+            return Err(error);
         }
-        let store = self.store.clone().ok_or_else(|| WorkspaceActionError {
-            code: "store".into(),
-            message: "no store attached".into(),
-        })?;
-        let was_active = self.sidebar.active.as_ref() == Some(id);
-        WorkspaceActions::new(&store).remove(
-            id,
-            RemoveOptions {
-                force,
-                delete_branch: false,
-                base_branch: None,
+        let removed = id.clone();
+        self.workspace_command(
+            "workspace.rm",
+            json!({ "workspace": format!("id:{id}"), "force": force }),
+            move |shell, _, cx| {
+                shell.refresh_sidebar_from_store();
+                if shell.workspace_id == removed.as_str() {
+                    if let Some(fallback) = shell.sidebar.workspace_at(1) {
+                        shell.select_workspace(&fallback, cx);
+                    } else {
+                        shell.switch_workspace("default");
+                        shell.refresh_explorer_in(cx);
+                        shell.sync_source_control(cx);
+                    }
+                }
             },
-        )?;
-        self.refresh_sidebar_from_store();
-        if was_active {
-            if let Some(fallback) = self
-                .sidebar
-                .groups
-                .iter()
-                .flat_map(|g| g.rows.iter())
-                .next()
-                .map(|r| r.workspace.id.clone())
-            {
-                self.select_workspace(&fallback, cx);
-            } else {
-                self.workspace_id = "default".into();
-                self.explorer_entries.clear();
-                self.source_control = None;
-                self.source_control_sub = None;
-            }
-        }
-        cx.notify();
+            cx,
+        );
         Ok(())
+    }
+
+    fn workspace_command(
+        &mut self,
+        method: &'static str,
+        params: Value,
+        on_success: impl FnOnce(&mut Shell, Value, &mut Context<Shell>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.workspace_pending {
+            return;
+        }
+        let Some(bridge) = self.bridge.clone() else {
+            self.inline_message = Some("Workspace runtime unavailable".into());
+            cx.notify();
+            return;
+        };
+        self.workspace_pending = true;
+        self.inline_message = None;
+        let task = cx.background_spawn(async move { bridge.call(method, params) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.workspace_pending = false;
+                match result {
+                    Ok(value) => on_success(shell, value, cx),
+                    Err(error) => shell.inline_message = Some(error.to_string()),
+                }
+                cx.notify();
+            }); // ignore: shell window closed before the background command completed
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Opens an inline sidebar prompt (Add Project, New Workspace, Remove confirm, Rename/New file).
@@ -248,22 +274,15 @@ impl Shell {
             return;
         }
 
-        let result: Result<(), String> = match prompt {
+        let result = match prompt {
             SidebarPrompt::AddProject => {
-                let path = PathBuf::from(&value);
-                let kind = if path.join(".git").exists() {
-                    ProjectKind::Repo
-                } else {
-                    ProjectKind::Folder
-                };
-                self.add_project(&path, kind, cx)
-                    .map(|_| ())
-                    .map_err(|e| e.message)
+                self.add_project(PathBuf::from(value), cx);
+                Ok(())
             }
-            SidebarPrompt::NewWorkspace(project_id) => self
-                .create_workspace(&project_id, value, cx)
-                .map(|_| ())
-                .map_err(|e| e.message),
+            SidebarPrompt::NewWorkspace(project_id) => {
+                self.create_workspace(&project_id, value, cx);
+                Ok(())
+            }
             SidebarPrompt::RenameFile(from) => {
                 let target = from.with_file_name(&value);
                 self.rename_file(&from, &target, cx).map(|_| ())
@@ -272,7 +291,7 @@ impl Shell {
             SidebarPrompt::None | SidebarPrompt::ConfirmRemoveWorkspace(_) => Ok(()),
         };
         if let Err(err) = result {
-            self.inline_message = Some(err);
+            self.inline_message = Some(err.to_string());
         }
         cx.notify();
     }

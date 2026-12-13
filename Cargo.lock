@@ -6425,6 +6425,8 @@ dependencies = [
  "sorcar-core",
  "sorcar-git",
  "sorcar-orchestration",
+ "sorcar-rpc",
+ "sorcar-runtime",
  "sorcar-terminal",
  "sorcar-ui-kit",
  "sorcar-ui-model",
@@ -8425,6 +8427,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "syn 2.0.119",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
 ]

@@ -7,3 +7,8 @@ pub use search::*;
 
 #[cfg(test)]
 mod tests;
+
+mod workspace;
+pub use workspace::{
+    collect_files_recursive, list_workspace_entries, normalize_path_string, paths_match,
+};

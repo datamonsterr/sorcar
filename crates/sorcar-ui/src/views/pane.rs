@@ -149,7 +149,7 @@ fn render_leaf_pane(
                         .text_color(rgb(theme.muted_text))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            let _ = this.close_tab_by_id(&close_tab, false, cx);
+                            this.close_tab_by_id(&close_tab, false, cx);
                         }))
                         .child("×"),
                 );
@@ -170,6 +170,8 @@ fn render_leaf_pane(
     let content = shell.render_active_tab(active_tab.as_ref(), window, cx);
 
     let mut body = div()
+        .id("pane")
+        .debug_selector(|| "pane".to_owned())
         .relative()
         .flex()
         .flex_col()
@@ -207,7 +209,12 @@ fn render_leaf_pane(
                 cx.notify();
             }),
         )
-        .child(tab_bar)
+        .child(
+            div()
+                .id("tab-bar-region")
+                .debug_selector(|| "tab-bar".to_owned())
+                .child(tab_bar),
+        )
         .child(body)
         .into_any_element()
 }

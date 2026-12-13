@@ -165,6 +165,7 @@ async fn create_ws(
     }
     let branch = opt_str(&map, "branch")?.map(str::to_string);
     let base = opt_str(&map, "base")?.map(str::to_string);
+    let adjacent = ctx.is_local() && opt_bool(&map, "adjacent")?.unwrap_or(false);
 
     let view = run_blocking(move || {
         let guard = store
@@ -181,8 +182,12 @@ async fn create_ws(
             ));
         }
 
-        let sanitized_proj = sanitize_worktree_name(&project.name).map_err(core_to_rpc)?;
-        let worktrees_dir = data_dir.join("worktrees").join(sanitized_proj);
+        let worktrees_dir = if adjacent {
+            PathBuf::from("../sorcar-worktrees")
+        } else {
+            let sanitized_proj = sanitize_worktree_name(&project.name).map_err(core_to_rpc)?;
+            data_dir.join("worktrees").join(sanitized_proj)
+        };
 
         let created = create(
             &project.root,
@@ -260,16 +265,22 @@ async fn switch(
     let map = params_object(&params)?;
     let selector = opt_str(&map, "workspace")?.map(str::to_string);
     let cwd = opt_cwd(&map)?;
+    let mark_read = ctx.is_local();
 
     let view = run_blocking(move || {
         let guard = store
             .lock()
             .map_err(|_| RpcError::new(ErrorCode::Internal, "store lock poisoned"))?;
-        let ws = resolve_workspace(&guard, selector.as_deref(), cwd.as_deref())?;
+        let mut ws = resolve_workspace(&guard, selector.as_deref(), cwd.as_deref())?;
         guard
             .set_active_workspace(Some(&ws.id))
             .map_err(core_to_rpc)?;
-        Ok(WorkspaceView::from_workspace(ws.clone(), Some(&ws.id)))
+        if mark_read && ws.unread {
+            guard.set_unread(&ws.id, false).map_err(core_to_rpc)?;
+            ws.unread = false;
+        }
+        let id = ws.id.clone();
+        Ok(WorkspaceView::from_workspace(ws, Some(&id)))
     })
     .await?;
 

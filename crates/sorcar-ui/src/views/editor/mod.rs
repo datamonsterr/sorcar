@@ -45,10 +45,15 @@ actions!(
 );
 
 /// Open a text document as a GPUI editor entity.
-pub fn open(path: impl AsRef<std::path::Path>, cx: &mut App) -> Result<Entity<EditorView>, String> {
-    match Document::open(path).map_err(|error| error.to_string())? {
+pub fn open(
+    path: impl AsRef<std::path::Path>,
+    cx: &mut App,
+) -> Result<Entity<EditorView>, crate::model::editor::EditorError> {
+    use crate::model::editor::EditorError;
+
+    match Document::open(path)? {
         OpenResult::Opened(document) => Ok(cx.new(|cx| EditorView::new(*document, cx))),
-        OpenResult::Binary { size } => Err(format!("Binary file ({size} bytes)")),
+        OpenResult::Binary { size } => Err(EditorError::Binary { size }),
     }
 }
 
@@ -122,6 +127,10 @@ pub struct EditorView {
     pub(super) compare_texts: Option<(String, String)>,
 }
 
+pub(crate) struct DocumentSaved;
+
+impl gpui::EventEmitter<DocumentSaved> for EditorView {}
+
 impl EditorView {
     /// Create an editor around an already opened document.
     pub fn new(mut document: Document, cx: &mut Context<Self>) -> Self {
@@ -176,7 +185,13 @@ impl EditorView {
 
     /// Save explicitly and refresh the dirty title state.
     pub fn save(&mut self, cx: &mut Context<Self>) {
-        self.last_error = self.document.save().err().map(|error| error.to_string());
+        self.last_error = match self.document.save() {
+            Ok(()) => {
+                cx.emit(DocumentSaved);
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        };
         cx.notify();
     }
 

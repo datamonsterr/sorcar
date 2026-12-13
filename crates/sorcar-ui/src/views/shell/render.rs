@@ -16,7 +16,7 @@ impl Render for Shell {
         reason = "QUAL-010: existing long function; split it when it next changes"
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.source_control_dirty {
+        if self.workspace_reads.source_control_dirty {
             self.sync_source_control(cx);
         }
         window.set_rem_size(px(16.0 * self.zoom_scale));
@@ -154,7 +154,18 @@ impl Render for Shell {
             .flex_col()
             .size_full()
             .bg(rgb(theme.bg))
-            .text_color(rgb(theme.text));
+            .text_color(rgb(theme.text))
+            .child(
+                div()
+                    .id("titlebar")
+                    .debug_selector(|| "titlebar".to_owned())
+                    .px_3()
+                    .py_1()
+                    .bg(rgb(theme.panel))
+                    .border_b_1()
+                    .border_color(rgb(theme.border))
+                    .child(Shell::title()),
+            );
 
         if let Some(notice) = &self.notice {
             root = root.child(ToastView::render(
@@ -172,6 +183,10 @@ impl Render for Shell {
                 true,
                 &theme,
             ));
+        }
+
+        if self.workspace_pending {
+            root = root.child(div().px_3().py_1().child("Updating workspaces…"));
         }
 
         let mut body = div().flex().flex_1().min_h_0().min_w_0();
@@ -201,9 +216,13 @@ impl Render for Shell {
             .and_then(|ws| ws.branch.clone())
             .unwrap_or_else(|| "no branch".to_owned());
 
-        root = root
-            .child(body)
-            .child(themed_status_bar(&ws_label, &branch_label, &theme));
+        root = root.child(body).child(themed_status_bar(
+            &ws_label,
+            &branch_label,
+            self,
+            &theme,
+            cx,
+        ));
 
         if self.overlay_mode != OverlayMode::None
             && let Some(overlay) = &self.palette_overlay

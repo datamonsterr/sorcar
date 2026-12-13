@@ -98,6 +98,11 @@ impl CallContext {
         self.request_id.as_ref()
     }
 
+    /// Whether this call was dispatched directly by the embedded runtime.
+    pub fn is_local(&self) -> bool {
+        self.conn_sink.is_none()
+    }
+
     /// Returns the active runtime ID.
     pub fn runtime_id(&self) -> &str {
         &self.runtime_id

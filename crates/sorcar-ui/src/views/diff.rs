@@ -1,16 +1,20 @@
 //! GPUI renderer for source-control diffs.
 
+use std::sync::Arc;
+
 use gpui::{App, Context, FocusHandle, Focusable, Render, Window, div, prelude::*, rgb};
 use sorcar_git::diff::DiffLineKind;
 use sorcar_ui_kit::theme::Palette;
 
-use crate::model::source_control::{DiffViewMode, DiffViewModel};
+use crate::model::source_control::{DiffViewMode, DiffViewModel, GitOps};
 
 /// Diff content view.
 pub struct DiffView {
     model: DiffViewModel,
     mode: DiffViewMode,
     focus_handle: FocusHandle,
+    loading: bool,
+    error: Option<sorcar_core::CoreError>,
 }
 
 impl DiffView {
@@ -20,8 +24,53 @@ impl DiffView {
             model,
             mode,
             focus_handle: cx.focus_handle(),
+            loading: false,
+            error: None,
         }
     }
+    pub(crate) fn load(
+        path: String,
+        staged: bool,
+        ops: Arc<dyn GitOps>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut view = Self::new(
+            DiffViewModel {
+                title: path.clone(),
+                rows: Vec::new(),
+                binary_placeholder: None,
+                cursor: Default::default(),
+                hunk_count: 0,
+            },
+            DiffViewMode::SideBySide,
+            cx,
+        );
+        view.loading = true;
+        let task = cx.background_spawn(async move {
+            ops.file_diff(&path, staged).map(|content| {
+                DiffViewModel::from_content(&path, &content, DiffViewMode::SideBySide)
+            })
+        });
+        cx.spawn(async move |view, cx| {
+            let result = task.await;
+            let _ = view.update(cx, |view, cx| {
+                view.loading = false;
+                match result {
+                    Ok(model) => view.model = model,
+                    Err(error) => view.error = Some(error),
+                }
+                cx.notify();
+            }); // ignore: the tab was closed while reading the diff
+        })
+        .detach();
+        view
+    }
+
+    #[cfg(test)]
+    pub(crate) fn error_message(&self) -> Option<String> {
+        self.error.as_ref().map(ToString::to_string)
+    }
+
     /// Diff title.
     pub fn title(&self) -> &str {
         &self.model.title
@@ -63,6 +112,19 @@ impl Render for DiffView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Palette::current(window, cx);
         let mut rows = div().flex().flex_col();
+        if self.loading {
+            rows = rows.child(div().p_4().child("Loading diff…"));
+        }
+        if let Some(error) = &self.error {
+            rows = rows.child(
+                div()
+                    .id("diff-error")
+                    .debug_selector(|| "diff-error".to_owned())
+                    .p_4()
+                    .text_color(rgb(theme.removed))
+                    .child(error.to_string()),
+            );
+        }
         if let Some(placeholder) = &self.model.binary_placeholder {
             rows = rows.child(div().p_4().child(placeholder.clone()));
         }

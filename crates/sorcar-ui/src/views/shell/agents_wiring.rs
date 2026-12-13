@@ -13,6 +13,7 @@ impl Shell {
     pub fn set_bridge(&mut self, bridge: SharedBridge, cx: &mut Context<Self>) {
         self.bridge = Some(bridge);
         self.poll_so_workspaces(cx);
+        self.poll_account_headroom(cx);
     }
 
     /// Polls current orchestration dispatches and refreshes transient SO workspaces.
@@ -47,6 +48,39 @@ impl Shell {
                 }
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(3))
+                    .await;
+            }
+        })
+        .detach();
+    }
+
+    fn poll_account_headroom(&self, cx: &mut Context<Self>) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        let bridge = bridge.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                let bridge = bridge.clone();
+                let accounts = cx
+                    .background_executor()
+                    .spawn(async move {
+                        bridge.call("so.status", json!({})).ok().and_then(|value| {
+                            serde_json::from_value::<sorcar_agents::accounts::StatusBar>(value).ok()
+                        })
+                    })
+                    .await;
+                if this
+                    .update(cx, |shell, cx| {
+                        shell.status_bar.accounts = accounts;
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(30))
                     .await;
             }
         })

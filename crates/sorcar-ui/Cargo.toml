@@ -26,3 +26,5 @@ sorcar-orchestration.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 sorcar-orchestration = { workspace = true, features = ["test-fake"] }
+sorcar-rpc.workspace = true
+sorcar-runtime.workspace = true
