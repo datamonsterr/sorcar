@@ -1,0 +1,13 @@
+{"fn":"sanitizeWorktreeDisplayName","args":["日本語 テスト"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["Renée"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["Review ‮exe.txt"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 tail"]}
+{"fn":"sanitizeWorktreeDisplayName","args":[""]}
+{"fn":"sanitizeWorktreeDisplayName","args":["  hi  "]}
+{"fn":"sanitizeWorktreeDisplayName","args":["a\tb"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["line\nname"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["‪abc‬"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+{"fn":"sanitizeWorktreeDisplayName","args":["café"]}

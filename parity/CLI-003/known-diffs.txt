@@ -1,0 +1,2 @@
+1 Orca and sorcar command tables rank different root suggestions for the typo stats
+2 Orca and sorcar command tables rank different terminal subcommand suggestions for the typo terminal sned

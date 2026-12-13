@@ -1,0 +1,11 @@
+{
+  "feature": "WS-003",
+  "units": [
+    {
+      "unit": "src/main/ipc/worktrees/creation/worktree-display-name.ts",
+      "exports": [
+        "sanitizeWorktreeDisplayName"
+      ]
+    }
+  ]
+}
