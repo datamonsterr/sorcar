@@ -18,8 +18,9 @@ use sorcar_agents::service::{ChangeKind, ChatChange, ChatError, SendOutcome, sta
 use sorcar_agents::status::ChatStatus;
 use sorcar_agents::store::{ChatStore, StoreError};
 use sorcar_agents::view::ItemView;
-use sorcar_so::testing::{PROMPT, SoTestEnv, WAIT_TIMEOUT, expect_stdin, init_msg, script};
+use sorcar_so::testing::{PROMPT, SoTestEnv, expect_stdin, init_msg, script};
 use tokio::sync::broadcast;
+use tokio::time::{Instant, timeout_at};
 
 use crate::service_support::*;
 
@@ -322,17 +323,17 @@ async fn finish_turn(
     chat: &str,
     mut changes: broadcast::Receiver<ChatChange>,
 ) -> Result<(ChatStatus, bool), String> {
-    wait_status(&fx.svc, chat, ChatStatus::Working).await;
-    let out = fx
-        .svc
-        .steer(chat, FINISH_TURN)
+    let deadline = Instant::now() + LIVE_STEERING_TIMEOUT;
+    fx.wait_running(chat, deadline).await?;
+    let out = timeout_at(deadline, fx.svc.steer(chat, FINISH_TURN))
         .await
+        .map_err(|_| format!("timed out steering chat {chat}"))?
         .map_err(|err| format!("steer chat {chat}: {err}"))?;
     if !matches!(out, SendOutcome::Sent { .. }) {
         return Err(format!("steering chat {chat} returned {out:?}"));
     }
 
-    tokio::time::timeout(WAIT_TIMEOUT, async {
+    timeout_at(deadline, async {
         loop {
             let change = changes
                 .recv()

@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use so_core::RunState;
 use so_core::proto::{GetRunParams, RunView};
 use sorcar_agents::service::ChatService;
 use sorcar_agents::spawn::ChatStartRequest;
@@ -24,8 +25,12 @@ use sorcar_so::testing::{
     PROMPT, SoTestEnv, WAIT_TIMEOUT, expect_stdin, finishing_script, first_turn, init_msg,
     result_msg, script, stdout_steps, write_executable,
 };
+use tokio::time::{Instant, timeout_at};
 
 pub(crate) use sorcar_so::testing::idle_script;
+
+// Leave time for nextest to report the failing phase before its 30 s CI timeout.
+pub(crate) const LIVE_STEERING_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A running supervisor, a service over it and the pieces tests poke at.
 pub(crate) struct Fx {
@@ -87,6 +92,30 @@ impl Fx {
             })
             .await
             .unwrap()
+    }
+
+    /// Waits for a working chat whose harness is registered for live input in SO.
+    pub(crate) async fn wait_running(&self, chat: &str, deadline: Instant) -> Result<(), String> {
+        timeout_at(deadline, async {
+            wait_status(&self.svc, chat, ChatStatus::Working).await;
+            // Working includes Starting. SO registers the harness control before Running.
+            eventually("SO run to reach Running", || async {
+                let run = self.run_view(chat).await;
+                assert!(
+                    !run.state.is_terminal(),
+                    "SO run finished before steering: {run:?}"
+                );
+                (run.state == RunState::Running).then_some(())
+            })
+            .await;
+        })
+        .await
+        .map_err(|_| {
+            format!(
+                "timed out waiting for SO's live run for chat {chat}; last chat view: {:#?}",
+                self.svc.view(chat)
+            )
+        })
     }
 
     /// Argv of every launch of the account's fake harness, oldest first.

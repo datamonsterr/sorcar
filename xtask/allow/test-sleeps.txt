@@ -6,7 +6,7 @@ crates/sorcar-agents/tests/it/acct_signin.rs:44
 crates/sorcar-agents/tests/it/acct_signin.rs:75
 crates/sorcar-agents/tests/it/chat_service_life.rs:177
 crates/sorcar-agents/tests/it/chat_service_life.rs:192
-crates/sorcar-agents/tests/it/chat_service_run.rs:323
+crates/sorcar-agents/tests/it/chat_service_run.rs:339
 crates/sorcar-agents/tests/it/chat_store.rs:307
 crates/sorcar-orchestration/src/engine/tests/events.rs:237
 crates/sorcar-orchestration/src/engine/tests/mail.rs:183

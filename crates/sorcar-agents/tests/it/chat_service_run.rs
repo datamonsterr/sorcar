@@ -18,6 +18,7 @@ use sorcar_agents::tools::ToolState;
 use sorcar_agents::view::ItemView;
 use sorcar_so::SupervisorClient;
 use sorcar_so::testing::{PROMPT, expect_stdin, init_msg, script};
+use tokio::time::timeout_at;
 
 use crate::service_support::*;
 
@@ -179,14 +180,29 @@ async fn chat_003_message_to_running_run_is_live() {
     .chain(turn())
     .collect();
     let fx = Fx::new(&[("claude-a", script(&steps))]).await;
-    let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
-    wait_status(&fx.svc, &chat, ChatStatus::Working).await;
+    let deadline = tokio::time::Instant::now() + LIVE_STEERING_TIMEOUT;
+    let chat = timeout_at(deadline, fx.svc.start(fx.req(PROMPT)))
+        .await
+        .expect("timed out starting the live steering chat")
+        .unwrap();
+    fx.wait_running(&chat, deadline).await.unwrap();
 
-    let out = fx.svc.steer(&chat, "steer me").await.unwrap();
+    let out = timeout_at(deadline, fx.svc.steer(&chat, "steer me"))
+        .await
+        .expect("timed out sending the live steer")
+        .unwrap();
     assert!(matches!(out, SendOutcome::Sent { .. }), "{out:?}");
     // The harness only finishes once it has read the text: the run got it live, in its one
     // and only launch.
-    let v = wait_status(&fx.svc, &chat, ChatStatus::Done).await;
+    let v = timeout_at(deadline, wait_status(&fx.svc, &chat, ChatStatus::Done))
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "timed out waiting for the steered turn to finish; chat view: {:#?}; harness input: {:?}",
+                fx.svc.view(&chat),
+                fx.stdin_lines("claude-a")
+            )
+        });
     assert_eq!(user_texts(&v), vec![PROMPT, "steer me"]);
     assert_eq!(fx.launches("claude-a").len(), 1);
     assert!(
