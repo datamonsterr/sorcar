@@ -1,0 +1,2 @@
+{"fn":"rankPaths","args":["./main.go",["cmd/server/main.go","main.go","cmd/main.go"]],"ok":["main.go","cmd/main.go","cmd/server/main.go"],"post":true,"from":{"source":"inputs","file":"parity/EDIT-010/inputs.jsonl"},"unit":".sorcar-parity/EDIT-010/driver.ts"}
+{"fn":"rankPaths","args":[".\\src\\foo.ts",["src/foo.ts","src/bar/foo.ts","foo.ts"]],"ok":["src/foo.ts","src/bar/foo.ts"],"post":true,"from":{"source":"inputs","file":"parity/EDIT-010/inputs.jsonl"},"unit":".sorcar-parity/EDIT-010/driver.ts"}

@@ -1,0 +1,2 @@
+{"fn":"toRgExcludeGlobs","args":["./dist, out"],"ok":["!/dist","!out"],"post":true,"from":{"source":"inputs","file":"parity/EDIT-011/inputs.jsonl"},"unit":"src/shared/file-search/text-search-glob-patterns.ts"}
+{"fn":"toRgIncludeGlobs","args":["src"],"ok":["**/src","**/src/**"],"post":true,"from":{"source":"inputs","file":"parity/EDIT-011/inputs.jsonl"},"unit":"src/shared/file-search/text-search-glob-patterns.ts"}

@@ -1,0 +1,2 @@
+{"fn":"rankPaths","args":["./main.go",["cmd/server/main.go","main.go","cmd/main.go"]]}
+{"fn":"rankPaths","args":[".\\src\\foo.ts",["src/foo.ts","src/bar/foo.ts","foo.ts"]]}

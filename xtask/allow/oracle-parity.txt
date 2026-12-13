@@ -2,9 +2,6 @@
 # Done features with `parity = "oracle"` that lack `parity/<ID>/cases.jsonl` or a
 # `<id>_oracle_replay*` test. This list only shrinks: W6 removes an entry when it
 # commits the recording and the replay test.
-EDIT-008
-EDIT-010
-EDIT-011
 ORCH-002
 ORCH-003
 ORCH-004
@@ -13,8 +10,3 @@ ORCH-022
 ORCH-023
 ORCH-026
 RPC-003
-UI-002
-UI-004
-UI-005
-UI-007
-UI-013
