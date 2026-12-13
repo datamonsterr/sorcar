@@ -161,6 +161,10 @@ fn ws_003_store_sanitises_display_name_bidi_and_length() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn ws_010_lists_per_project_and_resolves_selectors() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open_in_memory().unwrap();

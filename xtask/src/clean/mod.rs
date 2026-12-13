@@ -3,8 +3,8 @@
 //! See docs/adr/0003-build-cache-and-cleanup.md.
 
 mod discover;
-pub mod select;
-pub mod usage;
+pub(crate) mod select;
+pub(crate) mod usage;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -13,21 +13,21 @@ use select::{Action, Candidate, Kind, Policy};
 use usage::{Agents, ProcessPaths};
 
 /// Default idle time before a worktree's `target/` is removed.
-pub const DEFAULT_IDLE_HOURS: u64 = 6;
+pub(crate) const DEFAULT_IDLE_HOURS: u64 = 6;
 /// Default size cap for the shared target caches.
-pub const DEFAULT_CAP_GB: u64 = 40;
+pub(crate) const DEFAULT_CAP_GB: u64 = 40;
 /// Env: idle hours override.
-pub const ENV_IDLE_HOURS: &str = "SORCAR_CLEAN_IDLE_HOURS";
+pub(crate) const ENV_IDLE_HOURS: &str = "SORCAR_CLEAN_IDLE_HOURS";
 /// Env: shared cache cap in GB.
-pub const ENV_CAP_GB: &str = "SORCAR_BUILD_CACHE_CAP_GB";
+pub(crate) const ENV_CAP_GB: &str = "SORCAR_BUILD_CACHE_CAP_GB";
 /// Env: extra shared target cache directories (OS path-list syntax).
-pub const ENV_SHARED_DIRS: &str = "SORCAR_SHARED_TARGET_DIRS";
+pub(crate) const ENV_SHARED_DIRS: &str = "SORCAR_SHARED_TARGET_DIRS";
 
 const GB: u64 = 1_000_000_000;
 
 /// Parsed command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     /// Report only.
     pub dry_run: bool,
     /// Idle threshold.
@@ -41,7 +41,7 @@ pub struct Options {
 }
 
 /// Parses `clean-builds` arguments; env vars give the defaults, flags override them.
-pub fn parse_args(
+pub(crate) fn parse_args(
     args: &[String],
     repo: &Path,
     env: &dyn Fn(&str) -> Option<String>,
@@ -84,7 +84,7 @@ pub fn parse_args(
 }
 
 /// Runs the cleanup.
-pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let opts = parse_args(args, repo, &|k| std::env::var(k).ok())?;
     let _guard = match discover::single_instance_lock()? {
         Some(guard) => guard,
@@ -159,7 +159,10 @@ fn in_use(c: &Candidate, processes: &ProcessPaths, agents: &Agents) -> bool {
 }
 
 fn human(bytes: u64) -> String {
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "display only: a rounded size is fine"
+    )]
     let gb = bytes as f64 / GB as f64;
     format!("{gb:.1}G")
 }

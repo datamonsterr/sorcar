@@ -4,7 +4,7 @@ use so_core::proto::{INVALID_PARAMS, NOT_FOUND, UNAVAILABLE};
 use so_supervisor::ClientError;
 
 /// Anything that can go wrong talking to the SO daemon.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum SoError {
     /// The daemon is not running and could not be started (or did not answer `hello` in time).
     #[error("SO daemon unreachable at {socket}: {detail}")]
@@ -35,6 +35,22 @@ pub enum SoError {
 }
 
 impl SoError {
+    /// Builds an error from SO's JSON-RPC code and message.
+    pub fn rpc(code: i64, message: impl Into<String>) -> Self {
+        Self::Rpc {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// Returns the daemon's message for an RPC error, or the display text for other errors.
+    pub fn into_message(self) -> String {
+        match self {
+            Self::Rpc { message, .. } => message,
+            error => error.to_string(),
+        }
+    }
+
     /// SO reported `UNAVAILABLE` (-32004): e.g. no eligible account or harness.
     pub fn is_unavailable(&self) -> bool {
         self.rpc_code() == Some(UNAVAILABLE)
@@ -69,10 +85,7 @@ impl From<ClientError> for SoError {
     /// [`SoError::unreachable`] instead so they name the socket.
     fn from(e: ClientError) -> Self {
         match e {
-            ClientError::Rpc(r) => Self::Rpc {
-                code: r.code,
-                message: r.message,
-            },
+            ClientError::Rpc(r) => Self::rpc(r.code, r.message),
             ClientError::Disconnected => Self::Disconnected,
             ClientError::Timeout(_) | ClientError::CallTimeout(_) => Self::Timeout,
             other => Self::Other(other.to_string()),

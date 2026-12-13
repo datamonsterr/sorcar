@@ -13,81 +13,152 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::{build_env, changed, features, layering, lint_size, policy, util};
+use crate::{
+    allow_attrs, build_env, changed, doc_refs, dup_types, features, layering, lint_size, manifest,
+    policy, rules, spawn, sql, test_discipline, typed_ids, ui, util,
+};
 
 /// One gate step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
+pub(crate) enum Step {
     BuildEnv,
     CiPolicy,
     Fmt,
     LintSize,
     Layering,
+    Theme,
+    Components,
+    UiBlocking,
+    RuntimeBuilder,
+    Errors,
+    StructSize,
+    DupTypes,
+    TypedIds,
+    Spawn,
+    Sql,
+    AllowAttrs,
+    Manifest,
+    DocRefs,
+    Rules,
     Clippy,
     ClippyWindows,
     Deny,
     Test,
     Doctest,
     Features,
+    TestLayout,
+    Flaky,
+    TestReport,
 }
 
 /// The gate, in execution order. Cheap static checks run first; the steps that build the
 /// tests (`test`, `doctest`, `features`) run last.
-pub const STEPS: [Step; 11] = [
+pub(crate) const STEPS: [Step; 28] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::Theme,
+    Step::Components,
+    Step::UiBlocking,
+    Step::RuntimeBuilder,
+    Step::Errors,
+    Step::StructSize,
+    Step::DupTypes,
+    Step::TypedIds,
+    Step::Spawn,
+    Step::Sql,
+    Step::AllowAttrs,
+    Step::Manifest,
+    Step::DocRefs,
+    Step::Rules,
+    Step::TestLayout,
+    Step::Flaky,
     Step::Clippy,
     Step::ClippyWindows,
     Step::Deny,
     Step::Test,
     Step::Doctest,
     Step::Features,
+    Step::TestReport,
 ];
 
 /// The steps of `--fast` (pre-push). `test` is limited to the changed crates.
-pub const FAST_STEPS: [Step; 7] = [
+pub(crate) const FAST_STEPS: [Step; 24] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::Theme,
+    Step::Components,
+    Step::UiBlocking,
+    Step::RuntimeBuilder,
+    Step::Errors,
+    Step::StructSize,
+    Step::DupTypes,
+    Step::TypedIds,
+    Step::Spawn,
+    Step::Sql,
+    Step::AllowAttrs,
+    Step::Manifest,
+    Step::DocRefs,
+    Step::Rules,
+    Step::TestLayout,
+    Step::Flaky,
     Step::Clippy,
     Step::Test,
+    Step::TestReport,
 ];
 
 /// Target of the `clippy-windows` step: Windows-only code checked from a Linux host.
-pub const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
+pub(crate) const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
 
 /// Crates `clippy-windows` leaves to the Windows job: gpui's Windows backend does not
 /// cross-check from Linux.
-pub const WINDOWS_CROSS_EXCLUDED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
+pub(crate) const WINDOWS_CROSS_EXCLUDED: [&str; 3] = ["sorcar-ui", "sorcar-ui-kit", "sorcar-app"];
 
 /// `cargo deny` arguments. The inclusion graph of every duplicate is thousands of log lines.
-pub const DENY_ARGS: [&str; 3] = ["deny", "check", "--hide-inclusion-graph"];
+pub(crate) const DENY_ARGS: [&str; 3] = ["deny", "check", "--hide-inclusion-graph"];
 
 impl Step {
     /// Short name, as printed and as accepted by `--only` and `--skip`.
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Step::BuildEnv => "build-env",
             Step::CiPolicy => "ci-policy",
             Step::Fmt => "fmt",
             Step::LintSize => "lint-size",
             Step::Layering => "layering",
+            Step::Theme => "theme",
+            Step::Components => "components",
+            Step::UiBlocking => "ui-blocking",
+            Step::RuntimeBuilder => "runtime-builder",
+            Step::Errors => "errors",
+            Step::StructSize => "struct-size",
+            Step::DupTypes => "dup-types",
+            Step::TypedIds => "typed-ids",
+            Step::Spawn => "spawn",
+            Step::Sql => "sql",
+            Step::AllowAttrs => "allow-attrs",
+            Step::Manifest => "manifest",
+            Step::DocRefs => "doc-refs",
+            Step::Rules => "rules",
             Step::Clippy => "clippy",
             Step::ClippyWindows => "clippy-windows",
             Step::Deny => "deny",
             Step::Test => "test",
             Step::Doctest => "doctest",
             Step::Features => "features",
+            Step::TestLayout => "test-layout",
+            Step::Flaky => "flaky",
+            Step::TestReport => "test-report",
         }
     }
 
     /// The step called `name`.
-    pub fn parse(name: &str) -> Result<Step, String> {
+    pub(crate) fn parse(name: &str) -> Result<Step, String> {
         STEPS.into_iter().find(|s| s.name() == name).ok_or_else(|| {
             let all: Vec<&str> = STEPS.iter().map(|s| s.name()).collect();
             format!("unknown step `{name}`; steps: {}", all.join(", "))
@@ -97,7 +168,7 @@ impl Step {
 
 /// Parsed `cargo xtask ci` options.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     /// `--only`: when set, only these steps run.
     pub only: Option<Vec<Step>>,
     /// `--skip`: these steps never run.
@@ -106,17 +177,20 @@ pub struct Options {
     pub list: bool,
     /// `--fast`: the pre-push subset.
     pub fast: bool,
+    /// Draft PR gate: test only crates changed from the first parent of GitHub's merge ref.
+    pub draft: bool,
 }
 
 impl Options {
     /// Parses the arguments after `ci`.
-    pub fn parse(args: &[String]) -> Result<Options, String> {
+    pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
         let mut opts = Options::default();
         let mut it = args.iter();
         while let Some(arg) = it.next() {
             match arg.as_str() {
                 "--list" => opts.list = true,
                 "--fast" => opts.fast = true,
+                "--draft" => opts.draft = true,
                 "--only" | "--skip" => {
                     let value = it
                         .next()
@@ -131,7 +205,7 @@ impl Options {
                 other => {
                     return Err(format!(
                         "unknown option `{other}`; usage: cargo xtask ci [--fast] [--list] \
-                         [--only a,b] [--skip a,b]"
+                         [--draft] [--only a,b] [--skip a,b]"
                     ));
                 }
             }
@@ -140,7 +214,7 @@ impl Options {
     }
 
     /// The steps to run, in gate order.
-    pub fn selected(&self) -> Vec<Step> {
+    pub(crate) fn selected(&self) -> Vec<Step> {
         let base: &[Step] = if self.fast { &FAST_STEPS } else { &STEPS };
         base.iter()
             .copied()
@@ -151,7 +225,7 @@ impl Options {
 }
 
 /// Parses `a,b,c` into steps.
-pub fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
+pub(crate) fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
     list.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -161,7 +235,7 @@ pub fn parse_steps(list: &str) -> Result<Vec<Step>, String> {
 
 /// What one step did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     /// The step.
     pub step: Step,
     /// `Err` with the reason when the step failed.
@@ -171,7 +245,7 @@ pub struct Outcome {
 }
 
 /// Runs every step with `run_one`, including those after a failure.
-pub fn run_all(
+pub(crate) fn run_all(
     steps: &[Step],
     mut run_one: impl FnMut(Step) -> Result<(), String>,
 ) -> Vec<Outcome> {
@@ -195,7 +269,7 @@ pub fn run_all(
 }
 
 /// The end-of-gate summary: one line per step, then the verdict.
-pub fn summary(outcomes: &[Outcome]) -> String {
+pub(crate) fn summary(outcomes: &[Outcome]) -> String {
     let mut out = String::from("gate summary:\n");
     for o in outcomes {
         let secs = o.duration.as_secs_f64();
@@ -227,7 +301,7 @@ fn failed_steps(outcomes: &[Outcome]) -> Vec<&'static str> {
 }
 
 /// Runs the selected steps, all of them, and fails at the end if any failed.
-pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let opts = Options::parse(args)?;
     let steps = opts.selected();
     if opts.list {
@@ -236,7 +310,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         return Ok(());
     }
-    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast));
+    let outcomes = run_all(&steps, |step| run_step(root, step, opts.fast, opts.draft));
     let text = summary(&outcomes);
     eprint!("{text}");
     append_step_summary(&format!("### cargo xtask ci\n\n```\n{text}```\n"));
@@ -264,11 +338,14 @@ fn append_step_summary(markdown: &str) {
 }
 
 /// Where the `ci` nextest profile writes its JUnit report.
-pub const JUNIT_PATH: &str = "target/nextest/ci/junit.xml";
+pub(crate) const JUNIT_PATH: &str = "target/nextest/ci/junit.xml";
+
+/// QUAL-042's Linux wall-time budget for the complete nextest suite.
+const LINUX_NEXTEST_WALL_BUDGET: Duration = Duration::from_secs(120);
 
 /// The failed test cases of a nextest JUnit report, as `binary test`. Flaky tests that passed
 /// on a retry (`<flakyFailure>`) are not failures.
-pub fn junit_failures(xml: &str) -> Vec<String> {
+pub(crate) fn junit_failures(xml: &str) -> Vec<String> {
     let mut failures = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<testcase") {
@@ -328,14 +405,45 @@ fn report_failed_tests(root: &Path) {
     append_step_summary(&md);
 }
 
-fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
+fn run_step(root: &Path, step: Step, fast: bool, draft: bool) -> Result<(), String> {
     match step {
         Step::BuildEnv => build_env::run(root),
         Step::CiPolicy => policy::run(root),
         Step::Fmt => util::cargo(root, &["fmt", "--all", "--check"]),
         Step::LintSize => lint_size::run(root),
         Step::Layering => layering::run(root),
-        Step::Clippy => util::cargo(root, &clippy_args(None)),
+        Step::Theme => ui::theme(root),
+        Step::Components => ui::components(root),
+        Step::UiBlocking => crate::ui_runtime::ui_blocking(root),
+        Step::RuntimeBuilder => crate::ui_runtime::runtime_builder(root),
+        Step::Errors => crate::ui_runtime::errors(root),
+        Step::StructSize => crate::ui_runtime::struct_size(root),
+        Step::DupTypes => dup_types::run(root),
+        Step::TypedIds => typed_ids::run(root),
+        Step::Spawn => spawn::run(root),
+        Step::Sql => sql::run(root),
+        Step::AllowAttrs => allow_attrs::run(root),
+        Step::Manifest => manifest::run(root),
+        Step::DocRefs => doc_refs::run(root),
+        Step::Rules => rules::run(root),
+        Step::Clippy => {
+            if draft {
+                match changed::crates_since_first_parent(root)? {
+                    Some(packages) if packages.is_empty() => Ok(()),
+                    Some(packages) => {
+                        let mut args = vec!["clippy", "--keep-going", "--all-targets", "--locked"];
+                        for package in &packages {
+                            args.extend(["-p", package]);
+                        }
+                        args.extend(["--", "-D", "warnings"]);
+                        util::cargo(root, &args)
+                    }
+                    None => util::cargo(root, &clippy_args(None)),
+                }
+            } else {
+                util::cargo(root, &clippy_args(None))
+            }
+        }
         Step::ClippyWindows => {
             let available = util::rust_target_installed(WINDOWS_TARGET)
                 && (cfg!(windows) || util::on_path("x86_64-w64-mingw32-gcc"));
@@ -352,38 +460,125 @@ fn run_step(root: &Path, step: Step, fast: bool) -> Result<(), String> {
             true => util::cargo(root, &DENY_ARGS),
             false => Ok(()),
         },
-        Step::Test => {
-            let packages = if fast {
-                match changed::crates(root)? {
-                    Some(p) if p.is_empty() => {
-                        eprintln!("test: no crate changed since the merge base; skipping");
-                        return Ok(());
-                    }
-                    other => other,
-                }
-            } else {
-                None
-            };
-            let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
-            let ci = util::in_ci();
-            let args = test_args(nextest, ci, packages.as_deref());
-            let result = util::cargo(root, &args.iter().map(String::as_str).collect::<Vec<_>>());
-            if nextest && ci {
-                report_failed_tests(root);
-            }
-            result
-        }
+        Step::Test => run_test_step(root, fast, draft),
         Step::Doctest => util::cargo(root, &DOCTEST_ARGS),
         Step::Features => features::run(root),
+        Step::TestLayout => test_discipline::layout(root),
+        Step::Flaky => test_discipline::flaky(root),
+        Step::TestReport => test_discipline::report(root),
     }
 }
 
+fn run_test_step(root: &Path, fast: bool, draft: bool) -> Result<(), String> {
+    let packages = if draft {
+        match changed::crates_since_first_parent(root)? {
+            Some(p) if p.is_empty() => {
+                eprintln!("test: no crate changed from the PR base; skipping");
+                return Ok(());
+            }
+            other => other,
+        }
+    } else if fast {
+        match changed::crates(root)? {
+            Some(p) if p.is_empty() => {
+                eprintln!("test: no crate changed since the merge base; skipping");
+                return Ok(());
+            }
+            other => other,
+        }
+    } else {
+        None
+    };
+    let nextest = tool_policy("cargo-nextest", util::cargo_has("nextest"), util::in_ci())?;
+    let ci = util::in_ci();
+    let args = test_args(nextest, ci, packages.as_deref(), draft);
+    let started = Instant::now();
+    let result = util::cargo_test_hermetic(
+        root,
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        !draft,
+    );
+    if nextest && ci {
+        let process_wall_time = started.elapsed();
+        report_failed_tests(root);
+        match junit_wall_time(root) {
+            Some(junit_wall_time) => {
+                report_test_wall_time(junit_wall_time, process_wall_time);
+                if is_linux_ci() && linux_wall_time_exceeded(junit_wall_time) && result.is_ok() {
+                    return Err(format!(
+                        "QUAL-042: Linux nextest JUnit wall time {:.1}s exceeded the 120s budget",
+                        junit_wall_time.as_secs_f64()
+                    ));
+                }
+            }
+            None if result.is_ok() => {
+                return Err("QUAL-042: nextest JUnit report has no root testsuites time".into());
+            }
+            None => {
+                append_step_summary(
+                    "### Nextest wall time\n\nJUnit root `testsuites@time` was unavailable.\n\n",
+                );
+            }
+        }
+    }
+    result
+}
+
+/// Reads nextest's root suite wall time. Per-testcase `time` values are parallel elapsed times
+/// and must not be summed to measure suite wall time.
+pub(crate) fn junit_wall_time(root: &Path) -> Option<Duration> {
+    let xml = std::fs::read_to_string(root.join(JUNIT_PATH)).ok()?;
+    junit_wall_time_from_xml(&xml)
+}
+
+fn junit_wall_time_from_xml(xml: &str) -> Option<Duration> {
+    let header = xml.split_once("<testsuites")?.1.split_once('>')?.0;
+    let value = header.split(" time=\"").nth(1)?.split_once('"')?.0;
+    let seconds = value.parse::<f64>().ok()?;
+    seconds.is_finite().then_some(())?;
+    Duration::try_from_secs_f64(seconds).ok()
+}
+
+/// Reports nextest's root JUnit wall time and the outer process timer for comparison.
+fn report_test_wall_time(junit_wall_time: Duration, process_wall_time: Duration) {
+    let seconds = junit_wall_time.as_secs_f64();
+    let budget = if is_linux_ci() {
+        format!(
+            " (QUAL-042 budget: <120s; {})",
+            if junit_wall_time < LINUX_NEXTEST_WALL_BUDGET {
+                "pass"
+            } else {
+                "over budget"
+            }
+        )
+    } else {
+        String::new()
+    };
+    let process_seconds = process_wall_time.as_secs_f64();
+    let md = format!(
+        "### Nextest wall time\n\nJUnit root `testsuites@time`: **{seconds:.3}s**{budget}.\nMeasured outer process time: {process_seconds:.3}s. Testcase durations are not summed.\n\n"
+    );
+    append_step_summary(&md);
+    eprintln!(
+        "nextest JUnit wall time: {seconds:.3}s{budget}; outer process: {process_seconds:.3}s"
+    );
+}
+
+fn is_linux_ci() -> bool {
+    util::in_ci() && std::env::var("RUNNER_OS").is_ok_and(|os| os == "Linux")
+}
+
+fn linux_wall_time_exceeded(wall_time: Duration) -> bool {
+    wall_time >= LINUX_NEXTEST_WALL_BUDGET
+}
+
 /// `cargo test --doc` arguments; every doctest runs even after one fails.
-pub const DOCTEST_ARGS: [&str; 5] = ["test", "--doc", "--workspace", "--locked", "--no-fail-fast"];
+pub(crate) const DOCTEST_ARGS: [&str; 5] =
+    ["test", "--doc", "--workspace", "--locked", "--no-fail-fast"];
 
 /// `cargo clippy` arguments, for the host or for a cross `target`. `--keep-going` checks
 /// every crate it can even after one has errors.
-pub fn clippy_args(target: Option<&str>) -> Vec<&str> {
+pub(crate) fn clippy_args(target: Option<&str>) -> Vec<&str> {
     let mut args = vec!["clippy", "--workspace", "--keep-going"];
     if let Some(target) = target {
         for krate in WINDOWS_CROSS_EXCLUDED {
@@ -398,7 +593,12 @@ pub fn clippy_args(target: Option<&str>) -> Vec<&str> {
 /// The test command, which runs every test even after one fails (`--no-fail-fast`).
 /// `packages` limits it to those crates (`--fast`); CI uses the `ci` nextest profile
 /// (JUnit report).
-pub fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<String> {
+pub(crate) fn test_args(
+    nextest: bool,
+    ci: bool,
+    packages: Option<&[String]>,
+    unit_only: bool,
+) -> Vec<String> {
     let mut args: Vec<String> = if nextest {
         vec!["nextest".into(), "run".into()]
     } else {
@@ -412,11 +612,54 @@ pub fn test_args(nextest: bool, ci: bool, packages: Option<&[String]>) -> Vec<St
         }
         None => args.push("--workspace".into()),
     }
+    if unit_only {
+        if nextest {
+            args.extend(["--filter-expr".into(), "kind(lib) | kind(bin)".into()]);
+        } else {
+            args.extend(["--lib".into(), "--bins".into()]);
+        }
+    }
     args.extend(["--locked".into(), "--no-fail-fast".into()]);
     if nextest && ci {
         args.extend(["--profile".into(), "ci".into()]);
     }
     args
+}
+
+#[cfg(test)]
+mod draft_test_args_tests {
+    use super::test_args;
+
+    #[test]
+    fn qual_053_draft_nextest_selects_only_unit_test_kinds() {
+        let packages = ["example".to_string()];
+        let args = test_args(true, true, Some(&packages), true);
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--filter-expr", "kind(lib) | kind(bin)"])
+        );
+        assert!(args.contains(&"-p".into()));
+        assert!(args.contains(&"example".into()));
+        assert!(args.contains(&"--no-fail-fast".into()));
+    }
+
+    #[test]
+    fn qual_053_draft_cargo_fallback_selects_only_unit_targets() {
+        let packages = ["example".to_string()];
+        let args = test_args(false, false, Some(&packages), true);
+        assert!(args.contains(&"--lib".into()));
+        assert!(args.contains(&"--bins".into()));
+        assert!(!args.contains(&"--test".into()));
+    }
+
+    #[test]
+    fn qual_053_regular_and_pre_push_tests_keep_full_target_selection() {
+        let packages = ["example".to_string()];
+        let nextest = test_args(true, true, Some(&packages), false);
+        assert!(!nextest.iter().any(|arg| arg == "--filter-expr"));
+        let cargo = test_args(false, false, Some(&packages), false);
+        assert!(!cargo.iter().any(|arg| arg == "--lib" || arg == "--bins"));
+    }
 }
 
 /// Decides whether to use an optional tool. Missing locally: warn and fall back.
@@ -440,208 +683,4 @@ fn tool_policy(tool: &str, installed: bool, ci: bool) -> Result<bool, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
-    }
-
-    fn names(steps: &[Step]) -> Vec<&'static str> {
-        steps.iter().map(|s| s.name()).collect()
-    }
-
-    #[test]
-    fn steps_run_in_the_documented_order() {
-        assert_eq!(
-            names(&STEPS),
-            [
-                "build-env",
-                "ci-policy",
-                "fmt",
-                "lint-size",
-                "layering",
-                "clippy",
-                "clippy-windows",
-                "deny",
-                "test",
-                "doctest",
-                "features",
-            ]
-        );
-    }
-
-    #[test]
-    fn qual_043_doctests_run_after_the_tests() {
-        let pos = |s| STEPS.iter().position(|x| *x == s).unwrap();
-        assert_eq!(pos(Step::Doctest), pos(Step::Test) + 1);
-    }
-
-    #[test]
-    fn qual_051_only_and_skip_select_steps_in_gate_order() {
-        let opts = Options::parse(&args(&["--only", "test,fmt", "--only", "deny"])).unwrap();
-        assert_eq!(names(&opts.selected()), ["fmt", "deny", "test"]);
-        let opts = Options::parse(&args(&["--skip", "test,doctest,features"])).unwrap();
-        assert_eq!(opts.selected().len(), STEPS.len() - 3);
-        assert!(Options::parse(&args(&["--only", "nope"])).is_err());
-        assert!(Options::parse(&args(&["--only"])).is_err());
-        assert!(Options::parse(&args(&["--bogus"])).is_err());
-    }
-
-    #[test]
-    fn qual_051_fast_is_the_pre_push_subset() {
-        let opts = Options::parse(&args(&["--fast", "--list"])).unwrap();
-        assert!(opts.list);
-        assert_eq!(
-            names(&opts.selected()),
-            [
-                "build-env",
-                "ci-policy",
-                "fmt",
-                "lint-size",
-                "layering",
-                "clippy",
-                "test"
-            ]
-        );
-    }
-
-    #[test]
-    fn qual_051_deny_hides_the_inclusion_graph() {
-        assert_eq!(DENY_ARGS, ["deny", "check", "--hide-inclusion-graph"]);
-    }
-
-    #[test]
-    fn qual_054_windows_clippy_covers_the_headless_crates() {
-        let a = clippy_args(Some(WINDOWS_TARGET));
-        let joined = a.join(" ");
-        assert!(joined.starts_with(
-            "clippy --workspace --keep-going --exclude sorcar-ui --exclude sorcar-app"
-        ));
-        assert!(joined.contains("--target x86_64-pc-windows-gnu"));
-        assert!(joined.ends_with("-- -D warnings"));
-        assert!(!clippy_args(None).contains(&"--target"));
-    }
-
-    #[test]
-    fn qual_040_ci_uses_the_ci_nextest_profile() {
-        assert_eq!(
-            test_args(true, true, None).join(" "),
-            "nextest run --workspace --locked --no-fail-fast --profile ci"
-        );
-        assert_eq!(
-            test_args(true, false, Some(&["xtask".to_string()])).join(" "),
-            "nextest run -p xtask --locked --no-fail-fast"
-        );
-        assert_eq!(
-            test_args(false, true, None).join(" "),
-            "test --workspace --locked --no-fail-fast"
-        );
-    }
-
-    fn step_result(fail: &[Step]) -> impl FnMut(Step) -> Result<(), String> {
-        let fail = fail.to_vec();
-        move |s| {
-            if fail.contains(&s) {
-                Err(format!("{} broke", s.name()))
-            } else {
-                Ok(())
-            }
-        }
-    }
-
-    #[test]
-    fn qual_055_every_step_runs_after_a_failure() {
-        let mut ran = Vec::new();
-        let mut fail = step_result(&[Step::Fmt, Step::Test]);
-        let outcomes = run_all(&STEPS, |s| {
-            ran.push(s);
-            fail(s)
-        });
-        assert_eq!(ran, STEPS);
-        assert_eq!(failed_steps(&outcomes), ["fmt", "test"]);
-    }
-
-    #[test]
-    fn qual_055_fast_also_runs_every_step() {
-        let steps = Options::parse(&args(&["--fast"])).unwrap().selected();
-        let outcomes = run_all(&steps, step_result(&[Step::BuildEnv]));
-        assert_eq!(outcomes.len(), FAST_STEPS.len());
-        assert_eq!(failed_steps(&outcomes), ["build-env"]);
-    }
-
-    #[test]
-    fn qual_055_summary_lists_every_failed_step() {
-        let outcomes = run_all(
-            &[Step::Fmt, Step::Clippy, Step::Deny],
-            step_result(&[Step::Fmt, Step::Deny]),
-        );
-        let text = summary(&outcomes);
-        assert!(text.contains("FAIL  fmt"), "{text}");
-        assert!(text.contains("fmt broke"), "{text}");
-        assert!(text.contains("ok    clippy"), "{text}");
-        assert!(
-            text.ends_with("gate failed: 2 of 3 steps failed: fmt, deny\n"),
-            "{text}"
-        );
-        let passed = summary(&run_all(&[Step::Fmt], step_result(&[])));
-        assert!(passed.ends_with("gate passed\n"), "{passed}");
-    }
-
-    #[test]
-    fn qual_055_tests_and_doctests_do_not_fail_fast() {
-        assert!(test_args(true, false, None).contains(&"--no-fail-fast".to_string()));
-        assert!(test_args(false, false, None).contains(&"--no-fail-fast".to_string()));
-        assert!(DOCTEST_ARGS.contains(&"--no-fail-fast"));
-        assert!(clippy_args(None).contains(&"--keep-going"));
-    }
-
-    #[test]
-    fn qual_055_junit_failures_lists_failed_and_errored_tests_only() {
-        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="nextest-run" tests="5" failures="1" errors="1">
-  <testsuite name="sorcar-core" tests="2">
-    <testcase name="store::tests::ok" classname="sorcar-core" time="0.01"/>
-    <testcase name="store::tests::ws_&lt;010&gt;" classname="sorcar-core" time="0.01">
-      <failure type="test failure">assertion failed</failure>
-      <system-out>out</system-out>
-    </testcase>
-  </testsuite>
-  <testsuite name="sorcar-cli::terminal_e2e" tests="3">
-    <testcase name="cli_012" classname="sorcar-cli::terminal_e2e" time="15.6">
-      <error type="timeout"/>
-    </testcase>
-    <testcase name="flaky_passed" classname="sorcar-cli::terminal_e2e" time="1.0">
-      <flakyFailure type="test failure">first try</flakyFailure>
-    </testcase>
-    <testcase name="plain" classname="sorcar-cli::terminal_e2e" time="1.0">
-      <system-out>failure text in output</system-out>
-    </testcase>
-  </testsuite>
-</testsuites>"#;
-        assert_eq!(
-            junit_failures(xml),
-            [
-                "sorcar-core store::tests::ws_<010>",
-                "sorcar-cli::terminal_e2e cli_012"
-            ]
-        );
-        assert!(junit_failures("").is_empty());
-    }
-
-    #[test]
-    fn installed_tool_is_used() {
-        assert_eq!(tool_policy("cargo-deny", true, false), Ok(true));
-        assert_eq!(tool_policy("cargo-deny", true, true), Ok(true));
-    }
-
-    #[test]
-    fn missing_tool_is_skipped_locally() {
-        assert_eq!(tool_policy("cargo-deny", false, false), Ok(false));
-    }
-
-    #[test]
-    fn missing_tool_fails_in_ci() {
-        assert!(tool_policy("cargo-nextest", false, true).is_err());
-    }
-}
+mod tests;

@@ -1,25 +1,41 @@
 //! Repository automation. `cargo xtask ci` is the single gate, run the same way locally and in CI.
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "command-line output goes to stdout")]
 
+mod allow_attrs;
+mod allowlist;
 mod build_env;
 mod changed;
 mod ci;
 mod clean;
 mod commit_lint;
+#[cfg(test)]
+mod deny_ignore;
+mod doc_refs;
+mod dup_types;
 mod features;
 mod hooks;
 mod layering;
 mod lint_size;
+mod manifest;
 mod policy;
 mod release;
+mod rules;
+mod scan;
+mod spawn;
+mod sql;
+mod test_discipline;
 mod timer;
+mod typed_ids;
+mod ui;
+mod ui_runtime;
 mod util;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cargo xtask <ci [--fast] [--list] [--only a,b] [--skip a,b]|\
-                     ci-policy|features|lint-size|layering|build-env|install-hooks|\
+                     ci-policy|features|test-report|lint-size|layering|theme|components|dup-types|typed-ids|spawn|sql|\
+                     allow-attrs|manifest|doc-refs|rules|build-env|install-hooks|\
                      clean-builds [--dry-run] [--idle-hours N] [--cap-gb N] [--repo PATH]|\
                      install-cleanup-timer|commit-lint <file>|commit-lint --message <text>|\
                      release-check [--config] [--tag vX.Y.Z]|\
@@ -32,8 +48,19 @@ fn main() -> ExitCode {
         Some("ci") => ci::run(&root, &args[1..]),
         Some("ci-policy") => policy::run(&root),
         Some("features") => features::run(&root),
+        Some("test-report") => test_discipline::report(&root),
         Some("lint-size") => lint_size::run(&root),
         Some("layering") => layering::run(&root),
+        Some("theme") => ui::theme(&root),
+        Some("components") => ui::components(&root),
+        Some("dup-types") => dup_types::run(&root),
+        Some("typed-ids") => typed_ids::run(&root),
+        Some("spawn") => spawn::run(&root),
+        Some("sql") => sql::run(&root),
+        Some("allow-attrs") => allow_attrs::run(&root),
+        Some("manifest") => manifest::run(&root),
+        Some("doc-refs") => doc_refs::run(&root),
+        Some("rules") => rules::run(&root),
         Some("build-env") => build_env::run(&root),
         Some("install-hooks") => hooks::install(&root),
         Some("clean-builds") => clean::run(&root, &args[1..]),

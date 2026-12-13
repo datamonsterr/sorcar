@@ -5,12 +5,6 @@ mod render;
 mod tests;
 pub use render::*;
 
-pub(super) const BACKGROUND: u32 = 0x1e1e1e;
-pub(super) const FOREGROUND: u32 = 0xd4d4d4;
-pub(super) const MUTED: u32 = 0x858585;
-pub(super) const ACCENT: u32 = 0x569cd6;
-pub(super) const ERROR: u32 = 0xf48771;
-
 use std::ops::Range;
 
 use gpui::{
@@ -18,10 +12,7 @@ use gpui::{
     KeyBinding, UTF16Selection, Window, actions,
 };
 
-use crate::model::{
-    editor::{Document, OpenResult, Position, TextRange},
-    highlight,
-};
+use crate::model::editor::{Document, OpenResult, Position, TextRange};
 
 actions!(
     sorcar_editor,
@@ -54,10 +45,15 @@ actions!(
 );
 
 /// Open a text document as a GPUI editor entity.
-pub fn open(path: impl AsRef<std::path::Path>, cx: &mut App) -> Result<Entity<EditorView>, String> {
-    match Document::open(path).map_err(|error| error.to_string())? {
+pub fn open(
+    path: impl AsRef<std::path::Path>,
+    cx: &mut App,
+) -> Result<Entity<EditorView>, crate::model::editor::EditorError> {
+    use crate::model::editor::EditorError;
+
+    match Document::open(path)? {
         OpenResult::Opened(document) => Ok(cx.new(|cx| EditorView::new(*document, cx))),
-        OpenResult::Binary { size } => Err(format!("Binary file ({size} bytes)")),
+        OpenResult::Binary { size } => Err(EditorError::Binary { size }),
     }
 }
 
@@ -131,6 +127,10 @@ pub struct EditorView {
     pub(super) compare_texts: Option<(String, String)>,
 }
 
+pub(crate) struct DocumentSaved;
+
+impl gpui::EventEmitter<DocumentSaved> for EditorView {}
+
 impl EditorView {
     /// Create an editor around an already opened document.
     pub fn new(mut document: Document, cx: &mut Context<Self>) -> Self {
@@ -185,7 +185,13 @@ impl EditorView {
 
     /// Save explicitly and refresh the dirty title state.
     pub fn save(&mut self, cx: &mut Context<Self>) {
-        self.last_error = self.document.save().err().map(|error| error.to_string());
+        self.last_error = match self.document.save() {
+            Ok(()) => {
+                cx.emit(DocumentSaved);
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        };
         cx.notify();
     }
 
@@ -391,18 +397,6 @@ impl EntityInputHandler for EditorView {
     }
 }
 
-pub(super) fn color_for(kind: highlight::TokenKind) -> u32 {
-    match kind {
-        highlight::TokenKind::Keyword => 0xc586c0,
-        highlight::TokenKind::String => 0xce9178,
-        highlight::TokenKind::Number => 0xb5cea8,
-        highlight::TokenKind::Comment => 0x6a9955,
-        highlight::TokenKind::Type => 0x4ec9b0,
-        highlight::TokenKind::Heading => 0x569cd6,
-        highlight::TokenKind::Text => FOREGROUND,
-        highlight::TokenKind::Punctuation => 0xd4d4d4,
-    }
-}
 fn offset_from_utf16(text: &str, offset: usize) -> usize {
     let mut units = 0;
     for (byte, ch) in text.char_indices() {

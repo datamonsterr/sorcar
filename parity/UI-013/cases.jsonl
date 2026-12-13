@@ -1,0 +1,2 @@
+{"fn":"scoreEntry","args":["term font","Terminal font size",[]],"ok":100,"post":true,"from":{"source":"inputs","file":"parity/UI-013/inputs.jsonl"},"unit":".sorcar-parity/UI-013/driver.ts"}
+{"fn":"scoreEntry","args":["thème","Theme",[]],"ok":700,"post":true,"from":{"source":"inputs","file":"parity/UI-013/inputs.jsonl"},"unit":".sorcar-parity/UI-013/driver.ts"}

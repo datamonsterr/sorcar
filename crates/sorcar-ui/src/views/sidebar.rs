@@ -2,10 +2,17 @@
 use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
 
 use crate::model::shell::sidebar::StatusGlyph;
-use crate::model::shell::theme::Palette;
 use crate::views::shell::{RightSidebarTab, Shell, SidebarPrompt};
+use sorcar_ui_kit::{
+    Button, ButtonStyle, Dialog, ListRow,
+    theme::{Appearance, Palette, ThemeMode, resolve},
+};
 
 /// Renders the interactive left workspace sidebar wired to [`Shell`].
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub(crate) fn render_left_sidebar(
     shell: &Shell,
     theme: &Palette,
@@ -119,23 +126,9 @@ pub(crate) fn render_left_sidebar(
                 }
             );
 
-            let mut row_view = div()
-                .id(SharedString::from(format!(
-                    "ws-row-el-{}",
-                    row.workspace.id.as_str()
-                )))
-                .debug_selector(move || row_selector.clone())
-                .flex()
-                .items_center()
+            let mut row_view = ListRow::render(row_selector, row.active, theme)
                 .justify_between()
-                .px_2()
-                .py_1()
                 .cursor_pointer()
-                .bg(rgb(if row.active {
-                    theme.selection
-                } else {
-                    theme.panel
-                }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.select_workspace(&ws_id, cx);
                 }))
@@ -177,28 +170,20 @@ fn render_sidebar_prompt(
     match shell.sidebar_prompt() {
         SidebarPrompt::None => None,
         SidebarPrompt::AddProject => Some(
-            div()
-                .flex()
-                .flex_col()
+            Dialog::render("sidebar-prompt", theme)
                 .gap_1()
                 .p_2()
                 .bg(rgb(theme.bg))
-                .border_1()
-                .border_color(rgb(theme.border))
                 .child("Add project path:")
                 .child(shell.render_prompt_input())
                 .child(prompt_buttons("Add", theme, cx))
                 .into_any_element(),
         ),
         SidebarPrompt::NewWorkspace(_) => Some(
-            div()
-                .flex()
-                .flex_col()
+            Dialog::render("sidebar-prompt", theme)
                 .gap_1()
                 .p_2()
                 .bg(rgb(theme.bg))
-                .border_1()
-                .border_color(rgb(theme.border))
                 .child("New workspace name:")
                 .child(shell.render_prompt_input())
                 .child(prompt_buttons("Create", theme, cx))
@@ -207,13 +192,10 @@ fn render_sidebar_prompt(
         SidebarPrompt::ConfirmRemoveWorkspace(ws_id) => {
             let confirm_id = ws_id.clone();
             Some(
-                div()
-                    .flex()
-                    .flex_col()
+                Dialog::render("sidebar-prompt", theme)
                     .gap_1()
                     .p_2()
                     .bg(rgb(theme.bg))
-                    .border_1()
                     .border_color(rgb(theme.removed))
                     .child(format!("Remove workspace {}?", ws_id.as_str()))
                     .child(
@@ -221,44 +203,42 @@ fn render_sidebar_prompt(
                             .flex()
                             .gap_2()
                             .child(
-                                div()
-                                    .id("confirm-remove-ws")
-                                    .debug_selector(|| "confirm-remove-ws".to_owned())
-                                    .px_2()
-                                    .py_1()
-                                    .bg(rgb(theme.removed))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let _ = this.remove_workspace(&confirm_id, false, cx);
+                                Button::render(
+                                    "confirm-remove-ws",
+                                    "Remove",
+                                    ButtonStyle::Accent,
+                                    theme,
+                                )
+                                .bg(rgb(theme.removed))
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        let _ = this.remove_workspace(&confirm_id, false, cx); // ignore: the shell displays the failure
                                         this.dismiss_sidebar_prompt(cx);
-                                    }))
-                                    .child("Remove"),
+                                    },
+                                )),
                             )
                             .child(
-                                div()
-                                    .id("cancel-remove-ws")
-                                    .px_2()
-                                    .py_1()
-                                    .bg(rgb(theme.panel))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                Button::render(
+                                    "cancel-remove-ws",
+                                    "Cancel",
+                                    ButtonStyle::Secondary,
+                                    theme,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         this.dismiss_sidebar_prompt(cx);
-                                    }))
-                                    .child("Cancel"),
+                                    },
+                                )),
                             ),
                     )
                     .into_any_element(),
             )
         }
         SidebarPrompt::RenameFile(path) => Some(
-            div()
-                .flex()
-                .flex_col()
+            Dialog::render("sidebar-prompt", theme)
                 .gap_1()
                 .p_2()
                 .bg(rgb(theme.bg))
-                .border_1()
-                .border_color(rgb(theme.border))
                 .child(format!(
                     "Rename {}:",
                     path.file_name().and_then(|n| n.to_str()).unwrap_or("")
@@ -268,14 +248,10 @@ fn render_sidebar_prompt(
                 .into_any_element(),
         ),
         SidebarPrompt::NewFile => Some(
-            div()
-                .flex()
-                .flex_col()
+            Dialog::render("sidebar-prompt", theme)
                 .gap_1()
                 .p_2()
                 .bg(rgb(theme.bg))
-                .border_1()
-                .border_color(rgb(theme.border))
                 .child("New file relative path:")
                 .child(shell.render_prompt_input())
                 .child(prompt_buttons("Create", theme, cx))
@@ -293,29 +269,22 @@ fn prompt_buttons(
         .flex()
         .gap_2()
         .child(
-            div()
-                .id("sidebar-prompt-confirm")
-                .px_2()
-                .py_1()
-                .bg(rgb(theme.accent))
-                .text_color(rgb(0xffffff))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.submit_sidebar_prompt(cx);
-                }))
-                .child(confirm_label),
+            Button::render(
+                "sidebar-prompt-confirm",
+                confirm_label,
+                ButtonStyle::Accent,
+                theme,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.submit_sidebar_prompt(cx))),
         )
         .child(
-            div()
-                .id("sidebar-prompt-cancel")
-                .px_2()
-                .py_1()
-                .bg(rgb(theme.panel))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.dismiss_sidebar_prompt(cx);
-                }))
-                .child("Cancel"),
+            Button::render(
+                "sidebar-prompt-cancel",
+                "Cancel",
+                ButtonStyle::Secondary,
+                theme,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.dismiss_sidebar_prompt(cx))),
         )
         .into_any_element()
 }
@@ -448,15 +417,8 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
         let selector = format!("explorer-entry-{rel}");
         let is_dir = entry.is_directory;
         let full_path = root.as_ref().map(|r| r.join(&entry.path));
-        let click_path = full_path.clone();
-        let rename_path = full_path.clone();
-        let delete_path = full_path.clone();
         let prefix = if is_dir { "▸ " } else { "  " };
-        let mut row = div()
-            .id(SharedString::from(format!("exp-el-{rel}")))
-            .debug_selector(move || selector.clone())
-            .flex()
-            .items_center()
+        let mut row = ListRow::render(selector, false, theme)
             .justify_between()
             .px_1()
             .py_1()
@@ -468,47 +430,17 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
             }))
             .child(format!("{prefix}{}", entry.path));
 
-        if !is_dir && let Some(path) = click_path {
-            row = row.on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
-                let preview = event.click_count() < 2;
-                let _ = this.open_file(&path, preview, cx);
-            }));
-            if let (Some(rpath), Some(dpath)) = (rename_path, delete_path) {
-                let ren_sel = format!("explorer-rename-{rel}");
-                let del_sel = format!("explorer-delete-{rel}");
-                row = row.child(
-                    div()
-                        .flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("exp-ren-{rel}")))
-                                .debug_selector(move || ren_sel.clone())
-                                .px_1()
-                                .text_color(rgb(theme.muted_text))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.open_sidebar_prompt(
-                                        SidebarPrompt::RenameFile(rpath.clone()),
-                                        cx,
-                                    );
-                                }))
-                                .child("R"),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("exp-del-{rel}")))
-                                .debug_selector(move || del_sel.clone())
-                                .px_1()
-                                .text_color(rgb(theme.removed))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    let _ = this.delete_file(&dpath, cx);
-                                }))
-                                .child("×"),
-                        ),
-                );
-            }
+        if !is_dir && let Some(path) = full_path {
+            let click_path = path.clone();
+            row = row
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                    let preview = event.click_count() < 2;
+                    if let Err(error) = this.open_file(&click_path, preview, cx) {
+                        this.inline_message = Some(error.to_string());
+                        cx.notify();
+                    }
+                }))
+                .child(render_file_actions(&rel, path, theme, cx));
         }
         list = list.child(row);
     }
@@ -516,14 +448,56 @@ fn render_explorer(shell: &Shell, theme: &Palette, cx: &mut Context<Shell>) -> A
     list.into_any_element()
 }
 
+fn render_file_actions(
+    relative: &str,
+    path: std::path::PathBuf,
+    theme: &Palette,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement {
+    let rename_path = path.clone();
+    let rename_selector = format!("explorer-rename-{relative}");
+    let delete_selector = format!("explorer-delete-{relative}");
+    div()
+        .flex()
+        .gap_1()
+        .child(
+            div()
+                .id(SharedString::from(format!("exp-ren-{relative}")))
+                .debug_selector(move || rename_selector.clone())
+                .px_1()
+                .text_color(rgb(theme.muted_text))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_sidebar_prompt(SidebarPrompt::RenameFile(rename_path.clone()), cx);
+                }))
+                .child("R"),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("exp-del-{relative}")))
+                .debug_selector(move || delete_selector.clone())
+                .px_1()
+                .text_color(rgb(theme.removed))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Err(error) = this.delete_file(&path, cx) {
+                        this.inline_message = Some(error.to_string());
+                        cx.notify();
+                    }
+                }))
+                .child("×"),
+        )
+}
+
 /// Renders the static workspace sidebar placeholder.
 pub fn left_sidebar() -> AnyElement {
+    let theme = resolve(ThemeMode::Dark, Appearance::Dark);
     div()
         .w(px(220.0))
         .flex()
         .flex_col()
         .p_3()
-        .bg(rgb(0x252526))
+        .bg(rgb(theme.panel))
         .child("WORKSPACES")
         .child(div().py_2().child("+ Add Project"))
         .into_any_element()
@@ -531,12 +505,13 @@ pub fn left_sidebar() -> AnyElement {
 
 /// Renders the static right sidebar placeholder.
 pub fn right_sidebar() -> AnyElement {
+    let theme = resolve(ThemeMode::Dark, Appearance::Dark);
     div()
         .w(px(240.0))
         .flex()
         .flex_col()
         .p_3()
-        .bg(rgb(0x252526))
+        .bg(rgb(theme.panel))
         .child("EXPLORER")
         .child("SOURCE CONTROL")
         .into_any_element()

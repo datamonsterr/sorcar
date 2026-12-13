@@ -12,8 +12,34 @@ pub struct DiffLineStats {
     pub removed: usize,
 }
 
+/// Applies Orca's added/deleted file fast paths, then compares line multiplicities.
+pub fn compute_line_stats_with_status(
+    original: &str,
+    modified: &str,
+    status: &str,
+) -> DiffLineStats {
+    if status == "added" {
+        return DiffLineStats {
+            added: logical_lines(modified).count(),
+            removed: 0,
+        };
+    }
+    if status == "deleted" {
+        return DiffLineStats {
+            added: 0,
+            removed: logical_lines(original).count(),
+        };
+    }
+    compute_modified_line_stats(original, modified)
+}
+
+/// Production line-stat API; status-aware counts match Orca for added and deleted files.
+pub fn compute_line_stats(original: &str, modified: &str, status: &str) -> DiffLineStats {
+    compute_line_stats_with_status(original, modified, status)
+}
+
 /// Counts line multiplicity differences, ignoring CR characters before line endings.
-pub fn compute_line_stats(original: &str, modified: &str) -> DiffLineStats {
+fn compute_modified_line_stats(original: &str, modified: &str) -> DiffLineStats {
     let mut counts = std::collections::HashMap::<&str, isize>::new();
     let mut removed = 0usize;
     for line in logical_lines(original) {

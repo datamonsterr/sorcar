@@ -23,9 +23,9 @@ fn setup() -> (Orch, FakeBackend) {
 
 fn ev(so_run: &str, kind: &str, data: serde_json::Value) -> SoEvent {
     SoEvent {
-        id: format!("ev_{}", uuid::Uuid::new_v4().simple()),
+        id: format!("ev_{}", uuid::Uuid::new_v4().simple()).into(),
         session_id: "so_sess_1".into(),
-        run_id: Some(so_run.to_string()),
+        run_id: Some(so_run.into()),
         ts_ms: 1,
         kind: SoEventKind::from_wire(kind),
         data,
@@ -84,6 +84,10 @@ async fn orch_board_empty_run_has_all_columns_in_order() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 async fn orch_board_columns_place_tasks_and_deps_with_statuses() {
     let (o, _) = setup();
     let run = o
@@ -257,6 +261,10 @@ async fn orch_board_columns_place_tasks_and_deps_with_statuses() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 async fn orch_board_live_dispatch_metadata_and_badges() {
     let (o, fake) = setup();
     let run = o

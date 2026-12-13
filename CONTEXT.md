@@ -6,7 +6,7 @@ Rules are enforced by CI (`cargo xtask ci`), not by prose. If a rule matters, it
 
 ## Terms
 
-- **Orca**: the TypeScript/Electron app being ported. Reference clone: `~/dev/sorcar/refs/orca` (read-only).
+- **Orca**: the TypeScript/Electron app being ported. Reference clone: `~/dev/sorcar/refs/orca` (read-only). <!-- not a rule -->
 - **SO**: the multi-account delegation engine. Reference clone: `~/dev/sorcar/refs/so`. sorcar talks to the per-user `so daemon` through `so_supervisor::SupervisorClient` (git dependency), never by embedding a second supervisor.
 - **rust-anything**: parity tool (`~/dev/sorcar/refs/rust-anything`). Used for oracle recording of headless pure-logic units ported from Orca.
 - **Feature**: a user-visible behaviour with an ID such as `WS-001`, listed in `features/*.toml`. Every feature needs at least one passing test whose name starts with the lowercase ID (`ws_001_...`). `cargo xtask features` enforces this.

@@ -6,13 +6,14 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use sorcar_core::{DispatchId, RequestId, TaskId};
 
 use crate::backend::{SoBackend, SoIsolation, SoSession, SpawnSpec};
 use crate::dag::{self, NewTask};
 use crate::deps_flag::parse_deps_flag;
 use crate::engine::state::{get_dispatch, get_task};
 use crate::engine::types::{DispatchReceipt, WorkerList, WorkerListInput, WorkerStartInput};
-use crate::engine::{Orchestrator, resolve_run, so_error};
+use crate::engine::{Orchestrator, non_blank_id, resolve_run, so_error};
 use crate::error::{OrchError, Result, codes};
 use crate::listing::validate_limit;
 use crate::model::{
@@ -22,7 +23,7 @@ use crate::preamble::{PreambleParams, worker_prompt};
 use crate::store::{OrchStore, RequestRecord};
 
 /// Default `worker-list --limit`.
-pub const WORKER_LIST_DEFAULT_LIMIT: usize = 20;
+pub(super) const WORKER_LIST_DEFAULT_LIMIT: usize = 20;
 
 /// Stable hash of a command's parameters without its `requestId` (FNV-1a 64 over canonical JSON
 /// with sorted keys), stored in the idempotency ledger (ORCH-027).
@@ -75,7 +76,7 @@ fn write_canonical(value: &Value, out: &mut String) {
 /// parameters or another command.
 pub(crate) fn replay<R: DeserializeOwned>(
     conn: &Connection,
-    request_id: &str,
+    request_id: &RequestId,
     method: &str,
     hash: &str,
 ) -> Result<Option<R>> {
@@ -95,13 +96,13 @@ pub(crate) fn replay<R: DeserializeOwned>(
 /// Records the receipt of a completed request.
 pub(crate) fn record<R: Serialize>(
     conn: &Connection,
-    request_id: &str,
+    request_id: &RequestId,
     method: &str,
     hash: &str,
     receipt: &R,
 ) -> Result<()> {
     OrchStore::new(conn).put_request(&RequestRecord {
-        request_id: request_id.to_string(),
+        request_id: request_id.clone(),
         method: method.to_string(),
         params_hash: hash.to_string(),
         receipt_json: serde_json::to_string(receipt)?,
@@ -125,8 +126,8 @@ enum Prepared {
 fn prepare_start(
     conn: &Connection,
     input: &WorkerStartInput,
-    request: Option<&(String, String)>,
-    deps: Vec<String>,
+    request: Option<&(RequestId, String)>,
+    deps: Vec<TaskId>,
 ) -> Result<Prepared> {
     if let Some((rid, hash)) = request
         && let Some(receipt) = replay(conn, rid, "worker_start", hash)?
@@ -134,14 +135,14 @@ fn prepare_start(
         return Ok(Prepared::Replay(receipt));
     }
     let store = OrchStore::new(conn);
-    let retry = match non_blank(input.retry_of.as_deref()) {
+    let retry = match non_blank_id(input.retry_of.as_ref()) {
         Some(id) => Some(get_dispatch(conn, &id)?),
         None => None,
     };
-    let task_id = if let Some(id) = non_blank(input.task.as_deref()) {
+    let task_id = if let Some(id) = non_blank_id(input.task.as_ref()) {
         id
     } else if let Some(spec) = input.spec.as_deref().filter(|s| !s.trim().is_empty()) {
-        let run = resolve_run(conn, input.run.as_deref())?;
+        let run = resolve_run(conn, input.run.as_ref())?;
         dag::create_task(
             conn,
             NewTask {
@@ -150,7 +151,7 @@ fn prepare_start(
                 spec: spec.to_string(),
                 display_name: None,
                 deps,
-                parent: non_blank(input.parent.as_deref()),
+                parent: non_blank_id(input.parent.as_ref()),
             },
         )?
         .id
@@ -160,7 +161,7 @@ fn prepare_start(
         return Err(OrchError::invalid("--task or --spec is required"));
     };
     let task = get_task(conn, &task_id)?;
-    if let Some(run) = non_blank(input.run.as_deref())
+    if let Some(run) = non_blank_id(input.run.as_ref())
         && run != task.run_id
     {
         return Err(OrchError::invalid(format!(
@@ -224,6 +225,10 @@ impl<B: SoBackend> Orchestrator<B> {
     /// The whole start is one serialised mutation: the store lock is held from validation
     /// through `spawn_agent` to recording the dispatch, so events for the new run wait for the
     /// dispatch row and two starts cannot both claim the task.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     pub async fn worker_start(&self, input: WorkerStartInput) -> Result<DispatchReceipt> {
         let model = non_blank(input.model.as_deref());
         let effort = non_blank(input.effort.as_deref());
@@ -236,7 +241,7 @@ impl<B: SoBackend> Orchestrator<B> {
                 OrchError::invalid(format!("Invalid --worktree {w}: expected new or current"))
             })?,
         };
-        if non_blank(input.task.as_deref()).is_some()
+        if non_blank_id(input.task.as_ref()).is_some()
             && input.spec.as_deref().is_some_and(|s| !s.trim().is_empty())
         {
             return Err(OrchError::invalid("--task and --spec cannot be combined"));
@@ -245,7 +250,7 @@ impl<B: SoBackend> Orchestrator<B> {
             Some(raw) => parse_deps_flag(raw)?,
             None => Vec::new(),
         };
-        let request = match non_blank(input.request_id.as_deref()) {
+        let request = match non_blank_id(input.request_id.as_ref()) {
             Some(id) => Some((id, params_hash(&input)?)),
             None => None,
         };
@@ -262,7 +267,7 @@ impl<B: SoBackend> Orchestrator<B> {
             run.so_session_id = Some(session.session_id());
             OrchStore::new(guard.conn()).update_run(&run)?;
         }
-        let dispatch_id = new_id(prefix::DISPATCH);
+        let dispatch_id = DispatchId::from(new_id(prefix::DISPATCH));
         let prompt = worker_prompt(
             &PreambleParams {
                 run_id: &run.id,
@@ -345,7 +350,7 @@ impl<B: SoBackend> Orchestrator<B> {
     pub async fn worker_list(&self, input: WorkerListInput) -> Result<WorkerList> {
         let limit = validate_limit(input.limit.unwrap_or(WORKER_LIST_DEFAULT_LIMIT))?;
         self.with_store(|conn| {
-            let run = resolve_run(conn, input.run.as_deref())?;
+            let run = resolve_run(conn, input.run.as_ref())?;
             let mut all = OrchStore::new(conn).list_dispatches_for_run(&run.id)?;
             all.reverse();
             all.truncate(limit);

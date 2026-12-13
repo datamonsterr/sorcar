@@ -1,0 +1,2 @@
+{"fn":"normalizeKeybindingListWithOptions","args":["Mod++K, Ctrl+, , Mod+,, Ctrl+Shift+,"],"ok":["Mod+K","Ctrl+Comma","Mod+Comma","Ctrl+Shift+Comma"],"post":true,"from":{"source":"inputs","file":"parity/UI-007/inputs.jsonl"},"unit":"src/shared/keybindings/normalization.ts"}
+{"fn":"normalizeKeybindingListWithOptions","args":["Mod+K,"],"ok":{"ok":false,"error":"Use a shortcut like Ctrl+Shift+P or Cmd+K.","errorCode":"invalidFormat"},"post":true,"from":{"source":"inputs","file":"parity/UI-007/inputs.jsonl"},"unit":"src/shared/keybindings/normalization.ts"}

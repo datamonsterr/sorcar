@@ -58,6 +58,10 @@ fn engine_res<T>(res: Result<T, OrchError>) -> Result<T, RpcError> {
     res.map_err(map_orch_error)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 pub(crate) fn register_all<B: SoBackend>(
     registry: &mut Registry,
     inner: &Arc<ModuleInner<B>>,
@@ -130,7 +134,7 @@ pub(crate) fn register_all<B: SoBackend>(
         inner,
         "orchestration.convergence",
         |engine, map| async move {
-            let run = opt_string(&map, "run")?;
+            let run = opt_string(&map, "run")?.map(Into::into);
             engine_res(engine.convergence(run).await)
         },
     )?;
@@ -139,7 +143,7 @@ pub(crate) fn register_all<B: SoBackend>(
         inner,
         "orchestration.board",
         |engine, map| async move {
-            let run = opt_string(&map, "run")?;
+            let run = opt_string(&map, "run")?.map(Into::into);
             engine_res(engine.board(run).await)
         },
     )?;

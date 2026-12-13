@@ -1,0 +1,6 @@
+{
+  "feature": "TERM-003",
+  "units": [
+    { "unit": "driver.ts", "exports": ["recordTerminalEnvironment"] }
+  ]
+}

@@ -1,16 +1,20 @@
 //! Embedded runtime lifecycle for the desktop application.
 use sorcar_rpc::profile::Profile;
+use sorcar_runtime::LocalClient;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
+use tokio::runtime::Handle;
 
 /// Thread and shutdown signal for the embedded runtime.
-pub struct EmbeddedRuntime {
+pub(crate) struct EmbeddedRuntime {
+    tokio: Handle,
+    client: LocalClient,
     stop: Sender<()>,
     thread: Option<JoinHandle<()>>,
 }
 impl EmbeddedRuntime {
     /// Starts the runtime on a dedicated thread and Tokio executor.
-    pub fn start(profile: Profile) -> Result<Self, String> {
+    pub(crate) fn start(profile: Profile) -> Result<Self, String> {
         let (ready_tx, ready_rx) = mpsc::channel();
         let (stop, stopped) = mpsc::channel();
         let thread = thread::Builder::new()
@@ -18,11 +22,12 @@ impl EmbeddedRuntime {
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
+                    .worker_threads(2)
                     .build()
                 {
                     Ok(runtime) => runtime,
                     Err(error) => {
-                        let _ = ready_tx.send(Err(error.to_string()));
+                        let _ = ready_tx.send(Err(error.to_string())); // ignore: startup caller already exited
                         return;
                     }
                 };
@@ -35,51 +40,59 @@ impl EmbeddedRuntime {
                 let handle = match started {
                     Ok(handle) => handle,
                     Err(error) => {
-                        let _ = ready_tx.send(Err(error.to_string()));
+                        let _ = ready_tx.send(Err(error.to_string())); // ignore: startup caller already exited
                         return;
                     }
                 };
-                let _ = ready_tx.send(Ok(()));
-                let _ = stopped.recv();
+                let _ = ready_tx.send(Ok((runtime.handle().clone(), handle.local_client()))); // ignore: startup caller already exited
+                let _ = stopped.recv(); // ignore: a disconnected sender also requests shutdown
                 if let Err(error) = runtime.block_on(handle.shutdown()) {
                     eprintln!("sorcar runtime shutdown failed: {error}");
                 }
             })
             .map_err(|error| error.to_string())?;
         match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Self {
+            Ok(Ok((tokio, client))) => Ok(Self {
+                tokio,
+                client,
                 stop,
                 thread: Some(thread),
             }),
             Ok(Err(error)) => {
-                let _ = thread.join();
+                let _ = thread.join(); // ignore: the startup or shutdown outcome is already known
                 Err(error)
             }
             Err(error) => {
-                let _ = thread.join();
+                let _ = thread.join(); // ignore: the startup or shutdown outcome is already known
                 Err(error.to_string())
             }
         }
     }
+    pub(crate) fn tokio(&self) -> &Handle {
+        &self.tokio
+    }
+
+    pub(crate) fn client(&self) -> LocalClient {
+        self.client.clone()
+    }
+
     /// Requests graceful shutdown and joins the runtime thread.
-    pub fn shutdown(mut self) {
-        let _ = self.stop.send(());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+    pub(crate) fn shutdown(self) {
+        drop(self);
     }
 }
 impl Drop for EmbeddedRuntime {
     fn drop(&mut self) {
-        let _ = self.stop.send(());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+        let _ = self.stop.send(()); // ignore: a disconnected receiver has already stopped
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            eprintln!("sorcar runtime thread panicked");
         }
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -99,10 +112,8 @@ mod tests {
         let profile = Profile::at(directory.path());
         let runtime = EmbeddedRuntime::start(profile.clone()).expect("runtime starts");
         let info = sorcar_rpc::discovery::read_live(&profile).expect("live runtime.json");
-        let status = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("tokio")
+        let status = runtime
+            .tokio()
             .block_on(async {
                 let client = sorcar_rpc::client::Client::connect(&info).await?;
                 client.status().await

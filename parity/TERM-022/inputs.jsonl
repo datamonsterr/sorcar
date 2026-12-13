@@ -1,0 +1,8 @@
+{"fn":"recordVtGrid","args":[{"data":"abc\u001b[2;4Hxy","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"abcdef\u001b[1;31mR\u001b[0m\u001b[2K","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"\u001b[38;5;196mI\u001b[48;2;12;34;56mT\u001b[0m","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"\u001b[?1049hALT界🐳\u001b[2;5H!","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"\u001b[?1049hALT\u001b[?1049lmain","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"界🐳é\u001b[1;1H\u001b[K","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"one\r\ntwo\r\nthree\u001b[2;1H\u001b[2X","cols":12,"rows":4}]}
+{"fn":"recordVtGrid","args":[{"data":"\u001b[2;3H\u001b[1mB\u001b[3mD\u001b[0m","cols":12,"rows":4}]}

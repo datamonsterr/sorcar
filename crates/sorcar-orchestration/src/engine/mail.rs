@@ -2,6 +2,7 @@
 
 use rusqlite::Connection;
 use serde_json::json;
+use sorcar_core::{DispatchId, RequestId, RunId};
 use tokio::time::{Instant, timeout_at};
 
 use crate::backend::{SoBackend, SoMessageKind, SoSession};
@@ -14,7 +15,7 @@ use crate::engine::types::{
 };
 use crate::engine::workers::{params_hash, record, replay};
 use crate::engine::{
-    COORDINATOR, Orchestrator, dispatch_handle, resolve_run, so_error, wait_bound,
+    COORDINATOR, Orchestrator, dispatch_handle, non_blank_id, resolve_run, so_error, wait_bound,
 };
 use crate::error::{OrchError, Result, codes};
 use crate::model::{Dispatch, DispatchStatus, Message, MessageType, Priority, Run};
@@ -35,11 +36,11 @@ fn non_blank(value: Option<&str>) -> Option<String> {
 fn sender_dispatch(
     conn: &Connection,
     from: &str,
-    dispatch_id: Option<&str>,
+    dispatch_id: Option<&DispatchId>,
 ) -> Result<Option<Dispatch>> {
     let by_handle = dispatch_handle(from);
-    let by_flag = dispatch_id.map(str::trim).filter(|s| !s.is_empty());
-    if let (Some(h), Some(f)) = (by_handle, by_flag)
+    let by_flag = non_blank_id(dispatch_id);
+    if let (Some(h), Some(f)) = (by_handle.as_ref(), by_flag.as_ref())
         && h != f
     {
         return Err(OrchError::new(
@@ -48,14 +49,14 @@ fn sender_dispatch(
         ));
     }
     match by_flag.or(by_handle) {
-        Some(id) => Ok(Some(get_dispatch(conn, id)?)),
+        Some(id) => Ok(Some(get_dispatch(conn, &id)?)),
         None => Ok(None),
     }
 }
 
 /// The run a message belongs to: `--run`, else the sender's dispatch's run, else the newest.
-fn message_run(conn: &Connection, run: Option<&str>, dispatch: Option<&Dispatch>) -> Result<Run> {
-    let run = match (non_blank(run), dispatch) {
+fn message_run(conn: &Connection, run: Option<&RunId>, dispatch: Option<&Dispatch>) -> Result<Run> {
+    let run = match (non_blank_id(run), dispatch) {
         (Some(r), _) => resolve_run(conn, Some(&r))?,
         (None, Some(d)) => resolve_run(conn, Some(&d.run_id))?,
         (None, None) => resolve_run(conn, None)?,
@@ -84,6 +85,10 @@ impl<B: SoBackend> Orchestrator<B> {
     ///
     /// `worker_done` settles the sender's dispatch and task (ORCH-009); see
     /// `engine::state` for the failure policy. An identical replay is a no-op.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     pub async fn send(&self, input: SendInput) -> Result<SendReceipt> {
         let msg_type = match non_blank(input.msg_type.as_deref()) {
             Some(t) => MessageType::parse(&t)
@@ -118,14 +123,15 @@ impl<B: SoBackend> Orchestrator<B> {
         if subject.trim().is_empty() && body.trim().is_empty() {
             return Err(OrchError::invalid("--subject or --body is required"));
         }
-        let request = match non_blank(input.request_id.as_deref()) {
+        let request = match non_blank_id(input.request_id.as_ref()) {
             Some(id) => Some((id, params_hash(&input)?)),
             None => None,
         };
         let from = non_blank(input.from.as_deref()).unwrap_or_else(|| COORDINATOR.to_string());
         let to = non_blank(input.to.as_deref()).unwrap_or_else(|| COORDINATOR.to_string());
-        if to == "@all" || dispatch_handle(&to).is_some() {
-            return self.send_to_workers(&input, &from, &to, request).await;
+        let target = dispatch_handle(&to);
+        if to == "@all" || target.is_some() {
+            return self.send_to_workers(&input, &from, target, request).await;
         }
 
         let receipt = self
@@ -135,9 +141,9 @@ impl<B: SoBackend> Orchestrator<B> {
                 {
                     return Ok(r);
                 }
-                let dispatch = sender_dispatch(conn, &from, input.dispatch_id.as_deref())?;
-                let run = message_run(conn, input.run.as_deref(), dispatch.as_ref())?;
-                let task_id = non_blank(input.task_id.as_deref())
+                let dispatch = sender_dispatch(conn, &from, input.dispatch_id.as_ref())?;
+                let run = message_run(conn, input.run.as_ref(), dispatch.as_ref())?;
+                let task_id = non_blank_id(input.task_id.as_ref())
                     .or_else(|| dispatch.as_ref().map(|d| d.task_id.clone()));
                 if msg_type == MessageType::WorkerDone {
                     let Some(mut d) = dispatch.clone() else {
@@ -145,7 +151,7 @@ impl<B: SoBackend> Orchestrator<B> {
                             "worker_done requires --dispatch-id or --from dispatch:<id>",
                         ));
                     };
-                    if task_id.as_deref() != Some(d.task_id.as_str()) {
+                    if task_id.as_ref() != Some(&d.task_id) {
                         return Err(OrchError::new(
                             codes::CONFLICT,
                             format!(
@@ -215,8 +221,8 @@ impl<B: SoBackend> Orchestrator<B> {
         &self,
         input: &SendInput,
         from: &str,
-        to: &str,
-        request: Option<(String, String)>,
+        target: Option<DispatchId>,
+        request: Option<(RequestId, String)>,
     ) -> Result<SendReceipt> {
         let (run, targets, replayed) = self
             .with_store(|conn| {
@@ -226,10 +232,12 @@ impl<B: SoBackend> Orchestrator<B> {
                     return Ok((None, Vec::new(), Some(r)));
                 }
                 let sender = dispatch_handle(from)
-                    .map(|id| get_dispatch(conn, id))
+                    .map(|id| get_dispatch(conn, &id))
                     .transpose()?;
-                let targets = if to == "@all" {
-                    let run = message_run(conn, input.run.as_deref(), sender.as_ref())?;
+                let targets = if let Some(id) = &target {
+                    vec![get_dispatch(conn, id)?]
+                } else {
+                    let run = message_run(conn, input.run.as_ref(), sender.as_ref())?;
                     let live: Vec<Dispatch> = OrchStore::new(conn)
                         .list_dispatches_for_run(&run.id)?
                         .into_iter()
@@ -237,11 +245,8 @@ impl<B: SoBackend> Orchestrator<B> {
                         .filter(|d| sender.as_ref().is_none_or(|s| s.id != d.id))
                         .collect();
                     return Ok((Some(run), live, None));
-                } else {
-                    let id = dispatch_handle(to).unwrap_or_default();
-                    vec![get_dispatch(conn, id)?]
                 };
-                let run = message_run(conn, input.run.as_deref(), targets.first())?;
+                let run = message_run(conn, input.run.as_ref(), targets.first())?;
                 Ok((Some(run), targets, None))
             })
             .await?;
@@ -261,7 +266,7 @@ impl<B: SoBackend> Orchestrator<B> {
         let mut deliveries = Vec::new();
         for d in &targets {
             let session = self
-                .session_for(&d.run_id, d.so_session_id.as_deref())
+                .session_for(&d.run_id, d.so_session_id.as_ref())
                 .await?;
             let out = session
                 .send_message(&d.so_run_id, &text, SoMessageKind::Message)
@@ -316,7 +321,7 @@ impl<B: SoBackend> Orchestrator<B> {
         let question = self
             .with_store(|conn| {
                 let dispatch = sender_dispatch(conn, &from, None)?;
-                let run = message_run(conn, input.run.as_deref(), dispatch.as_ref())?;
+                let run = message_run(conn, input.run.as_ref(), dispatch.as_ref())?;
                 let mut msg = new_message(
                     &run.id,
                     &from,
@@ -392,7 +397,7 @@ impl<B: SoBackend> Orchestrator<B> {
                         q.id
                     )));
                 }
-                let d = match q.dispatch_id.as_deref() {
+                let d = match q.dispatch_id.as_ref() {
                     Some(id) => store.get_dispatch(id)?,
                     None => None,
                 };
@@ -416,7 +421,7 @@ impl<B: SoBackend> Orchestrator<B> {
                 SoMessageKind::Message
             };
             let session = self
-                .session_for(&question.run_id, so_session.as_deref())
+                .session_for(&question.run_id, so_session.as_ref())
                 .await?;
             resumed = session
                 .send_message(&so_run, &input.body, kind)
@@ -480,7 +485,7 @@ impl<B: SoBackend> Orchestrator<B> {
             notified.as_mut().enable();
             let messages = self
                 .with_store(|conn| {
-                    let run = resolve_run(conn, input.run.as_deref())?;
+                    let run = resolve_run(conn, input.run.as_ref())?;
                     let store = OrchStore::new(conn);
                     let mut msgs: Vec<Message> = store
                         .list_messages_for_run(&run.id, COORDINATOR, true)?
@@ -509,7 +514,7 @@ impl<B: SoBackend> Orchestrator<B> {
     /// `limit`.
     pub async fn inbox(&self, input: InboxInput) -> Result<Vec<Message>> {
         self.with_store(|conn| {
-            let run = resolve_run(conn, input.run.as_deref())?;
+            let run = resolve_run(conn, input.run.as_ref())?;
             let mut all =
                 OrchStore::new(conn).list_messages_for_run(&run.id, COORDINATOR, false)?;
             if let Some(limit) = input.limit {

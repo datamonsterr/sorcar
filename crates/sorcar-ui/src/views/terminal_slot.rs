@@ -1,4 +1,5 @@
 //! Terminal surface abstraction and pane slot.
+use sorcar_ui_kit::theme::{Appearance, Palette, SyntaxColor, ThemeMode, resolve};
 use std::any::Any;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -16,7 +17,7 @@ use sorcar_terminal::emulator::GridSnapshot;
 use sorcar_terminal::input::{self, InputMode, Key, Modifiers};
 
 use crate::model::terminal::{CellPos, SavedTerminal, Selection};
-use crate::views::terminal_grid::{CellMetrics, FONT_SIZE, LINE_HEIGHT, cell_at, render_grid};
+use crate::views::terminal_grid::{CellMetrics, FONT_SIZE, LINE_HEIGHT, cell_at, themed_grid};
 use crate::views::terminal_ptyd::PtydSurface;
 
 /// UI-facing terminal process adapter.
@@ -29,6 +30,10 @@ pub trait TerminalSurface: Any + Send + 'static {
     fn resize(&mut self, cols: u16, rows: u16);
     /// Reports whether the underlying process is alive.
     fn is_alive(&self) -> bool;
+    /// Returns a terminal connection or command error when one is available.
+    fn error(&self) -> Option<String> {
+        None
+    }
     /// Returns currently visible terminal lines.
     fn visible_lines(&self) -> Vec<String>;
     /// Styled grid of the visible screen, when the surface has one.
@@ -384,6 +389,7 @@ impl Focusable for TerminalPane {
 }
 impl Render for TerminalPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Palette::current(window, cx);
         self.metrics = CellMetrics {
             width: self.measure_cell_width(window),
             height: px(LINE_HEIGHT),
@@ -399,15 +405,18 @@ impl Render for TerminalPane {
             .size_full()
             .p_3()
             .overflow_y_scroll()
-            .bg(rgb(0x111111))
-            .text_color(rgb(0xd4d4d4))
+            .bg(rgb(theme.terminal_background()))
+            .text_color(rgb(theme.text))
             .font_family("monospace");
+        if let Some(error) = self.surface.error() {
+            body = body.child(div().text_color(rgb(theme.removed)).child(error));
+        }
         if let Some(saved) = self.restored.as_ref().filter(|s| !s.lines.is_empty()) {
             let mut restored = div()
                 .id("terminal-restored")
                 .flex()
                 .flex_col()
-                .text_color(rgb(0x808080));
+                .text_color(rgb(theme.muted_text));
             for line in &saved.lines {
                 restored = restored.child(div().h(px(LINE_HEIGHT)).child(line.clone()));
             }
@@ -415,13 +424,13 @@ impl Render for TerminalPane {
                 div()
                     .id("terminal-restored-divider")
                     .my_1()
-                    .text_color(rgb(0x6a9955))
+                    .text_color(rgb(theme.syntax(SyntaxColor::Comment)))
                     .child("── restored (read-only) ──"),
             );
         }
         if let Some(grid) = self.surface.grid() {
             let sink = Rc::clone(&self.grid_bounds);
-            let element = render_grid(&grid, self.metrics, self.selection, sink);
+            let element = themed_grid(&grid, self.metrics, self.selection, sink, &theme);
             body = body.child(
                 div()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
@@ -446,14 +455,15 @@ impl Render for TerminalPane {
 
 /// Renders an unconnected terminal surface placeholder.
 pub fn terminal_placeholder(surface: &dyn TerminalSurface) -> AnyElement {
+    let theme = resolve(ThemeMode::Dark, Appearance::Dark);
     let lines = surface.visible_lines();
     let mut body = div()
         .flex()
         .flex_col()
         .flex_1()
         .p_3()
-        .bg(rgb(0x111111))
-        .text_color(rgb(0xd4d4d4))
+        .bg(rgb(theme.terminal_background()))
+        .text_color(rgb(theme.text))
         .font_family("monospace");
     if lines.is_empty() {
         body = body.child("Terminal starting…");
@@ -466,7 +476,6 @@ pub fn terminal_placeholder(surface: &dyn TerminalSurface) -> AnyElement {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers as GpuiModifiers};

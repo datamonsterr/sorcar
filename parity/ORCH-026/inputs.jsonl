@@ -1,0 +1,5 @@
+{"fn":"sliceAtCodeUnitLimit","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail",60]}
+{"fn":"sliceAtCodeUnitLimit","args":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail",60]}
+{"fn":"sliceAtCodeUnitLimit","args":["é and family 👨‍👩‍👧‍👦",12]}
+{"fn":"sliceAtCodeUnitLimit","args":["abc",0]}
+{"fn":"sliceAtCodeUnitLimit","args":["abc",99]}

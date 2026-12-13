@@ -1,0 +1,4 @@
+# Shrink-only allowlist for `cargo xtask features` oracle parity (QUAL-045).
+# Done features with `parity = "oracle"` that lack `parity/<ID>/cases.jsonl` or a
+# `<id>_oracle_replay*` test. This list only shrinks: W6 removes an entry when it
+# commits the recording and the replay test.

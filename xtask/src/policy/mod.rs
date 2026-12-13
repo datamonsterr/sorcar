@@ -15,13 +15,13 @@ use std::fmt;
 use std::path::Path;
 
 /// The workflow that runs the gate.
-pub const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
+pub(crate) const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 /// The nextest configuration.
-pub const NEXTEST_CONFIG: &str = ".config/nextest.toml";
+pub(crate) const NEXTEST_CONFIG: &str = ".config/nextest.toml";
 
 /// One broken rule, reported as `file:line: rule: message`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Violation {
+pub(crate) struct Violation {
     pub file: String,
     pub line: usize,
     pub rule: &'static str,
@@ -67,14 +67,14 @@ impl<'a> Report<'a> {
 }
 
 /// 1-based line of the first occurrence of `needle`, or 1.
-pub fn line_of(text: &str, needle: &str) -> usize {
+pub(crate) fn line_of(text: &str, needle: &str) -> usize {
     text.lines()
         .position(|l| l.contains(needle))
         .map_or(1, |i| i + 1)
 }
 
 /// Runs every rule against the repository.
-pub fn run(root: &Path) -> Result<(), String> {
+pub(crate) fn run(root: &Path) -> Result<(), String> {
     let found = check_repo(root)?;
     if found.is_empty() {
         println!("ci-policy: workflows and nextest configuration follow the rules");
@@ -89,7 +89,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 /// All violations in the repository at `root`.
-pub fn check_repo(root: &Path) -> Result<Vec<Violation>, String> {
+pub(crate) fn check_repo(root: &Path) -> Result<Vec<Violation>, String> {
     let mut found = Vec::new();
     let dir = root.join(".github/workflows");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
@@ -165,7 +165,7 @@ fn test_crate_docs(root: &Path) -> Result<Vec<Violation>, String> {
 }
 
 /// The line of a leading `#![cfg(` that comes before any `//!` line.
-pub fn cfg_before_docs(text: &str) -> Option<usize> {
+pub(crate) fn cfg_before_docs(text: &str) -> Option<usize> {
     for (i, line) in text.lines().enumerate() {
         let t = line.trim_start();
         if t.is_empty() || t.starts_with("// ") || t == "//" {

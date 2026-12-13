@@ -82,14 +82,11 @@ pub(crate) fn register(
 ) -> Result<(), RpcError> {
     let s = Arc::clone(store);
     let p = ptyd.clone();
-    registry.register(
-        "terminal.create",
-        move |_ctx: CallContext, params: Value| {
-            let store = Arc::clone(&s);
-            let ptyd = p.clone();
-            async move { create(store, ptyd, params).await }
-        },
-    )?;
+    registry.register("terminal.create", move |ctx: CallContext, params: Value| {
+        let store = Arc::clone(&s);
+        let ptyd = p.clone();
+        async move { create(store, ptyd, params, ctx.is_local()).await }
+    })?;
 
     let s = Arc::clone(store);
     let p = ptyd.clone();
@@ -100,9 +97,9 @@ pub(crate) fn register(
     })?;
 
     let p = ptyd.clone();
-    registry.register("terminal.send", move |_ctx: CallContext, params: Value| {
+    registry.register("terminal.send", move |ctx: CallContext, params: Value| {
         let ptyd = p.clone();
-        async move { send(ptyd, params).await }
+        async move { send(ptyd, params, ctx.is_local()).await }
     })?;
 
     let p = ptyd.clone();
@@ -159,6 +156,7 @@ async fn create(
     store: Arc<Mutex<Store>>,
     ptyd: PtydHandle,
     params: Value,
+    local: bool,
 ) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
     let workspace_sel = opt_str(&map, "workspace")?.map(str::to_string);
@@ -167,25 +165,50 @@ async fn create(
     let cwd = opt_cwd(&map)?;
     let _keep_open = opt_bool(&map, "keep-open")?.or(opt_bool(&map, "keepOpen")?);
 
+    // Desktop tabs may start before a project exists or restore a shell's last cwd.
+    let directory = if local {
+        opt_str(&map, "directory")?.map(PathBuf::from)
+    } else {
+        None
+    };
+    let (handle, cols, rows) = if local && directory.is_some() {
+        (
+            require_str(&map, "handle")?.to_owned(),
+            require_u16(&map, "cols")?,
+            require_u16(&map, "rows")?,
+        )
+    } else {
+        (new_terminal_handle(), DEFAULT_COLS, DEFAULT_ROWS)
+    };
+
     let store_resolve = Arc::clone(&store);
-    let ws = run_blocking(move || {
+    let (directory, workspace_id) = run_blocking(move || {
         let guard = store_resolve
             .lock()
             .map_err(|_| RpcError::new(ErrorCode::Internal, "store lock poisoned"))?;
-        resolve_workspace(&guard, workspace_sel.as_deref(), cwd.as_deref())
+        if let Some(directory) = directory {
+            let id = match guard.resolve_workspace("current", Some(&directory)) {
+                Ok(ws) => Some(ws.id),
+                Err(err) if err.code() == sorcar_core::ErrorCode::NotFound => None,
+                Err(err) => return Err(core_to_rpc(err)),
+            };
+            Ok((directory, id))
+        } else {
+            let ws = resolve_workspace(&guard, workspace_sel.as_deref(), cwd.as_deref())?;
+            Ok((ws.path, Some(ws.id)))
+        }
     })
     .await?;
 
-    let handle = new_terminal_handle();
     let req = SpawnRequest {
         handle: handle.clone(),
         program: None,
         args: None,
-        cwd: ws.path.clone(),
+        cwd: directory,
         // `sorcar-terminal` sets SORCAR_TERMINAL_HANDLE from `handle`.
         env: BTreeMap::new(),
-        cols: DEFAULT_COLS,
-        rows: DEFAULT_ROWS,
+        cols,
+        rows,
         startup_command: command,
     };
 
@@ -196,29 +219,48 @@ async fn create(
         })
         .await?;
 
-    let entry = TerminalWorkspaceEntry {
-        workspace_id: ws.id,
+    let entry = workspace_id.map(|workspace_id| TerminalWorkspaceEntry {
+        workspace_id,
         title,
-    };
-    let entry_clone = entry.clone();
-    let handle_key = handle.clone();
-    run_blocking(move || {
-        let guard = store
-            .lock()
-            .map_err(|_| RpcError::new(ErrorCode::Internal, "store lock poisoned"))?;
-        let mut mapping = load_mapping(&guard)?;
-        mapping.insert(handle_key, entry_clone);
-        save_mapping(&guard, &mapping)
-    })
-    .await?;
+    });
+    if let Some(entry) = entry.clone()
+        && let Err(error) = persist_mapping(store, handle.clone(), entry).await
+    {
+        if let Err(close_error) = ptyd
+            .call(|client| {
+                let handle = handle.clone();
+                async move { client.close(&handle, CLOSE_GRACE).await }
+            })
+            .await
+        {
+            eprintln!("terminal {handle}: cleanup after failed registration: {close_error}");
+        }
+        return Err(error);
+    }
 
-    let view = TerminalView::from_info(info, Some(&entry));
+    let view = TerminalView::from_info(info, entry.as_ref());
     serde_json::to_value(view).map_err(|e| {
         RpcError::new(
             ErrorCode::Internal,
             format!("failed to serialize terminal: {e}"),
         )
     })
+}
+
+async fn persist_mapping(
+    store: Arc<Mutex<Store>>,
+    handle: String,
+    entry: TerminalWorkspaceEntry,
+) -> Result<(), RpcError> {
+    run_blocking(move || {
+        let guard = store
+            .lock()
+            .map_err(|_| RpcError::new(ErrorCode::Internal, "store lock poisoned"))?;
+        let mut mapping = load_mapping(&guard)?;
+        mapping.insert(handle, entry);
+        save_mapping(&guard, &mapping)
+    })
+    .await
 }
 
 async fn list(
@@ -277,9 +319,21 @@ async fn list(
     })
 }
 
-async fn send(ptyd: PtydHandle, params: Value) -> Result<Value, RpcError> {
+async fn send(ptyd: PtydHandle, params: Value, local: bool) -> Result<Value, RpcError> {
     let map = params_object(&params)?;
     let handle = require_str(&map, "terminal")?.to_string();
+    if local && let Some(bytes) = map.get("bytes") {
+        let bytes = serde_json::from_value::<Vec<u8>>(bytes.clone())
+            .map_err(|_| invalid_params("'bytes' must be an array of bytes"))?;
+        let h = handle.clone();
+        let bytes_written = ptyd
+            .call(move |client| {
+                let (h, bytes) = (h.clone(), bytes.clone());
+                async move { client.write(&h, &bytes).await }
+            })
+            .await?;
+        return Ok(json!({ "handle": handle, "bytesWritten": bytes_written }));
+    }
     let text = opt_str(&map, "text")?.map(str::to_string);
     let enter = opt_bool(&map, "enter")?.unwrap_or(false);
     let interrupt = opt_bool(&map, "interrupt")?.unwrap_or(false);

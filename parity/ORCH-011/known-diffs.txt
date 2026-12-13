@@ -1,0 +1,1 @@
+1 Orca carries the prior dispatch failure_count across coordinator reset; Sorcar starts a fresh attempt series.

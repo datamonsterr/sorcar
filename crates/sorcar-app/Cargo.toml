@@ -22,7 +22,11 @@ sorcar-core.workspace = true
 tempfile.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+sorcar-ui-kit.workspace = true
+
 [target.'cfg(unix)'.dev-dependencies]
+sorcar-git = { workspace = true, features = ["test-support"] }
 sorcar-so = { path = "../sorcar-so", features = ["test-support"] }
 so-supervisor.workspace = true
 so-testkit.workspace = true

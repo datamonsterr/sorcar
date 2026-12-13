@@ -1,0 +1,21 @@
+# Reviewed stabilization/negative-assertion windows retained from W2. These waits observe the
+# absence of secondary output or allow asynchronous cleanup to settle; replace when event hooks
+# expose a deterministic completion signal.
+crates/sorcar-agents/tests/it/acct_canary.rs:72
+crates/sorcar-agents/tests/it/acct_signin.rs:44
+crates/sorcar-agents/tests/it/acct_signin.rs:75
+crates/sorcar-agents/tests/it/chat_service_life.rs:177
+crates/sorcar-agents/tests/it/chat_service_life.rs:192
+crates/sorcar-agents/tests/it/chat_service_run.rs:339
+crates/sorcar-agents/tests/it/chat_store.rs:307
+crates/sorcar-orchestration/src/engine/tests/events.rs:237
+crates/sorcar-orchestration/src/engine/tests/mail.rs:183
+crates/sorcar-orchestration/src/engine/tests/tasks.rs:26
+crates/sorcar-orchestration/tests/engine_e2e.rs:71
+crates/sorcar-orchestration/tests/support/mod.rs:204
+crates/sorcar-orchestration-rpc/tests/it/orchestration_rpc.rs:57
+crates/sorcar-rpc/tests/it/rpc_protocol.rs:418
+crates/sorcar-rpc/tests/it/rpc_protocol.rs:498
+crates/sorcar-so/src/testing/mod.rs:64
+crates/sorcar-so/tests/it/rpc_013.rs:183
+crates/sorcar-terminal/tests/it/launch.rs:516

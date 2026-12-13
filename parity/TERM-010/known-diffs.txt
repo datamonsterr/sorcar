@@ -1,0 +1,1 @@
+6 After SerializeAddon roundtrip, xterm advances through the test's emoji as one column while Rust treats it as wide; the following combining sequence and cursor therefore land one column apart.

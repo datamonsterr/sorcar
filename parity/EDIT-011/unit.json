@@ -1,0 +1,1 @@
+{"feature":"EDIT-011","units":[{"unit":"src/shared/file-search/text-search-glob-patterns.ts","exports":["toRgExcludeGlobs","toRgIncludeGlobs"]}]}

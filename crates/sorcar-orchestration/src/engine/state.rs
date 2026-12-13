@@ -19,6 +19,7 @@ use std::collections::HashSet;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use sorcar_core::{DispatchId, RunId, TaskId};
 
 use crate::backend::SoRunState;
 use crate::dag;
@@ -43,7 +44,7 @@ pub(crate) enum OnFailure {
 
 /// A coordinator-inbox message with defaults.
 pub(crate) fn new_message(
-    run_id: &str,
+    run_id: &RunId,
     from: &str,
     to: &str,
     msg_type: MessageType,
@@ -51,9 +52,9 @@ pub(crate) fn new_message(
     body: impl Into<String>,
 ) -> Message {
     Message {
-        id: new_id(prefix::MESSAGE),
+        id: new_id(prefix::MESSAGE).into(),
         seq: 0,
-        run_id: run_id.to_string(),
+        run_id: run_id.clone(),
         from: from.to_string(),
         to: to.to_string(),
         msg_type,
@@ -78,20 +79,20 @@ pub(crate) fn insert_message(conn: &Connection, mut msg: Message) -> Result<Mess
     Ok(msg)
 }
 
-pub(crate) fn get_task(conn: &Connection, id: &str) -> Result<Task> {
+pub(crate) fn get_task(conn: &Connection, id: &TaskId) -> Result<Task> {
     OrchStore::new(conn)
         .get_task(id)?
         .ok_or_else(|| OrchError::not_found(format!("Task {id} not found")))
 }
 
-pub(crate) fn get_dispatch(conn: &Connection, id: &str) -> Result<Dispatch> {
+pub(crate) fn get_dispatch(conn: &Connection, id: &DispatchId) -> Result<Dispatch> {
     OrchStore::new(conn)
         .get_dispatch(id)?
         .ok_or_else(|| OrchError::not_found(format!("Dispatch {id} not found")))
 }
 
 /// The task's most recent dispatch.
-pub(crate) fn latest_dispatch(conn: &Connection, task_id: &str) -> Result<Option<Dispatch>> {
+pub(crate) fn latest_dispatch(conn: &Connection, task_id: &TaskId) -> Result<Option<Dispatch>> {
     Ok(OrchStore::new(conn)
         .list_dispatches_for_task(task_id)?
         .into_iter()
@@ -99,7 +100,7 @@ pub(crate) fn latest_dispatch(conn: &Connection, task_id: &str) -> Result<Option
 }
 
 /// The task's live dispatch, if any.
-pub(crate) fn live_dispatch(conn: &Connection, task_id: &str) -> Result<Option<Dispatch>> {
+pub(crate) fn live_dispatch(conn: &Connection, task_id: &TaskId) -> Result<Option<Dispatch>> {
     Ok(latest_dispatch(conn, task_id)?.filter(|d| d.status.is_live()))
 }
 
@@ -184,7 +185,7 @@ pub(crate) fn escalate(
 /// Returns `false` when the dispatch was already settled (nothing changed).
 pub(crate) fn settle_terminal(
     conn: &Connection,
-    dispatch_id: &str,
+    dispatch_id: &DispatchId,
     state: SoRunState,
     summary: Option<String>,
     error_kind: Option<String>,
@@ -248,7 +249,10 @@ pub(crate) fn settle_terminal(
 }
 
 /// Dispatch ids of `run_id` with an unanswered question in the coordinator inbox.
-pub(crate) fn open_question_dispatches(conn: &Connection, run_id: &str) -> Result<HashSet<String>> {
+pub(crate) fn open_question_dispatches(
+    conn: &Connection,
+    run_id: &RunId,
+) -> Result<HashSet<DispatchId>> {
     Ok(OrchStore::new(conn)
         .list_messages_for_run(run_id, COORDINATOR, false)?
         .into_iter()
@@ -261,7 +265,7 @@ pub(crate) fn open_question_dispatches(conn: &Connection, run_id: &str) -> Resul
 pub(crate) fn task_view(
     conn: &Connection,
     task: Task,
-    open_questions: &HashSet<String>,
+    open_questions: &HashSet<DispatchId>,
 ) -> Result<TaskView> {
     let latest = latest_dispatch(conn, &task.id)?;
     let display = crate::board::display_state(task.status, latest.as_ref(), open_questions);

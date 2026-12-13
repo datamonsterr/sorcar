@@ -1,0 +1,6 @@
+{
+  "feature": "GIT-004",
+  "units": [
+    { "unit": "src/shared/git/status/git-status-sort.ts", "exports": ["compareGitStatusEntries"] }
+  ]
+}

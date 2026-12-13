@@ -13,7 +13,7 @@ use super::select::{Candidate, Kind};
 const CACHEDIR_TAG: &str = "CACHEDIR.TAG";
 
 /// The per-user cache home: `$XDG_CACHE_HOME`, `~/.cache`, or `%LOCALAPPDATA%`.
-pub fn cache_home(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+pub(super) fn cache_home(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     env("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| env("HOME").map(|h| Path::new(&h).join(".cache")))
@@ -23,7 +23,7 @@ pub fn cache_home(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
 
 /// Shared target caches: every dir in `SORCAR_SHARED_TARGET_DIRS`, plus
 /// `<cache home>/cargo-target/wt` (where per-worktree setup hooks put isolated targets).
-pub fn default_shared_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+pub(super) fn default_shared_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = env(ENV_SHARED_DIRS)
         .map(|v| std::env::split_paths(&v).collect())
         .unwrap_or_default();
@@ -34,7 +34,7 @@ pub fn default_shared_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf>
 }
 
 /// Takes the machine-wide cleanup lock; `None` when another cleanup holds it.
-pub fn single_instance_lock() -> Result<Option<File>, String> {
+pub(super) fn single_instance_lock() -> Result<Option<File>, String> {
     let dir = cache_home(&|k| std::env::var(k).ok());
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let path = dir.join("sorcar-clean-builds.lock");
@@ -47,7 +47,7 @@ pub fn single_instance_lock() -> Result<Option<File>, String> {
 }
 
 /// Worktree paths from `git worktree list --porcelain` output.
-pub fn parse_worktrees(porcelain: &str) -> Vec<PathBuf> {
+pub(super) fn parse_worktrees(porcelain: &str) -> Vec<PathBuf> {
     porcelain
         .lines()
         .filter_map(|l| l.strip_prefix("worktree "))
@@ -56,7 +56,7 @@ pub fn parse_worktrees(porcelain: &str) -> Vec<PathBuf> {
 }
 
 /// Every candidate for `repo`'s worktrees and the shared cache dirs, measured.
-pub fn candidates(repo: &Path, shared_dirs: &[PathBuf]) -> Result<Vec<Candidate>, String> {
+pub(super) fn candidates(repo: &Path, shared_dirs: &[PathBuf]) -> Result<Vec<Candidate>, String> {
     let out = crate::util::command("git")
         .args(["worktree", "list", "--porcelain"])
         .current_dir(repo)
@@ -74,7 +74,7 @@ pub fn candidates(repo: &Path, shared_dirs: &[PathBuf]) -> Result<Vec<Candidate>
 }
 
 /// Builds candidates from known worktrees and shared dirs (no git involved; tested directly).
-pub fn collect(worktrees: &[PathBuf], shared_dirs: &[PathBuf]) -> Vec<Candidate> {
+pub(super) fn collect(worktrees: &[PathBuf], shared_dirs: &[PathBuf]) -> Vec<Candidate> {
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     let mut push = |path: PathBuf, owner: PathBuf, kind: Kind, extra: Option<SystemTime>| {
@@ -135,7 +135,7 @@ fn is_leftover(dir: &Path) -> bool {
 }
 
 /// Target dirs (holding `CACHEDIR.TAG`) at `dir` itself or up to two levels below it.
-pub fn tagged_dirs(dir: &Path) -> Vec<PathBuf> {
+pub(super) fn tagged_dirs(dir: &Path) -> Vec<PathBuf> {
     if dir.join(CACHEDIR_TAG).is_file() {
         return vec![dir.to_path_buf()];
     }
@@ -186,7 +186,7 @@ fn git_activity(worktree: &Path) -> Option<SystemTime> {
 }
 
 /// Allocated bytes and newest mtime of everything under `path` (symlinks are not followed).
-pub fn measure(path: &Path) -> (u64, SystemTime) {
+pub(super) fn measure(path: &Path) -> (u64, SystemTime) {
     let mut bytes = 0u64;
     let mut newest = SystemTime::UNIX_EPOCH;
     let mut stack = vec![path.to_path_buf()];

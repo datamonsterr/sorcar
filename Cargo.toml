@@ -16,7 +16,6 @@ gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-core = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-accounts = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
-so-harness = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 so-testkit = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
@@ -37,6 +36,9 @@ sorcar-runtime = { path = "crates/sorcar-runtime" }
 sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
+sorcar-so = { path = "crates/sorcar-so" }
+sorcar-ui-kit = { path = "crates/sorcar-ui-kit" }
+sorcar-ui-model = { path = "crates/sorcar-ui-model" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal", "process"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
@@ -53,6 +55,7 @@ win-security-identifier = { version = "0.2", features = ["std", "alloc"] }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+unreachable_pub = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
@@ -63,8 +66,17 @@ todo = "deny"
 unimplemented = "deny"
 dbg_macro = "deny"
 print_stdout = "deny"
+too_many_lines = "deny"
+allow_attributes_without_reason = "deny"
+allow_attributes = "deny"
 
 # Dependencies carry no debug info in dev builds: target/ dirs and the sccache cache shrink by
 # several GB per worktree (docs/adr/0003-build-cache-and-cleanup.md). Workspace crates keep it.
 [profile.dev.package."*"]
 debug = false
+
+# The profile dist builds the release archives with (`dist build` passes --profile dist), as
+# `dist init` writes it; `cargo xtask release-check --config` requires it (QUAL-069).
+[profile.dist]
+inherits = "release"
+lto = "thin"

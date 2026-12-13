@@ -1,0 +1,15 @@
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":1765012600000},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":1764999999999},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":0},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":null},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":null},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":10080,"resetsAt":null},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":60,"resetsAt":1765000060000},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":45,"resetsAt":1765000000000},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":300,"resetsAt":1765000000001},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":10080,"resetsAt":1765000000001},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":10080,"resetsAt":8640000000000001},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":360,"resetsAt":1764999999999.5},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":1440,"resetsAt":1765086400000},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":90,"resetsAt":1765005400000},1765000000000]}
+{"fn":"formatRateLimitWindowChipLabel","args":[{"windowMinutes":0,"resetsAt":null},1765000000000]}

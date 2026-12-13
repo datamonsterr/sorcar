@@ -1,0 +1,12 @@
+{
+  "feature": "GIT-003",
+  "units": [
+    {
+      "unit": "src/shared/git/status/git-status-conflict-entries.ts",
+      "exports": [
+        "unmergedXyFromStages",
+        "parseUnmergedStageRecord"
+      ]
+    }
+  ]
+}

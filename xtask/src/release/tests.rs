@@ -109,6 +109,19 @@ fn qual_064_release_plz_tags_drafts_and_starts_the_release_build() {
     assert!(release.contains("workflow_dispatch:"));
     assert!(release.contains("'v[0-9]+.[0-9]+.[0-9]+*'"));
     assert!(release.contains("gh release edit") && release.contains("--draft=false"));
+    let upload_host = release
+        .find("dist host ${{ needs.plan.outputs.tag-flag }} --steps=upload ")
+        .unwrap();
+    assert!(
+        !release[upload_host
+            ..release
+                .find("--output-format=json > dist-manifest.json")
+                .unwrap()]
+            .contains("--steps=release")
+    );
+    let custom_assets = release.find("gh release upload").unwrap();
+    let undraft = release.find("--draft=false").unwrap();
+    assert!(upload_host < custom_assets && custom_assets < undraft);
     let plz: toml::Table = toml::from_str(&repo_file("release-plz.toml")).unwrap();
     let tag_package = plz["package"]
         .as_array()
@@ -221,6 +234,48 @@ fn qual_067_dry_run_covers_every_release_file() {
     assert_eq!(
         dry_run_problems(&narrowed),
         vec!["release-dry-run.yml: paths must include release-plz.toml".to_string()]
+    );
+}
+
+#[test]
+fn qual_069_cargo_toml_declares_the_dist_profile() {
+    let cargo = repo_file("Cargo.toml");
+    assert_eq!(dist_profile_problems(&cargo), Vec::<String>::new());
+    let missing = cargo.replace(
+        "[profile.dist]\ninherits = \"release\"\nlto = \"thin\"\n",
+        "",
+    );
+    assert_ne!(missing, cargo);
+    let problems = dist_profile_problems(&missing);
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].contains("[profile.dist] is missing"),
+        "{problems:?}"
+    );
+    let wrong = cargo.replace(
+        "[profile.dist]\ninherits = \"release\"",
+        "[profile.dist]\ninherits = \"dev\"",
+    );
+    assert_eq!(
+        dist_profile_problems(&wrong),
+        vec!["Cargo.toml: [profile.dist] must set inherits = \"release\"".to_string()]
+    );
+}
+
+#[test]
+fn qual_069_dry_run_builds_the_linux_dist_archives() {
+    let workflow = repo_file(".github/workflows/release-dry-run.yml");
+    assert_eq!(dry_run_problems(&workflow), Vec::<String>::new());
+    let plan_only = workflow.replace(
+        "--artifacts=local --target=x86_64-unknown-linux-gnu",
+        "--artifacts=local",
+    );
+    assert_eq!(
+        dry_run_problems(&plan_only),
+        vec![
+            "release-dry-run.yml: must run `--artifacts=local --target=x86_64-unknown-linux-gnu`"
+                .to_string()
+        ]
     );
 }
 

@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 /// The line cap per Rust source file.
-pub const MAX_LINES: usize = 600;
+pub(crate) const MAX_LINES: usize = 600;
 
 /// Runs the check against the real workspace.
-pub fn run(root: &Path) -> Result<(), String> {
+pub(crate) fn run(root: &Path) -> Result<(), String> {
     let offenders = oversized(&root.join("crates"), MAX_LINES)?;
     if offenders.is_empty() {
         println!("lint-size: every .rs file under crates/ is at most {MAX_LINES} lines");
@@ -20,7 +20,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 /// Every `.rs` file under `dir` with more than `max` lines, sorted by path.
-pub fn oversized(dir: &Path, max: usize) -> Result<Vec<(PathBuf, usize)>, String> {
+pub(crate) fn oversized(dir: &Path, max: usize) -> Result<Vec<(PathBuf, usize)>, String> {
     let mut files = Vec::new();
     collect_rs(dir, &mut files)?;
     files.sort();

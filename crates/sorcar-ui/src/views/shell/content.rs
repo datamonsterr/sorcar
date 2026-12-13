@@ -3,23 +3,23 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, Context, Window, div, prelude::*, rgb};
-use sorcar_git::runner::Git;
-use sorcar_git::status::read_status;
+use std::sync::Arc;
 
-use super::listing::{
-    collect_files_recursive, list_workspace_entries, normalize_path_string, paths_match,
-};
+use sorcar_core::ProjectKind;
+
+use super::git_ops::RuntimeGitOps;
 use crate::model::editor::{Document, OpenResult};
 use crate::model::files::{
-    PathChange, build_exclude_path_prefixes, create_file as model_create_file, delete_to_trash,
-    rename_file as model_rename_file,
+    FileModelError, PathChange, build_exclude_path_prefixes, create_file as model_create_file,
+    delete_to_trash, rename_file as model_rename_file,
 };
+use crate::model::files::{list_workspace_entries, normalize_path_string, paths_match};
 use crate::model::layout::{
     CloseError, CloseOutcome, LayoutTabsExt, LayoutTreeExt, Tab, TabId, TabKind,
 };
-use crate::model::source_control::{CliGitOps, DiffViewMode, DiffViewModel, GitOps};
+use crate::model::source_control::{CliGitOps, GitOps};
 use crate::views::diff::DiffView;
-use crate::views::editor::EditorView;
+use crate::views::editor::{DocumentSaved, EditorView};
 use crate::views::source_control::{OpenDiff, SourceControlPanel};
 
 use super::{Shell, tab_kind_key};
@@ -105,7 +105,7 @@ impl Shell {
                 }
             }
             TabKind::SourceControl => {
-                if let Some(panel) = &self.source_control {
+                if let Some(panel) = &self.workspace_reads.source_control {
                     div()
                         .flex_1()
                         .size_full()
@@ -153,7 +153,7 @@ impl Shell {
         path: impl AsRef<Path>,
         preview: bool,
         cx: &mut Context<Self>,
-    ) -> Result<TabId, String> {
+    ) -> Result<TabId, FileModelError> {
         let path_str = normalize_path_string(path.as_ref());
 
         // Check whether this file is already open in any pane (EDIT-007).
@@ -221,7 +221,7 @@ impl Shell {
         path: impl Into<String>,
         staged: bool,
         cx: &mut Context<Self>,
-    ) -> Result<TabId, String> {
+    ) -> TabId {
         let path = path.into();
         let tab_id = self.next_tab_id("diff");
         let title = if staged {
@@ -241,7 +241,7 @@ impl Shell {
         self.layout.open_tab(&focused, tab);
         self.load_diff_for_tab(&tab_id, &path, staged, cx);
         cx.notify();
-        Ok(tab_id)
+        tab_id
     }
 
     /// Closes a single tab, refusing dirty editor tabs unless `force` is true (EDIT-002).
@@ -308,10 +308,10 @@ impl Shell {
         from: impl AsRef<Path>,
         to: impl AsRef<Path>,
         cx: &mut Context<Self>,
-    ) -> Result<PathChange, String> {
-        let change = model_rename_file(from, to).map_err(|e| e.to_string())?;
+    ) -> Result<PathChange, FileModelError> {
+        let change = model_rename_file(from, to)?;
         self.apply_path_change(&change, cx);
-        self.refresh_explorer();
+        self.refresh_explorer_in(cx);
         cx.notify();
         Ok(change)
     }
@@ -321,9 +321,9 @@ impl Shell {
         &mut self,
         path: impl AsRef<Path>,
         cx: &mut Context<Self>,
-    ) -> Result<(), String> {
+    ) -> Result<(), FileModelError> {
         let path = path.as_ref();
-        delete_to_trash(path, self.trash_backend.as_ref()).map_err(|e| e.to_string())?;
+        delete_to_trash(path, self.trash_backend.as_ref())?;
         let target = normalize_path_string(path);
         let matching: Vec<TabId> = self
             .layout
@@ -336,9 +336,9 @@ impl Shell {
             })
             .collect();
         if !matching.is_empty() {
-            let _ = self.close_tabs(&matching, true, cx);
+            self.close_tabs(&matching, true, cx);
         }
-        self.refresh_explorer();
+        self.refresh_explorer_in(cx);
         cx.notify();
         Ok(())
     }
@@ -348,7 +348,7 @@ impl Shell {
         &mut self,
         path: impl AsRef<Path>,
         cx: &mut Context<Self>,
-    ) -> Result<TabId, String> {
+    ) -> Result<TabId, FileModelError> {
         let full = if path.as_ref().is_absolute() {
             path.as_ref().to_path_buf()
         } else if let Some(root) = self.active_workspace_root() {
@@ -356,8 +356,8 @@ impl Shell {
         } else {
             path.as_ref().to_path_buf()
         };
-        let created = model_create_file(&full).map_err(|e| e.to_string())?;
-        self.refresh_explorer();
+        let created = model_create_file(&full)?;
+        self.refresh_explorer_in(cx);
         self.open_file(&created, false, cx)
     }
 
@@ -441,6 +441,10 @@ impl Shell {
         match Document::open(path) {
             Ok(OpenResult::Opened(document)) => {
                 let view = cx.new(|cx| EditorView::new(*document, cx));
+                cx.subscribe(&view, |shell, _, _: &DocumentSaved, cx| {
+                    shell.sync_source_control(cx);
+                })
+                .detach();
                 self.editors.insert(tab_id.to_owned(), view);
                 self.editor_placeholders.remove(tab_id);
             }
@@ -462,74 +466,89 @@ impl Shell {
         staged: bool,
         cx: &mut Context<Self>,
     ) {
-        let root = self
-            .active_workspace_root()
-            .unwrap_or_else(|| PathBuf::from("."));
-        let ops = CliGitOps::new(Git::new(&root));
-        let model = match ops.file_diff(path, staged) {
-            Ok(content) => DiffViewModel::from_content(path, &content, DiffViewMode::SideBySide),
-            Err(_) => DiffViewModel {
-                title: path.to_owned(),
-                rows: Vec::new(),
-                binary_placeholder: None,
-                cursor: Default::default(),
-                hunk_count: 0,
-            },
-        };
-        let view = cx.new(|cx| DiffView::new(model, DiffViewMode::SideBySide, cx));
+        let workspace = self.active_workspace();
+        let ops = self.git_ops(workspace.as_ref());
+        let view = cx.new(|cx| DiffView::load(path.to_owned(), staged, ops, cx));
         self.diffs.insert(tab_id.to_owned(), view);
     }
 
-    /// Rebuilds the Explorer file listing for the active workspace root.
-    pub fn refresh_explorer(&mut self) {
-        let Some(root) = self.active_workspace_root() else {
-            self.explorer_entries.clear();
-            return;
-        };
-        self.explorer_entries = list_workspace_entries(&root);
+    fn git_ops(&self, workspace: Option<&sorcar_core::Workspace>) -> Arc<dyn GitOps> {
+        #[cfg(test)]
+        if let Some(ops) = &self.workspace_reads.test_git_ops {
+            return Arc::clone(ops);
+        }
+        if let Some(workspace) = workspace {
+            Arc::new(RuntimeGitOps::new(workspace, self.bridge.clone()))
+        } else {
+            Arc::new(CliGitOps::for_path("."))
+        }
     }
 
-    /// Synchronizes the right-sidebar [`SourceControlPanel`] for the active workspace.
+    /// Rebuilds the Explorer file listing on the background executor.
+    pub fn refresh_explorer_in(&mut self, cx: &mut Context<Self>) {
+        self.workspace_reads.explorer_task = None;
+        let Some(root) = self.active_workspace_root() else {
+            self.workspace_reads.explorer_entries.clear();
+            return;
+        };
+        let task = cx.background_spawn(async move { list_workspace_entries(&root) });
+        self.workspace_reads.explorer_task = Some(cx.spawn(async move |this, cx| {
+            let entries = task.await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.workspace_reads.explorer_entries = entries;
+                cx.notify();
+            }); // ignore: the shell was dropped during the background read
+        }));
+    }
+
+    /// Synchronizes the right-sidebar source-control view for the active workspace.
     pub fn sync_source_control(&mut self, cx: &mut Context<Self>) {
-        self.source_control_dirty = false;
-        self.source_control = None;
-        self.source_control_sub = None;
-
-        let Some(root) = self.active_workspace_root() else {
-            return;
-        };
-        let git = Git::new(&root);
-        let Ok(status) = read_status(&git, 1000) else {
-            return;
-        };
-        let panel = cx.new(|cx| SourceControlPanel::from_git(status, git, cx));
-        let sub = cx.subscribe(&panel, |this, _, event: &OpenDiff, cx| {
-            let _ = this.open_diff(event.path.clone(), event.staged, cx);
+        self.workspace_reads.source_control_dirty = false;
+        let workspace = self.active_workspace().filter(|workspace| {
+            workspace.is_so_owned()
+                || self.sidebar.groups.iter().any(|group| {
+                    group.project.id == workspace.project_id
+                        && group.project.kind == ProjectKind::Repo
+                })
         });
-        self.source_control = Some(panel);
-        self.source_control_sub = Some(sub);
+
+        if self.workspace_reads.source_control_workspace.as_ref()
+            == workspace.as_ref().map(|ws| &ws.id)
+            && let Some(panel) = &self.workspace_reads.source_control
+        {
+            panel.update(cx, |panel, cx| panel.refresh(cx));
+            return;
+        }
+
+        self.workspace_reads.source_control = None;
+        self.workspace_reads.source_control_subscription = None;
+        self.workspace_reads.source_control_workspace = None;
+        let Some(workspace) = workspace else {
+            return;
+        };
+        let ops = self.git_ops(Some(&workspace));
+        let panel = cx.new(|cx| SourceControlPanel::load(ops, cx));
+        let sub = cx.subscribe(&panel, |this, _, event: &OpenDiff, cx| {
+            this.open_diff(event.path.clone(), event.staged, cx);
+        });
+        self.workspace_reads.source_control = Some(panel);
+        self.workspace_reads.source_control_subscription = Some(sub);
+        self.workspace_reads.source_control_workspace = Some(workspace.id);
     }
 
-    /// Collects workspace-relative file paths for Quick Open (EDIT-010).
-    pub(crate) fn collect_quick_open_files(&self) -> Vec<String> {
-        let Some(root) = self.active_workspace_root() else {
-            return Vec::new();
-        };
-        let root_str = root.to_string_lossy().into_owned();
-        let other_paths: Vec<String> = self
+    pub(crate) fn quick_open_location(&self) -> Option<(PathBuf, Vec<String>)> {
+        let root = self.active_workspace_root()?;
+        let root_str = root.to_string_lossy();
+        let other_paths: Vec<_> = self
             .sidebar
             .groups
             .iter()
             .flat_map(|g| g.rows.iter())
-            .map(|r| r.workspace.path.to_string_lossy().into_owned())
+            .map(|r| r.workspace.path.to_string_lossy())
             .collect();
-        let other_refs: Vec<&str> = other_paths.iter().map(String::as_str).collect();
+        let other_refs: Vec<&str> = other_paths.iter().map(|p| p.as_ref()).collect();
         let exclude_prefixes = build_exclude_path_prefixes(&root_str, &other_refs);
-
-        let mut files = Vec::new();
-        collect_files_recursive(&root, &root, &exclude_prefixes, &mut files);
-        files.sort();
-        files
+        Some((root, exclude_prefixes))
     }
 
     fn find_editor_tab_by_path(&self, target: &str) -> Option<(String, TabId)> {

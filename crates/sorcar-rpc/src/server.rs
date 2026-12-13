@@ -187,6 +187,10 @@ struct DispatchParams<'a> {
     req_tasks: &'a mut JoinSet<()>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn dispatch_line(p: DispatchParams<'_>) {
     let raw: Value = match serde_json::from_str(p.line) {
         Ok(val) => val,

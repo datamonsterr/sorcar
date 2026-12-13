@@ -1,5 +1,4 @@
 //! GPUI shell tests: layout, drag-and-drop, sidebar, keybindings, palette, and terminal passthrough.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::any::Any;
 use std::fs;
@@ -77,7 +76,7 @@ pub(super) fn init_git_repo() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let repo = dir.path().join("repo");
     fs::create_dir_all(&repo).expect("repo dir");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args(["init", "-b", "main", "-q"])
         .current_dir(&repo)
         .status()
@@ -85,14 +84,14 @@ pub(super) fn init_git_repo() -> (tempfile::TempDir, PathBuf) {
         .success();
     assert!(ok, "git init failed");
     fs::write(repo.join("README.md"), "hello\n").expect("write readme");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args(["add", "README.md"])
         .current_dir(&repo)
         .status()
         .expect("git add")
         .success();
     assert!(ok, "git add failed");
-    let ok = sorcar_git::runner::git_command()
+    let ok = sorcar_git::test_repo::hermetic_git()
         .args([
             "-c",
             "user.name=test",
@@ -220,7 +219,9 @@ fn ui_003_drag_tab_to_right_edge_creates_split(cx: &mut TestAppContext) {
 #[gpui::test]
 fn ui_010_sidebar_click_switches_workspace(cx: &mut TestAppContext) {
     let (_tmp, repo) = init_git_repo();
-    let store = Rc::new(Store::open_in_memory().expect("in-memory store"));
+    let profile = tempfile::tempdir().expect("profile");
+    let runtime = crate::runtime_tests::TestRuntime::start(profile.path());
+    let store = Rc::new(Store::open(sorcar_core::paths::db_path(profile.path())).expect("store"));
     let actions = WorkspaceActions::new(&store);
     let registered = actions
         .register_project(&repo, ProjectKind::Repo)
@@ -246,6 +247,7 @@ fn ui_010_sidebar_click_switches_workspace(cx: &mut TestAppContext) {
     let store_clone = store.clone();
     let (shell, visual) = cx.add_window_view(|_, cx| {
         let mut s = Shell::new_in(cx);
+        s.set_bridge(runtime.bridge.clone(), cx);
         s.attach_store_in(store_clone, cx);
         s.split_right();
         s
@@ -285,7 +287,9 @@ fn ui_010_sidebar_click_switches_workspace(cx: &mut TestAppContext) {
 fn ui_010_mod_shift_down_activates_next_workspace(cx: &mut TestAppContext) {
     cx.update(|cx| cx.bind_keys(keys::all_bindings()));
     let (_tmp, repo) = init_git_repo();
-    let store = Rc::new(Store::open_in_memory().expect("in-memory store"));
+    let profile = tempfile::tempdir().expect("profile");
+    let runtime = crate::runtime_tests::TestRuntime::start(profile.path());
+    let store = Rc::new(Store::open(sorcar_core::paths::db_path(profile.path())).expect("store"));
     let actions = WorkspaceActions::new(&store);
     let registered = actions
         .register_project(&repo, ProjectKind::Repo)
@@ -311,6 +315,7 @@ fn ui_010_mod_shift_down_activates_next_workspace(cx: &mut TestAppContext) {
     let store_clone = store.clone();
     let (shell, visual) = cx.add_window_view(|_, cx| {
         let mut s = Shell::new_in(cx);
+        s.set_bridge(runtime.bridge.clone(), cx);
         s.attach_store_in(store_clone, cx);
         s
     });

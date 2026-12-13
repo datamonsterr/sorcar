@@ -1,5 +1,4 @@
 //! Chat view tests: FakeBridge scripted runtime, assertions on view state, calls and elements.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 use std::time::Duration;

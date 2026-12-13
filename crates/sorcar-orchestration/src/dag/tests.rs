@@ -6,7 +6,7 @@ use crate::model::{Dispatch, Run, RunStatus, WorktreeMode};
 fn setup_run(conn: &Connection, id: &str) {
     OrchStore::new(conn)
         .insert_run(&Run {
-            id: id.to_string(),
+            id: id.into(),
             objective: "test".to_string(),
             coordinator: "coord".to_string(),
             status: RunStatus::Active,
@@ -17,9 +17,9 @@ fn setup_run(conn: &Connection, id: &str) {
         .unwrap();
 }
 
-fn new_task(run_id: Option<&str>, spec: &str, deps: Vec<String>) -> NewTask {
+fn new_task(run_id: Option<&str>, spec: &str, deps: Vec<TaskId>) -> NewTask {
     NewTask {
-        run_id: run_id.map(str::to_string),
+        run_id: run_id.map(Into::into),
         title: None,
         spec: spec.to_string(),
         display_name: None,
@@ -79,7 +79,7 @@ fn orch_002_rejects_cross_run_dep_and_missing_run() {
 
     let missing_dep = create_task(
         core.conn(),
-        new_task(Some("run_1"), "bad", vec!["task_missing".to_string()]),
+        new_task(Some("run_1"), "bad", vec!["task_missing".into()]),
     )
     .unwrap_err();
     assert_eq!(missing_dep.code, codes::NOT_FOUND);
@@ -202,15 +202,15 @@ fn orch_023_dag_convergence_and_stuck_detection() {
     let core = Store::open_in_memory().unwrap();
     setup_run(core.conn(), "run_1");
 
-    let empty = convergence(core.conn(), "run_1").unwrap();
+    let empty = convergence(core.conn(), &"run_1".into()).unwrap();
     assert_eq!(empty.state, ConvergenceState::Empty);
 
     let t1 = create_task(core.conn(), new_task(Some("run_1"), "T1", vec![])).unwrap();
-    let in_prog = convergence(core.conn(), "run_1").unwrap();
+    let in_prog = convergence(core.conn(), &"run_1".into()).unwrap();
     assert_eq!(in_prog.state, ConvergenceState::InProgress);
 
     create_gate(core.conn(), &t1.id, "Gate?".to_string(), vec![]).unwrap();
-    let stuck = convergence(core.conn(), "run_1").unwrap();
+    let stuck = convergence(core.conn(), &"run_1".into()).unwrap();
     assert_eq!(stuck.state, ConvergenceState::Stuck);
     let msg = stuck.message.unwrap();
     assert!(
@@ -219,7 +219,7 @@ fn orch_023_dag_convergence_and_stuck_detection() {
     );
 
     set_status(core.conn(), &t1.id, TaskStatus::Completed, None, false).unwrap();
-    let done = convergence(core.conn(), "run_1").unwrap();
+    let done = convergence(core.conn(), &"run_1".into()).unwrap();
     assert_eq!(done.state, ConvergenceState::AllDone);
 }
 
@@ -233,10 +233,10 @@ fn breaker_failures_and_coordinator_reset() {
     for attempt in 1..=BREAKER_LIMIT {
         store
             .insert_dispatch(&Dispatch {
-                id: format!("ctx_{attempt}"),
+                id: format!("ctx_{attempt}").into(),
                 task_id: t.id.clone(),
-                run_id: "run_1".to_string(),
-                so_run_id: format!("so_{attempt}"),
+                run_id: "run_1".into(),
+                so_run_id: format!("so_{attempt}").into(),
                 so_session_id: None,
                 status: if attempt == BREAKER_LIMIT {
                     DispatchStatus::CircuitBroken

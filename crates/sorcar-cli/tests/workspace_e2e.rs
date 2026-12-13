@@ -24,6 +24,14 @@ fn sorcar(home: &Path) -> Command {
     cmd
 }
 
+fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !condition() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    condition()
+}
+
 async fn start(home: &Path) -> Result<RuntimeHandle, RpcError> {
     RuntimeBuilder::new(Profile::at(home))
         .with_workspaces()?
@@ -53,7 +61,7 @@ fn json_line(out: &Output) -> Result<Value, Box<dyn Error>> {
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .args(args)
         .current_dir(dir)
         .output()?;
@@ -478,21 +486,18 @@ fn cli_018_serve_headless_then_workspace_list() -> TestResult {
     let child = StdCommand::new(assert_cmd::cargo::cargo_bin!("sorcar"))
         .arg("serve")
         .env("SORCAR_HOME", home.path())
+        .env("SO_CONFIG_DIR", home.path().join("so"))
+        .env("SO_SOCKET", home.path().join("unused-so.sock"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
     let mut guard = KillOnDrop(child);
 
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        match discovery::read_live(&profile) {
-            Ok(_info) => break,
-            Err(_) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(err) => return Err(format!("runtime never came up: {err:?}").into()),
-        }
-    }
+    assert!(
+        eventually(Duration::from_secs(10), || discovery::read_live(&profile)
+            .is_ok()),
+        "runtime never came up"
+    );
 
     let out = sorcar(home.path())
         .args(["workspace", "list", "--json"])

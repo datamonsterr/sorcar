@@ -89,6 +89,7 @@ impl SoTestEnv {
         config.report.key_file = no_key.to_string_lossy().into_owned();
         // The supervisor strips its children's environment; keep coverage profiles flowing.
         config.accounts.pass_env = vec!["LLVM_PROFILE_FILE".into()];
+        config.notifications.desktop = false;
         Self {
             shared: Arc::new(Shared {
                 env,
@@ -186,16 +187,11 @@ impl SoTestEnv {
         slot.as_ref().map(|h| h.state().connected_clients())
     }
 
-    /// Waits until the supervisor has begun shutting down; `false` if it did not within `max`.
+    /// Waits until the supervisor has begun shutting down, panicking if it does not within `max`.
     pub async fn wait_supervisor_exit(&self, max: Duration) -> bool {
-        let deadline = tokio::time::Instant::now() + max;
-        while self.supervisor_running().await {
-            if tokio::time::Instant::now() >= deadline {
-                return false;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-        true
+        super::wait_until_async_result(max, || async { !self.supervisor_running().await })
+            .await
+            .is_ok()
     }
 
     /// A client config pointing at this environment. When nothing listens, the autostart
@@ -233,7 +229,7 @@ impl SoTestEnv {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .current_dir(dir)
         .args(args)
         .output()

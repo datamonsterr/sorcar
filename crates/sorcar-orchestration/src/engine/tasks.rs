@@ -1,5 +1,7 @@
 //! Runs, tasks and decision gates (ORCH-001/002/017/022/023/025/026).
 
+use sorcar_core::RunId;
+
 use crate::backend::{SoBackend, SoSession};
 use crate::dag::{self, NewTask};
 use crate::deps_flag::parse_deps_flag;
@@ -10,7 +12,7 @@ use crate::engine::types::{
     ConvergenceView, GateCreateInput, GateResolveInput, RunCreateInput, TaskCancelInput,
     TaskCreateInput, TaskListInput, TaskUpdateInput, TaskView,
 };
-use crate::engine::{NOTE_MAX_CHARS, Orchestrator, resolve_run, so_error};
+use crate::engine::{NOTE_MAX_CHARS, Orchestrator, non_blank_id, resolve_run, so_error};
 use crate::error::{OrchError, Result};
 use crate::model::{
     DispatchStatus, Gate, Run, RunStatus, Task, TaskStatus, new_id, now_ms, prefix,
@@ -18,7 +20,7 @@ use crate::model::{
 use crate::store::OrchStore;
 
 /// Result text of a cancelled task (ORCH-025).
-pub const CANCELLED: &str = "cancelled";
+pub(super) const CANCELLED: &str = "cancelled";
 
 fn non_blank(value: Option<&str>) -> Option<String> {
     value
@@ -27,8 +29,8 @@ fn non_blank(value: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-fn check_task_run(task: &Task, run: Option<&str>) -> Result<()> {
-    match non_blank(run) {
+fn check_task_run(task: &Task, run: Option<&RunId>) -> Result<()> {
+    match non_blank_id(run) {
         Some(r) if r != task.run_id => Err(OrchError::invalid(format!(
             "Task {} does not belong to run {r}",
             task.id
@@ -46,7 +48,7 @@ impl<B: SoBackend> Orchestrator<B> {
             return Err(OrchError::invalid("Objective is required"));
         }
         let run = Run {
-            id: new_id(prefix::RUN),
+            id: new_id(prefix::RUN).into(),
             objective,
             coordinator: non_blank(input.from.as_deref()).unwrap_or_else(|| "human".to_string()),
             status: RunStatus::Active,
@@ -72,7 +74,7 @@ impl<B: SoBackend> Orchestrator<B> {
             return Err(OrchError::invalid("Spec is required"));
         }
         self.with_store(|conn| {
-            let run = resolve_run(conn, input.run.as_deref())?;
+            let run = resolve_run(conn, input.run.as_ref())?;
             dag::create_task(
                 conn,
                 NewTask {
@@ -81,7 +83,7 @@ impl<B: SoBackend> Orchestrator<B> {
                     spec: input.spec,
                     display_name: input.display_name,
                     deps,
-                    parent: non_blank(input.parent.as_deref()),
+                    parent: non_blank_id(input.parent.as_ref()),
                 },
             )
         })
@@ -99,7 +101,7 @@ impl<B: SoBackend> Orchestrator<B> {
             None => None,
         };
         self.with_store(|conn| {
-            let run = resolve_run(conn, input.run.as_deref())?;
+            let run = resolve_run(conn, input.run.as_ref())?;
             let open = open_question_dispatches(conn, &run.id)?;
             OrchStore::new(conn)
                 .list_tasks(Some(&run.id), status)?
@@ -140,7 +142,7 @@ impl<B: SoBackend> Orchestrator<B> {
         };
         self.with_store(|conn| {
             let mut task = get_task(conn, &input.id)?;
-            check_task_run(&task, input.run.as_deref())?;
+            check_task_run(&task, input.run.as_ref())?;
             if let Some(note) = input.note {
                 task.note = Some(note);
                 task.updated_at = now_ms();
@@ -169,13 +171,13 @@ impl<B: SoBackend> Orchestrator<B> {
         let (task, live) = self
             .with_store(|conn| {
                 let task = get_task(conn, &input.task)?;
-                check_task_run(&task, input.run.as_deref())?;
+                check_task_run(&task, input.run.as_ref())?;
                 Ok((task.clone(), live_dispatch(conn, &task.id)?))
             })
             .await?;
         if let Some(d) = &live {
             let session = self
-                .session_for(&d.run_id, d.so_session_id.as_deref())
+                .session_for(&d.run_id, d.so_session_id.as_ref())
                 .await?;
             session.cancel(&d.so_run_id).await.map_err(so_error)?;
         }
@@ -219,9 +221,9 @@ impl<B: SoBackend> Orchestrator<B> {
     }
 
     /// DAG convergence and stuck detection for a run (ORCH-023).
-    pub async fn convergence(&self, run: Option<String>) -> Result<ConvergenceView> {
+    pub async fn convergence(&self, run: Option<RunId>) -> Result<ConvergenceView> {
         self.with_store(|conn| {
-            let run = resolve_run(conn, run.as_deref())?;
+            let run = resolve_run(conn, run.as_ref())?;
             let c = dag::convergence(conn, &run.id)?;
             Ok(ConvergenceView {
                 state: c.state.as_str().to_string(),

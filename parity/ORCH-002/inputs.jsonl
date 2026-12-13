@@ -1,0 +1,5 @@
+{"fn":"createTaskCase","args":[{"kind":"no_deps"}]}
+{"fn":"createTaskCase","args":[{"kind":"pending_dep"}]}
+{"fn":"createTaskCase","args":[{"kind":"completed_dep"}]}
+{"fn":"createTaskCase","args":[{"kind":"cross_run"}]}
+{"fn":"createTaskCase","args":[{"kind":"missing_run"}]}

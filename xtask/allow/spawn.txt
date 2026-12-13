@@ -1,0 +1,3 @@
+# Shrink-only allowlist for `cargo xtask spawn` (QUAL-005).
+# Files outside sorcar-git spawning git or calling git_command(. This list only shrinks.
+crates/sorcar-ui-model/src/model/files/listing.rs  # calls sorcar_git::runner::git_command(); W5 moves it into sorcar-git

@@ -5,13 +5,18 @@ use crate::model::keymap::Action;
 use crate::views::keys;
 use crate::views::pane::render_pane_tree;
 use crate::views::sidebar::{render_left_sidebar, render_right_sidebar};
-use crate::views::status_bar::status_bar;
+use crate::views::status_bar::themed_status_bar;
+use sorcar_ui_kit::{ToastView, theme::Palette};
 
 use super::{OverlayMode, Shell};
 
 impl Render for Shell {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.source_control_dirty {
+        if self.workspace_reads.source_control_dirty {
             self.sync_source_control(cx);
         }
         window.set_rem_size(px(16.0 * self.zoom_scale));
@@ -35,7 +40,13 @@ impl Render for Shell {
             .focus_handle
             .get_or_insert_with(|| cx.focus_handle())
             .clone();
-        let theme = self.theme.clone();
+        let theme = Palette::current(window, cx);
+        if self.theme != theme {
+            self.theme = theme.clone();
+            if let Some(overlay) = &self.palette_overlay {
+                overlay.update(cx, |overlay, cx| overlay.set_palette(theme.clone(), cx));
+            }
+        }
 
         let mut root = div()
             .id("shell-root")
@@ -143,36 +154,39 @@ impl Render for Shell {
             .flex_col()
             .size_full()
             .bg(rgb(theme.bg))
-            .text_color(rgb(theme.text));
-
-        if let Some(notice) = &self.notice {
-            root = root.child(
+            .text_color(rgb(theme.text))
+            .child(
                 div()
-                    .id("shell-notice")
-                    .debug_selector(|| "shell-notice".to_owned())
+                    .id("titlebar")
+                    .debug_selector(|| "titlebar".to_owned())
                     .px_3()
                     .py_1()
                     .bg(rgb(theme.panel))
                     .border_b_1()
-                    .border_color(rgb(theme.modified))
-                    .text_color(rgb(theme.modified))
-                    .child(notice.clone()),
+                    .border_color(rgb(theme.border))
+                    .child(Shell::title()),
             );
+
+        if let Some(notice) = &self.notice {
+            root = root.child(ToastView::render(
+                "shell-notice",
+                notice.clone(),
+                false,
+                &theme,
+            ));
         }
 
         if let Some(message) = &self.inline_message {
-            root = root.child(
-                div()
-                    .id("shell-inline-message")
-                    .debug_selector(|| "shell-inline-message".to_owned())
-                    .px_3()
-                    .py_1()
-                    .bg(rgb(theme.panel))
-                    .border_b_1()
-                    .border_color(rgb(theme.removed))
-                    .text_color(rgb(theme.removed))
-                    .child(message.clone()),
-            );
+            root = root.child(ToastView::render(
+                "shell-inline-message",
+                message.clone(),
+                true,
+                &theme,
+            ));
+        }
+
+        if self.workspace_pending {
+            root = root.child(div().px_3().py_1().child("Updating workspaces…"));
         }
 
         let mut body = div().flex().flex_1().min_h_0().min_w_0();
@@ -202,7 +216,13 @@ impl Render for Shell {
             .and_then(|ws| ws.branch.clone())
             .unwrap_or_else(|| "no branch".to_owned());
 
-        root = root.child(body).child(status_bar(&ws_label, &branch_label));
+        root = root.child(body).child(themed_status_bar(
+            &ws_label,
+            &branch_label,
+            self,
+            &theme,
+            cx,
+        ));
 
         if self.overlay_mode != OverlayMode::None
             && let Some(overlay) = &self.palette_overlay

@@ -1,0 +1,11 @@
+{
+  "feature": "CLI-009",
+  "units": [
+    {
+      "unit": "src/cli/workspaces/worktree-selector-recovery.ts",
+      "exports": [
+        "worktreeSelectorRecovery"
+      ]
+    }
+  ]
+}

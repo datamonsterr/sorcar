@@ -1,5 +1,4 @@
 //! Chat and board tabs opened from the command palette.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 

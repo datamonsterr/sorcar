@@ -194,8 +194,8 @@ async fn orch_020_merge_conflict_names_files_and_changes_nothing() {
     let (run, task, r) = reviewed(&o).await;
     to_pending_review(&o, &r, true).await;
     let before = view_of(&o, &run, &task.id).await;
-    fake.push_accept_result(Err(SoError::new(
-        Some(-32010),
+    fake.push_accept_result(Err(SoError::rpc(
+        -32010,
         "merge conflict in src/a.rs, README.md",
     )));
     let err = o.accept(accept_input(&r, true)).await.unwrap_err();

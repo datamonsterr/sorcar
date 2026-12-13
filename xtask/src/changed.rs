@@ -18,7 +18,7 @@ const GLOBAL_FILES: [&str; 6] = [
 /// Workspace package names whose files changed (committed, staged, unstaged or untracked)
 /// since the merge base. `None` means test everything: a global file changed or there is no
 /// merge base to compare with.
-pub fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
+pub(crate) fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
     let Some(base) = merge_base(root) else {
         eprintln!("test: no merge base with origin/main or main; testing every crate");
         return Ok(None);
@@ -32,9 +32,22 @@ pub fn crates(root: &Path) -> Result<Option<Vec<String>>, String> {
     Ok(affected(&files, &packages))
 }
 
+/// Workspace packages whose files differ from the first parent of a GitHub PR merge ref.
+/// `None` means a global file changed, so test everything.
+pub(crate) fn crates_since_first_parent(root: &Path) -> Result<Option<Vec<String>>, String> {
+    let files = git_lines(root, &["diff", "--name-only", "HEAD^1", "HEAD"])?;
+    let files = if files.is_empty() {
+        git_lines(root, &["ls-files", "--others", "--exclude-standard"])?
+    } else {
+        files
+    };
+    let packages = workspace_packages(root)?;
+    Ok(affected(&files, &packages))
+}
+
 /// Maps changed paths to packages. `packages` holds (name, directory relative to the root,
 /// with `/` separators; empty for a package at the root).
-pub fn affected(files: &[String], packages: &[(String, String)]) -> Option<Vec<String>> {
+pub(crate) fn affected(files: &[String], packages: &[(String, String)]) -> Option<Vec<String>> {
     let mut out = BTreeSet::new();
     for file in files {
         if GLOBAL_FILES.contains(&file.as_str()) {
@@ -148,5 +161,75 @@ mod tests {
     fn qual_051_fast_tests_everything_when_a_global_file_changes() {
         assert_eq!(affected(&files(&["Cargo.lock"]), &pkgs()), None);
         assert_eq!(affected(&files(&[".config/nextest.toml"]), &pkgs()), None);
+    }
+
+    #[test]
+    fn qual_053_draft_selector_uses_first_parent_diff() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let out = util::command("git")
+                .args(args)
+                .current_dir(root)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "ci@example.invalid"]);
+        git(&["config", "user.name", "CI"]);
+        std::fs::create_dir_all(root.join("crates/example/src")).unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/example\"]\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("crates/example/Cargo.toml"),
+            "[package]\nname=\"example\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("crates/example/src/lib.rs"), "pub fn base() {}\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "base"]);
+        let parent = util::command("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        std::fs::write(
+            root.join("crates/example/src/lib.rs"),
+            "pub fn changed() {}\n",
+        )
+        .unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "pr head"]);
+        let head = util::command("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        git(&[
+            "checkout",
+            "-q",
+            "--detach",
+            String::from_utf8_lossy(&parent.stdout).trim(),
+        ]);
+        git(&[
+            "merge",
+            "-q",
+            "--no-ff",
+            String::from_utf8_lossy(&head.stdout).trim(),
+            "-m",
+            "merge ref",
+        ]);
+        assert_eq!(
+            crates_since_first_parent(root).unwrap(),
+            Some(vec!["example".to_string()])
+        );
     }
 }

@@ -1,0 +1,1 @@
+{"fn":"tabOrderMoves","args":[["a","b","c","d"],["d","c","b","a"]],"ok":[{"tabId":"d","index":0},{"tabId":"c","index":1},{"tabId":"b","index":2}],"post":true,"from":{"source":"inputs","file":"parity/UI-004/inputs.jsonl"},"unit":"src/shared/workspace-layout/tab-groups/tab-order.ts"}

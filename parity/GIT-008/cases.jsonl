@@ -1,0 +1,16 @@
+{"fn":"branchRefLabel","args":["refs/heads/main"],"ok":"main","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/remotes/origin/feature"],"ok":"origin/feature","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/tags/v1"],"ok":"refs/tags/v1","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["main"],"ok":"main","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/heads/"],"ok":"","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/remotes/"],"ok":"","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/foo/bar"],"ok":"refs/foo/bar","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/tags/refs/heads/x"],"ok":"refs/tags/refs/heads/x","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/heads/日本語😀"],"ok":"日本語😀","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["feature/name"],"ok":"feature/name","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":[""],"ok":"","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/HEADS/main"],"ok":"refs/HEADS/main","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/remotes/upstream/topic"],"ok":"upstream/topic","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/heads/refs/tags/v1"],"ok":"refs/tags/v1","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/tags/v1"],"ok":"refs/tags/v1","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}
+{"fn":"branchRefLabel","args":["refs/remotes/origin/main"],"ok":"origin/main","post":true,"from":{"source":"inputs","file":"parity/GIT-008/inputs.jsonl"},"unit":"src/shared/git/refs/branch-ref-label.ts"}

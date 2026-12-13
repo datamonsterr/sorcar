@@ -108,6 +108,7 @@ impl StatusParser {
                 StatusArea::Untracked,
                 None,
                 None,
+                None,
             );
             return;
         }
@@ -133,7 +134,7 @@ impl StatusParser {
         let _mi = fields.next();
         let _mw = fields.next();
         let _hh = fields.next();
-        let _hi = fields.next();
+        let index_oid = fields.next().map(str::to_owned);
         let score_or_path = fields.next().unwrap_or("");
         let path = if kind == "2" {
             let path_tail = fields.next().unwrap_or("");
@@ -158,7 +159,14 @@ impl StatusParser {
                     b'C' => FileStatus::Copied,
                     _ => FileStatus::Modified,
                 };
-                self.push_entry(path.clone(), status, area, old.clone(), None);
+                self.push_entry(
+                    path.clone(),
+                    status,
+                    area,
+                    old.clone(),
+                    index_oid.clone(),
+                    None,
+                );
             }
         }
     }
@@ -169,6 +177,7 @@ impl StatusParser {
         status: FileStatus,
         area: StatusArea,
         old: Option<String>,
+        index_oid: Option<String>,
         conflict: Option<ConflictKind>,
     ) {
         self.status_length += 1;
@@ -182,6 +191,7 @@ impl StatusParser {
                 status,
                 area,
                 old_path: old,
+                index_oid,
                 conflict_kind: conflict,
                 conflict_resolution: conflict.map(|_| ConflictResolution::Unresolved),
             };

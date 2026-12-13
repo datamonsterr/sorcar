@@ -1,12 +1,12 @@
 //! Pane tree rendering and tab drag-and-drop overlays.
 use gpui::{
-    AnyElement, Context, Half, IntoElement, Pixels, Point, Render, Window, div, prelude::*, px,
-    rgb, rgba,
+    AnyElement, Context, Half, Hsla, IntoElement, Pixels, Point, Render, Window, div, prelude::*,
+    px, rgb,
 };
 
 use crate::model::layout::{LayoutNode, SplitAxis, SplitDirection, TabId, TabKind};
-use crate::model::shell::theme::Palette;
 use crate::views::shell::Shell;
+use sorcar_ui_kit::{TabStrip, theme::Palette};
 
 /// Drag payload carried while dragging a tab onto a tab bar or pane edge drop zone.
 #[derive(Clone, Debug)]
@@ -38,7 +38,8 @@ impl TabDrag {
 }
 
 impl Render for TabDrag {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Palette::current(window, cx);
         let width = px(140.0);
         let height = px(28.0);
         div()
@@ -51,10 +52,10 @@ impl Render for TabDrag {
                     .px_2()
                     .flex()
                     .items_center()
-                    .bg(rgba(0x264f78cc))
+                    .bg(Hsla::from(rgb(theme.selection)).opacity(0.8))
                     .border_1()
-                    .border_color(rgb(0x4daafc))
-                    .text_color(rgb(0xffffff))
+                    .border_color(rgb(theme.accent))
+                    .text_color(rgb(theme.text))
                     .child(self.title.clone()),
             )
     }
@@ -83,6 +84,10 @@ pub(crate) fn render_pane_tree(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "QUAL-010: existing long function; split it when it next changes"
+)]
 fn render_leaf_pane(
     shell: &mut Shell,
     pane_id: &str,
@@ -94,17 +99,8 @@ fn render_leaf_pane(
     let pane_snapshot = shell.layout.panes.get(pane_id).cloned();
     let drop_pane_id = pane_id.to_owned();
     let selector_pane = format!("pane-{pane_id}");
-    let selector_bar = format!("tab-bar-{pane_id}");
-
-    let mut tab_bar = div()
-        .id(gpui::SharedString::from(format!("tab-bar-el-{pane_id}")))
-        .debug_selector(move || selector_bar.clone())
-        .flex()
-        .items_center()
+    let mut tab_bar = TabStrip::render(format!("tab-bar-{pane_id}"), theme)
         .h(px(34.0))
-        .bg(rgb(theme.panel))
-        .border_b_1()
-        .border_color(rgb(theme.border))
         .on_drop(cx.listener(move |this, drag: &TabDrag, _, cx| {
             this.drop_tab_on_pane(&drag.tab_id, &drop_pane_id, cx);
         }));
@@ -153,7 +149,7 @@ fn render_leaf_pane(
                         .text_color(rgb(theme.muted_text))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            let _ = this.close_tab_by_id(&close_tab, false, cx);
+                            this.close_tab_by_id(&close_tab, false, cx);
                         }))
                         .child("×"),
                 );
@@ -174,6 +170,8 @@ fn render_leaf_pane(
     let content = shell.render_active_tab(active_tab.as_ref(), window, cx);
 
     let mut body = div()
+        .id("pane")
+        .debug_selector(|| "pane".to_owned())
         .relative()
         .flex()
         .flex_col()
@@ -185,10 +183,10 @@ fn render_leaf_pane(
 
     if cx.has_active_drag() {
         body = body
-            .child(edge_drop_zone(pane_id, SplitDirection::Left, cx))
-            .child(edge_drop_zone(pane_id, SplitDirection::Right, cx))
-            .child(edge_drop_zone(pane_id, SplitDirection::Up, cx))
-            .child(edge_drop_zone(pane_id, SplitDirection::Down, cx));
+            .child(edge_drop_zone(pane_id, SplitDirection::Left, theme, cx))
+            .child(edge_drop_zone(pane_id, SplitDirection::Right, theme, cx))
+            .child(edge_drop_zone(pane_id, SplitDirection::Up, theme, cx))
+            .child(edge_drop_zone(pane_id, SplitDirection::Down, theme, cx));
     }
 
     let focus_pane_id = pane_id.to_owned();
@@ -201,6 +199,7 @@ fn render_leaf_pane(
         .flex_1()
         .min_w_0()
         .min_h_0()
+        .bg(rgb(theme.bg))
         .border_1()
         .border_color(rgb(if focused { theme.accent } else { theme.border }))
         .on_mouse_down(
@@ -210,12 +209,22 @@ fn render_leaf_pane(
                 cx.notify();
             }),
         )
-        .child(tab_bar)
+        .child(
+            div()
+                .id("tab-bar-region")
+                .debug_selector(|| "tab-bar".to_owned())
+                .child(tab_bar),
+        )
         .child(body)
         .into_any_element()
 }
 
-fn edge_drop_zone(pane_id: &str, direction: SplitDirection, cx: &mut Context<Shell>) -> AnyElement {
+fn edge_drop_zone(
+    pane_id: &str,
+    direction: SplitDirection,
+    theme: &Palette,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let edge_name = match direction {
         SplitDirection::Left => "left",
         SplitDirection::Right => "right",
@@ -230,7 +239,7 @@ fn edge_drop_zone(pane_id: &str, direction: SplitDirection, cx: &mut Context<She
         )))
         .debug_selector(move || selector.clone())
         .absolute()
-        .bg(rgba(0x4daafc33))
+        .bg(Hsla::from(rgb(theme.accent)).opacity(0.2))
         .on_drop(cx.listener(move |this, drag: &TabDrag, _, cx| {
             this.drop_tab_on_edge(&drag.tab_id, &target_pane, direction, cx);
         }));

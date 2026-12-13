@@ -1,0 +1,1 @@
+1 Orca blocks a task as soon as a gate is created; Sorcar leaves it pending until its dependencies complete, then blocks it.

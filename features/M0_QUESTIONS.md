@@ -35,18 +35,18 @@ sorcar-orchestration ── so-supervisor, so-core directly (bypasses sorcar-so)
 
 Findings (each one becomes a QUAL feature):
 
-- **Two SO adapters.** `sorcar-orchestration/src/so_backend.rs:1-582` wraps `SupervisorClient` again, with its own `SoError` (`backend.rs:20`) and `SoEvent` (`backend.rs:294`), next to `sorcar-so` (`error.rs:8`, `connection.rs:41`). The result is two reconnect paths and two error mappings. → QUAL-001.
-- **Duplicated concepts.** There are three `ErrorCode` enums (`sorcar-core/src/error.rs:6`, `sorcar-rpc/src/proto.rs:14`, `sorcar-terminal/src/protocol/messages.rs:299`). The ptyd protocol reimplements `Endpoint`/`Listener`/`Request`/`Response` (`sorcar-terminal/src/protocol/transport.rs:20,133`) that `sorcar-rpc` already has. There are two `SpawnSpec` types. → QUAL-002, QUAL-003.
+- **Two SO adapters.** `sorcar-orchestration/src/so_backend.rs` (582 lines at the audit) wrapped `SupervisorClient` again, with its own `SoError` (`backend.rs:20`) and `SoEvent` (`backend.rs:294`), next to `sorcar-so` (`error.rs:8`, `connection.rs:41`). The result is two reconnect paths and two error mappings. → QUAL-001.
+- **Duplicated concepts.** The audit found three `ErrorCode` enums (`sorcar-core/src/error.rs:6`, `sorcar-rpc/src/proto.rs:14`, `sorcar-terminal/src/protocol/messages.rs:299`). The ptyd protocol had its own `Endpoint` and `Listener` in `sorcar-terminal/src/protocol/transport.rs`, now shared with runtime RPC through `sorcar-rpc/src/transport/local.rs`. Both protocols define `Request` and `Response`. There are two `SpawnSpec` types. → QUAL-002, QUAL-003.
 - **Stringly-typed IDs.** 74 `pub *_id: String` fields; only `ProjectId` and `WorkspaceId` are newtypes (`sorcar-core/src/types.rs:16,72`). The worst files are `sorcar-orchestration/src/engine/types.rs` (22) and `model.rs` (18). → QUAL-004.
 - **The UI bypasses the runtime.** `sorcar-ui` calls `sorcar-git` directly (`views/shell/content.rs:433,466`, `views/shell/sidebar_wiring.rs:138`), so UI and CLI have different code paths for the same action. It also does so synchronously on the UI thread. `model/files/listing.rs:271` spawns `git` itself. → QUAL-005, QUAL-006, Q6.
-- **Two SQLite layers.** `sorcar-agents/src/store.rs:35-113` opens `chats.db` with `CREATE TABLE IF NOT EXISTS` and no schema version. It wraps a `std::sync::Mutex<Connection>` that async services call directly. → QUAL-008.
-- **Several tokio runtimes in the app process** (`sorcar-app/src/runtime.rs:19`, `sorcar-ui/src/model/terminal/host.rs:74`). → QUAL-007.
+- **Two SQLite layers.** `sorcar-agents/src/store/mod.rs` (then a single file, lines 35-113) opened `chats.db` with `CREATE TABLE IF NOT EXISTS` and no schema version. It wraps a `std::sync::Mutex<Connection>` that async services call directly. → QUAL-008.
+- **Several tokio runtimes in the app process** (`sorcar-app/src/runtime.rs:19`, `sorcar-ui-model/src/model/terminal/host.rs:74`). → QUAL-007.
 - **Errors are swallowed.** There are 105 `let _ =` and 19 `Err(_) =>` in non-test code. For example, `content.rs:436-442` shows an empty diff when git fails, and `content.rs:467` hides source control when status fails. There are 14 `Result<_, String>` APIs. → QUAL-009.
 - **Unwrap-like escapes** are covered: clippy denies `unwrap_used`/`expect_used`/`panic` (`Cargo.toml:62-71`). There are 10 redundant `#[allow(clippy::unwrap_used, ...)]` on test modules (`clippy.toml:1-2` already allows them), and 2 `#[allow(dead_code)]` (`sorcar-git/src/lib.rs:20`, `so_backend.rs:171`). → QUAL-010, QUAL-011, QUAL-032.
-- **Oversized modules.** No file is over 600 lines, but 16 `src/` files are between 510 and 595 lines (`sorcar-ui/src/model/keymap.rs` has 595). That suggests splitting just to pass the cap; there is no function-length cap. `Shell` has 41 fields (`views/shell/mod.rs:109`). → QUAL-010, QUAL-023.
+- **Oversized modules.** No file is over 600 lines, but 16 `src/` files are between 510 and 595 lines (`sorcar-ui-model/src/model/keymap.rs` has 595). That suggests splitting just to pass the cap; there is no function-length cap. `Shell` has 41 fields (`views/shell/mod.rs:109`). → QUAL-010, QUAL-023.
 - **Public API surface** is not limited: no `unreachable_pub`, and `sorcar-ui` exports 28 modules. → QUAL-010.
 - **Test-only code in production paths** is gated correctly (`#[cfg(any(test, feature = "test-fake"))]`, `sorcar-orchestration/src/lib.rs:11`). The feature names differ, though: `test-fake` vs `test-support`. → QUAL-011.
-- **The view-model layer** (`sorcar-ui/src/model`, 6.3k lines, 143 tests) is gpui-free only by prose (`model/mod.rs:3`), and it compiles gpui for its tests. → QUAL-012.
+- **The view-model layer** (6.3k lines at the audit) was inside the GPUI crate, so its tests compiled GPUI. → QUAL-012.
 
 ## 2. UI/UX
 
@@ -79,11 +79,11 @@ Findings (each one becomes a QUAL feature):
 | SO deps pinned by rev | ADR-0001:8 | manifest step (QUAL-031) |
 | three-OS CI | ADR-0001:10 | ci-policy step (QUAL-031) |
 | sccache wired, deps without debug info | ADR-0003:15-22 | manifest step (QUAL-031) |
-| engine never imports so_core | sorcar-orchestration/src/backend.rs:4, DESIGN.md:31 | layering path check (QUAL-031) |
+| engine never imports so_core | sorcar-orchestration/src/backend.rs:4, crates/sorcar-orchestration/DESIGN.md:31 | layering path check (QUAL-031) |
 | lock order store → sessions → operator | sorcar-orchestration/src/engine/mod.rs:9 | ordered mutex in debug (QUAL-014) |
 | core never runs git; only sorcar-git runs git | sorcar-core/src/lib.rs:5 | process-spawn step (QUAL-005) |
 | callers must not change the schema | sorcar-core/src/store/mod.rs:58 | sql step (QUAL-008) |
-| view models never use gpui | sorcar-ui/src/model/mod.rs:3 | crate split and layering (QUAL-012) |
+| view models stay GPUI-free | sorcar-ui-model/src/model/mod.rs | crate split and layering (QUAL-012) |
 | chrono only through so-core | deny.toml:11 (false today) | deny-ignore test (QUAL-013) |
 | oracle parity for pure units | ADR-0001:9, schema.rs:33 | features check (QUAL-045) |
 | test output never in /tmp | sorcar-so/src/testing/build.rs:3 | covered by build-env only for cargo; extend build-env to the test-support build dir |
@@ -116,7 +116,7 @@ Findings (each one becomes a QUAL feature):
 **rust-anything recordings.** Good first candidates are the pure functions under Orca `src/shared/*`. Each needs only node, no Electron:
 GIT-001..004, 008, 012, 014 (git status/diff parsers), WS-003 (naming), TERM-007, 012, 016, 017, 020 (OSC/status/title), UI-002, 004, 005, 007, 013 (layout and keybinding normalisation), EDIT-008, 010, 011 (file filter, quick open, text search), CHAT-008, 014, 017, ACCT-007 (labels), CLI-003..005, 009 (arg parsing in `src/cli`).
 Harder: ORCH-002, 003, 011, 022, 023 (`src/main/runtime/orchestration/db` needs SQLite fixtures), TERM-002/003 (local-pty spawn env, platform-specific) and TERM-022 (headless xterm emulator: record VT input → screen text).
-Setup: node 24 and pnpm 12 (`refs/orca/package.json`), `pnpm install --frozen-lockfile` in an Orca checkout pinned by SHA, and `npm i -g rust-anything`. Each unit then goes through `rust-anything bridge` → `record` → a committed `parity/<ID>/cases.jsonl` → a pure-Rust replay test in the owning crate. CI only needs node in the path-filtered parity job (QUAL-046).
+Setup: node 24 and pnpm 12 (`refs/orca/package.json`), `pnpm install --frozen-lockfile --ignore-scripts` in an Orca checkout pinned by SHA, `pnpm --filter @orca/process-host build`, and `npm i -g rust-anything`. Each unit then goes through `rust-anything bridge` → `record` → a committed `parity/<ID>/cases.jsonl` → a pure-Rust replay test in the owning crate. CI only needs node in the path-filtered parity job (QUAL-046).
 
 ## 5. CI
 
@@ -126,7 +126,7 @@ Setup: node 24 and pnpm 12 (`refs/orca/package.json`), `pnpm install --frozen-lo
 |---|---|---|---|---|---|---|---|
 | ubuntu | 5m50s | 53 s (apt 31 s) | 1m48s | 2 s | 2m11s | 50 s (stopped) | git_008: no author identity |
 | macos | 13m11s | 20 s | 5m17s | 16 s | 5m22s | 103 s (stopped) | acct_001 sign-in state; three tests over 98 s |
-| windows | 5m51s | 39 s | 5m07s (failed) | – | – | – | clippy, `sorcar-ui/src/model/shell/onboarding.rs:65` |
+| windows | 5m51s | 39 s | 5m07s (failed) | – | – | – | clippy, `sorcar-ui-model/src/model/shell/onboarding.rs:65` |
 
 Cache: rust-cache reported "No cache found" on all three runners, and with `cache-on-failure` off a failed run never saves, so every red run starts cold. sccache has no shared backend in CI and prints no stats. Hit rate: 0% everywhere. cargo-deny printed 43 duplicate-version warnings (about 7k log lines).
 
@@ -148,7 +148,7 @@ Cost: the repository is public, so standard GitHub-hosted runners (including mac
 2. **Which jobs run on drafts?** **Rec:** lint and test-linux only; macOS, Windows and parity from `ready_for_review` on.
 3. **Should the pre-push hook keep running the full gate?** On this 7.7 GB machine at `-j 2` it takes many minutes, and on 2026-12-12 it ran tests with the hook's GIT_DIR. **Rec:** pre-push runs `cargo xtask ci --fast` (fmt, clippy, static steps, the tests of changed crates) with `GIT_*` cleared, and CI runs the full gate. QUAL-041 makes the tests safe regardless.
 4. **What test pyramid ratios?** **Rec:** no hard ratio. Instead: every library crate has unit tests; every RPC module has at least one integration test through `sorcar-runtime`; each core UI flow has one golden journey; e2e tests (real binaries or a real SO supervisor) stay at ≤15% of tests and ≤25% of nextest time, reported by `cargo xtask test-report` and reviewed per milestone, not gated.
-5. **Where does the component library live?** **Rec:** a new crate `sorcar-ui-kit` (gpui, theme tokens, no domain crates) and a headless `sorcar-ui-model` split out of `sorcar-ui`. `sorcar-ui` then keeps only app views. Layering enforces kit → gpui only and model → no gpui. A module inside `sorcar-ui` is the cheaper alternative, but cannot be enforced by cargo metadata.
+5. **Where does the component library live?** **Decided:** `sorcar-ui-kit` owns GPUI primitives and theme tokens, with dependencies restricted to GPUI crates. `sorcar-ui-model` owns the GPUI-free model layer. `sorcar-ui` owns app views and retains the `sorcar_ui::model` compatibility exports.
 6. **Should the UI go through the runtime (RPC) like the CLI?** **Rec:** yes for every mutation (workspace create/remove, git stage/commit, terminal create), using an in-process runtime client, so UI and CLI share one path and one set of tests. Reads used for rendering (status, diff) can stay direct in M0, provided they run on background executors (QUAL-006).
 7. **Where do typed IDs live, and does the wire format change?** **Rec:** `sorcar-core::ids`, `#[serde(transparent)]`, so the wire format stays the same. RPC DTOs convert at the boundary.
 8. **Should orchestration move its SO backend into sorcar-so?** **Rec:** yes. `sorcar-orchestration` keeps its `SoBackend` trait (the engine stays SO-neutral), and the implementation moves to `sorcar-so` on top of `SoConnection`, so reconnects and error codes exist once.
@@ -158,7 +158,7 @@ Cost: the repository is public, so standard GitHub-hosted runners (including mac
 12. **Keep the 600-line file cap?** **Rec:** keep 600 and add the 100-line function cap. Do not lower the file cap, because files would just be cut again at the new number.
 13. **How should cargo-deny's `multiple-versions` noise be handled?** **Rec:** keep `warn`, but pass `--hide-inclusion-graph` in the gate. A weekly scheduled job prints the full graph.
 14. **Where do prose rules get registered?** **Rec:** `docs/rules.toml` (id, source, check), with `<!-- not a rule -->` markers for informational sentences. Inline markers in every ADR are harder to review.
-15. **How can Windows-only clippy errors be caught before push?** **Rec:** the lint job runs clippy for `x86_64-pc-windows-gnu` on the headless crates. gpui's Windows backend may not cross-check on Linux, so `sorcar-ui` and `sorcar-app` stay Windows-job only. If the cross-check proves flaky, drop it and rely on the ready gate.
+15. **How can Windows-only clippy errors be caught before push?** **Rec:** the lint job runs clippy for `x86_64-pc-windows-gnu` on the headless crates. gpui's Windows backend may not cross-check on Linux, so `sorcar-ui`, `sorcar-ui-kit`, and `sorcar-app` use the native Windows job. If the cross-check proves flaky, drop it and rely on the ready gate.
 
 ## Proposed work split
 
@@ -166,14 +166,20 @@ Six workers. Each owns its files exclusively; changes outside them go through th
 
 | # | worker | owns | features | depends on |
 |---|---|---|---|---|
-| W1 | CI pipeline | `.github/workflows/ci.yml`, `.config/nextest.toml`, `xtask/src/ci.rs` (step list, `--only/--skip/--list/--fast`), `.githooks/pre-push`, `deny.toml` | QUAL-040, 043, 050 (policy step in a new `xtask/src/policy.rs`), 051, 052, 053, 054 | none (first) |
+| W1 | CI pipeline | `.github/workflows/ci.yml`, `.config/nextest.toml`, `xtask/src/ci.rs` (step list, `--only/--skip/--list/--fast`), `.githooks/pre-push`, `deny.toml` | QUAL-040, 043, 050 (policy step in a new `xtask/src/policy/`), 051, 052, 053, 054 | none (first) |
 | W2 | Test hermeticity and speed | `crates/*/tests/**`, `crates/sorcar-so/src/testing/**`, `crates/sorcar-git/src/test_repo.rs`, test modules in `src/**/tests*.rs` | QUAL-041, 042, 044 (merge tests/*.rs into tests/it per crate), 047 | W1 (nextest profile and groups) |
 | W3 | Static rule checks | new `xtask/src/{manifest,dup_types,typed_ids,spawn,sql,errors,doc_refs,rules,components_check,theme_check,flaky}.rs`, `xtask/allow/**`, `xtask/src/layering.rs`, `xtask/src/features/**`, `docs/rules.toml`, README/ADR/CONTEXT prose edits | QUAL-002, 005 (check), 010, 011, 013, 030, 031, 032, 045 (features check); each lands with an allowlist of today's violations so main stays green | W1 (registering steps in `ci.rs`) |
-| W4 | SO adapter, IDs, stores | `crates/sorcar-so/**`, `crates/sorcar-orchestration/src/{backend,so_backend,engine/**,model,dag}.rs`, `crates/sorcar-core/src/{ids,store/**}`, `crates/sorcar-agents/src/store.rs`, the `*-rpc` crates' DTO conversions | QUAL-001, 004, 008, 014; shrinks W3's dup-types/typed-ids/sql allowlists | W3 (checks exist) |
+| W4 | SO adapter, IDs, stores | `crates/sorcar-so/**`, `crates/sorcar-orchestration/src/{backend,so_backend,engine/**,model,dag}.rs`, `crates/sorcar-core/src/{ids,store/**}`, `crates/sorcar-agents/src/store/**`, the `*-rpc` crates' DTO conversions | QUAL-001, 004, 008, 014; shrinks W3's dup-types/typed-ids/sql allowlists | W3 (checks exist) |
 | W5 | UI kit, models, flows | `crates/sorcar-ui/**`, new `crates/sorcar-ui-kit`, new `crates/sorcar-ui-model`, `crates/sorcar-app/**` | QUAL-006, 007, 009 (UI part), 012, 020, 021, 022, 023, 024; QUAL-005 fix (`model/files/listing.rs:271`) | W3 (theme and component checks), W1; independent of W4 |
 | W6 | Oracle parity | `parity/**`, `.github/workflows/parity.yml`, the `*_oracle_replay` tests in the owning crates (test files only) | QUAL-046, then recordings for the src/shared units listed in section 4 | W1 (gate jobs), W3 (QUAL-045 check) |
 
 Order: W1, then W2, W3 and W6 in parallel, then W4 and W5 in parallel. QUAL-003 (one IPC transport) is p2 and stays unassigned until W4 finishes; it touches `sorcar-terminal` and `sorcar-ptyd`, which no worker owns in this round.
+
+## W5 UI foundation
+
+The M0 gallery covers the primitives used in existing views. Orca's button, input, dialog, command list, tabs, badge, and toast surfaces informed the component set. The shared input backs shell prompts, the palette, the commit message, chat, and board replies. The editor keeps the input handler tied to its document model.
+
+`cargo xtask layering` checks the model graph and the kit dependency boundary. The `theme` and `components` steps check desktop source usage. GPUI tests exercise the input and button, inspect light shell paint output, and render the fixture registry in both themes. Open the gallery with `cargo run -p sorcar-app --example component_gallery`.
 
 ## Decisions (2026-12-12)
 

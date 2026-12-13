@@ -94,6 +94,10 @@ pub struct PtySession {
 
 impl PtySession {
     /// Start a PTY and deliver output and exit notifications on worker threads.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "QUAL-010: existing long function; split it when it next changes"
+    )]
     pub fn spawn(
         spec: SpawnSpec,
         on_output: impl Fn(&[u8]) + Send + 'static,

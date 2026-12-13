@@ -31,7 +31,7 @@ status = "done"
 [[feature]]
 id = "RPC-003"
 title = "JSON-RPC 2.0 framing"
-source = "orca: src/cli/runtime/connection/transport-framing.test.ts; ADR-0001"
+source = "spec: ADR-0001:7; Orca c19ce4fcc3c412d771d19264180d0866e9598f4f src/cli/runtime/connection/transport.ts (sendRequest); Sorcar crates/sorcar-rpc/tests/it/rpc_protocol.rs (rpc_003_framing_invalid_json_unknown_method_and_too_large)"
 acceptance = [
   "given newline-delimited request {jsonrpc:'2.0', id:1, method:'status.get', params:{}}, when sent, then the reply has jsonrpc '2.0', id 1 and a result",
   "given invalid JSON, when sent, then the reply is error -32700 and the connection keeps serving the next line",
@@ -39,7 +39,7 @@ acceptance = [
   "given a line over 1 MiB, when sent, then an error request_too_large is returned and the connection stays usable",
 ]
 headless = true
-parity = "oracle"
+parity = "spec"
 priority = "p0"
 status = "done"
 

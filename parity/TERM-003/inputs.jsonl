@@ -1,0 +1,12 @@
+{"fn": "recordTerminalEnvironment", "args": [{"env": {}, "sessionId": "term-123"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"NO_COLOR": "1"}, "sessionId": "pane"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"LANG": "C.UTF-8", "CUSTOM": "x"}, "sessionId": "pane-雪"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"TERM": "vt100", "COLORTERM": "none", "TERM_PROGRAM": "other", "SORCAR_TERMINAL_HANDLE": "caller", "NO_COLOR": ""}, "sessionId": "h"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"LANG": "", "NO_COLOR": "true"}, "sessionId": ""}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"LC_ALL": "C.UTF-8"}, "sessionId": "lc"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"COLORTERM": "screen", "PATH": "/usr/local/bin:/usr/bin"}, "sessionId": "path"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"FORCE_COLOR": "1"}, "sessionId": "force"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"UNICODE_VALUE": "snow 雪 🐳", "CUSTOM": "résumé"}, "sessionId": "unicode"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"NO_COLOR": "", "LANG": "fr_FR.UTF-8", "PATH": "/tmp/雪/bin"}, "sessionId": "locale"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"COLORTERM": "24bit", "FORCE_COLOR": "0", "LC_ALL": "C"}, "sessionId": "colors"}]}
+{"fn": "recordTerminalEnvironment", "args": [{"env": {"PATH": "/bin", "CUSTOM_UNICODE": "漢字 café"}, "sessionId": "mixed"}]}

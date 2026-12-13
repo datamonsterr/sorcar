@@ -1,6 +1,8 @@
 //! Orchestration errors with Orca-compatible string codes.
 
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::backend::SoError;
 
 /// Result alias for orchestration operations.
 pub type Result<T> = std::result::Result<T, OrchError>;
@@ -47,6 +49,13 @@ impl OrchError {
 impl From<rusqlite::Error> for OrchError {
     fn from(e: rusqlite::Error) -> Self {
         Self::new(codes::STORE, format!("orchestration store error: {e}"))
+    }
+}
+
+impl From<SoError> for OrchError {
+    fn from(err: SoError) -> Self {
+        let code = err.rpc_code();
+        Self::new(codes::SO_ERROR, err.into_message()).with_data(json!({ "soCode": code }))
     }
 }
 

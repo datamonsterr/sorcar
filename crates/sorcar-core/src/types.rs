@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CoreError, ErrorCode, error::Result};
+use crate::{CoreError, ErrorCode, RunId, SoRunId, TaskId, error::Result};
 
 /// Stable project id. Repositories use `repo:<n>`, folder projects `folder:<n>`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -199,11 +199,11 @@ impl Workspace {
 #[serde(rename_all = "camelCase")]
 pub struct SoOwner {
     /// Sorcar orchestration run id.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Task id within the orchestration run.
-    pub task_id: String,
+    pub task_id: TaskId,
     /// SO worker run id.
-    pub so_run_id: String,
+    pub so_run_id: SoRunId,
     /// Reported SO branch, when known.
     pub branch: Option<String>,
 }

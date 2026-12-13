@@ -7,30 +7,27 @@ use crate::engine::state::{complete_dispatch, get_dispatch, latest_dispatch};
 use crate::engine::types::{
     AcceptInput, AcceptView, DispatchSelector, FileDiff, RejectInput, ReviewView,
 };
-use crate::engine::{Orchestrator, so_error};
+use crate::engine::{Orchestrator, non_blank_id, so_error};
 use crate::error::{OrchError, Result, codes};
 use crate::model::{Dispatch, TaskStatus, now_ms};
 use crate::store::OrchStore;
 
 /// Notice shown when SO cut the patch (ORCH-019).
-pub const TRUNCATED_NOTICE: &str = "diff truncated at 64 KiB";
+pub(super) const TRUNCATED_NOTICE: &str = "diff truncated at 64 KiB";
 /// Action offered when the patch was cut.
-pub const OPEN_WORKTREE_ACTION: &str = "open worktree";
+pub(super) const OPEN_WORKTREE_ACTION: &str = "open worktree";
 
 fn select_dispatch(conn: &Connection, sel: &DispatchSelector) -> Result<Dispatch> {
-    let pick = |s: &Option<String>| {
-        s.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
-    let d = match (pick(&sel.dispatch), pick(&sel.task)) {
+    let d = match (
+        non_blank_id(sel.dispatch.as_ref()),
+        non_blank_id(sel.task.as_ref()),
+    ) {
         (Some(id), _) => get_dispatch(conn, &id)?,
         (None, Some(task)) => latest_dispatch(conn, &task)?
             .ok_or_else(|| OrchError::not_found(format!("Task {task} has no dispatch")))?,
         (None, None) => return Err(OrchError::invalid("--dispatch or --task is required")),
     };
-    if let Some(run) = pick(&sel.run)
+    if let Some(run) = non_blank_id(sel.run.as_ref())
         && run != d.run_id
     {
         return Err(OrchError::invalid(format!(
@@ -53,7 +50,7 @@ fn require_live(d: &Dispatch) -> Result<()> {
 }
 
 /// Splits a unified patch into per-file patches on `diff --git` headers.
-pub fn split_patch(patch: &str) -> Vec<FileDiff> {
+pub(super) fn split_patch(patch: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
     for line in patch.split_inclusive('\n') {
         if let Some(rest) = line.strip_prefix("diff --git ") {
@@ -84,7 +81,7 @@ impl<B: SoBackend> Orchestrator<B> {
     pub async fn review(&self, sel: DispatchSelector) -> Result<ReviewView> {
         let d = self.with_store(|conn| select_dispatch(conn, &sel)).await?;
         let session = self
-            .session_for(&d.run_id, d.so_session_id.as_deref())
+            .session_for(&d.run_id, d.so_session_id.as_ref())
             .await?;
         let info = session
             .get_run(&d.so_run_id, true)
@@ -148,7 +145,7 @@ impl<B: SoBackend> Orchestrator<B> {
             })
             .await?;
         let session = self
-            .session_for(&d.run_id, d.so_session_id.as_deref())
+            .session_for(&d.run_id, d.so_session_id.as_ref())
             .await?;
         let out = session
             .accept(&d.so_run_id, input.merge)
@@ -189,7 +186,7 @@ impl<B: SoBackend> Orchestrator<B> {
             })
             .await?;
         let session = self
-            .session_for(&d.run_id, d.so_session_id.as_deref())
+            .session_for(&d.run_id, d.so_session_id.as_ref())
             .await?;
         session
             .reject(&d.so_run_id, &input.feedback)

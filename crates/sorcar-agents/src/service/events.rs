@@ -9,7 +9,7 @@ use sorcar_so::{SoError, SoEvent};
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::start::run_params;
-use super::{ChangeKind, Inner, Slot};
+use super::{ChangeKind, ChatError, Inner, Slot};
 use crate::status::ChatStatus;
 use crate::transcript::{Item, Notice};
 
@@ -94,40 +94,51 @@ impl Inner {
 
     /// Applies one SO event to the chat that owns the run (events of other runs are ignored).
     pub(super) async fn on_event(self: &Arc<Self>, ev: Event) {
-        let Some(run) = ev.run_id.clone() else { return };
-        let (chat_id, effects, changes, needs_limit) = {
-            let mut chats = self.lock();
-            let Some(slot) = chats
-                .values_mut()
-                .find(|s| s.session.run_id.as_deref() == Some(run.as_str()))
-            else {
+        let Some(run) = ev.run_id.as_deref() else {
+            return;
+        };
+        let chat_id = self.lock().values().find_map(|slot| {
+            (slot.session.run_id.as_deref() == Some(run)).then(|| slot.record.id.clone())
+        });
+        let Some(chat_id) = chat_id else { return };
+        let refresh_header = matches!(
+            ev.event_type,
+            EventType::Failover | EventType::AttemptStarted | EventType::RouteDecision
+        );
+        let inner = self.clone();
+        let applied = self
+            .update_chat_async(&chat_id, move |slot, writes| {
+                let was_terminal = slot
+                    .session
+                    .transcript
+                    .run_state
+                    .is_some_and(|s| s.is_terminal());
+                let effects = slot.session.apply_event(&ev);
+                let state = slot.session.transcript.run_state;
+                let changes = state
+                    .filter(|s| s.is_terminal() && !was_terminal)
+                    .map_or_else(Vec::new, |s| inner.complete(slot, s));
+                if slot.session.status != ChatStatus::Failed {
+                    slot.limit_checked = false;
+                }
+                let needs_limit = !slot.limit_checked && has_open_usage_limit(slot);
+                writes.record(slot, true);
+                writes.follow_ups(slot, &effects);
+                Ok((effects, changes, needs_limit))
+            })
+            .await;
+        let (effects, changes, needs_limit) = match applied {
+            Ok(applied) => applied,
+            Err(ChatError::UnknownChat(_)) => return,
+            Err(e) => {
+                self.notify(&chat_id, ChangeKind::Warning(e.to_string()));
                 return;
-            };
-            let was_terminal = slot
-                .session
-                .transcript
-                .run_state
-                .is_some_and(|s| s.is_terminal());
-            let effects = slot.session.apply_event(&ev);
-            let state = slot.session.transcript.run_state;
-            let mut changes = Vec::new();
-            if let Some(s) = state.filter(|s| s.is_terminal() && !was_terminal) {
-                changes = self.complete(slot, s);
             }
-            if slot.session.status != ChatStatus::Failed {
-                slot.limit_checked = false;
-            }
-            let needs_limit = !slot.limit_checked && has_open_usage_limit(slot);
-            self.persist(slot, true);
-            (slot.record.id.clone(), effects, changes, needs_limit)
         };
         if needs_limit {
             self.resolve_usage_limit(&chat_id).await;
         }
-        if matches!(
-            ev.event_type,
-            EventType::Failover | EventType::AttemptStarted | EventType::RouteDecision
-        ) {
+        if refresh_header {
             self.refresh_header(&chat_id).await;
         }
         self.run_effects(&chat_id, effects).await;
@@ -151,21 +162,26 @@ impl Inner {
     }
 
     /// Takes harness, account and model from SO again (routing or failover changed them).
-    async fn refresh_header(&self, chat_id: &str) {
+    async fn refresh_header(self: &Arc<Self>, chat_id: &str) {
         let Some(run) = self.run_of(chat_id) else {
             return;
         };
         let Ok(view) = self.conn.get_run(run_params(&run)).await else {
             return;
         };
-        let mut chats = self.lock();
-        if let Some(slot) = chats.get_mut(chat_id) {
-            slot.session.header = crate::session::ChatHeader {
-                harness: view.harness,
-                account: view.account,
-                model: view.model,
-            };
-            self.persist(slot, false);
+        let updated = self
+            .update_chat_async(chat_id, move |slot, writes| {
+                slot.session.header = crate::session::ChatHeader {
+                    harness: view.harness,
+                    account: view.account,
+                    model: view.model,
+                };
+                writes.record(slot, false);
+                Ok(())
+            })
+            .await;
+        if let Err(e @ ChatError::Store(_)) = updated {
+            self.notify(chat_id, ChangeKind::Warning(e.to_string()));
         }
     }
 
@@ -175,34 +191,39 @@ impl Inner {
 
     /// Reloads one chat from SO's `get_run` plus the local record. A chat whose turn ended
     /// without an event reaching us finishes now: unread marking, and queued cards flush.
-    pub(super) async fn resync(self: &Arc<Self>, chat_id: &str) -> Result<(), SoError> {
+    pub(super) async fn resync(self: &Arc<Self>, chat_id: &str) -> Result<(), ChatError> {
         let Some(run) = self.run_of(chat_id) else {
             return Ok(());
         };
         let view = self.conn.get_run(run_params(&run)).await?;
-        let local = self.store.turns(chat_id).unwrap_or_default();
-        let (effects, changes) = {
-            let mut chats = self.lock();
-            let Some(slot) = chats.get_mut(chat_id) else {
-                return Ok(());
-            };
-            let before = slot.session.status;
-            slot.session.load_run_with_local(&view, &local);
-            if before == ChatStatus::Idle && slot.session.status == ChatStatus::Cancelled {
-                // The cancel the user asked for.
-                slot.session.status = ChatStatus::Idle;
-            }
-            let mut changes = Vec::new();
-            if before.is_live() && view.state.is_terminal() {
-                changes = self.complete(slot, view.state);
-            }
-            let effects = slot.session.on_turn_end();
-            let needs_limit = has_open_usage_limit(slot);
-            self.persist(slot, false);
-            if needs_limit {
-                changes.push(ChangeKind::Updated);
-            }
-            (effects, changes)
+        let id = chat_id.to_string();
+        let result = self
+            .store_operation(move |inner| {
+                let local = inner.store.turns(&id)?;
+                inner.update_chat(&id, |slot, writes| {
+                    let before = slot.session.status;
+                    slot.session.load_run_with_local(&view, &local);
+                    if before == ChatStatus::Idle && slot.session.status == ChatStatus::Cancelled {
+                        // The cancel the user asked for.
+                        slot.session.status = ChatStatus::Idle;
+                    }
+                    let mut changes = Vec::new();
+                    if before.is_live() && view.state.is_terminal() {
+                        changes = inner.complete(slot, view.state);
+                    }
+                    let effects = slot.session.on_turn_end();
+                    writes.record(slot, false);
+                    writes.follow_ups(slot, &effects);
+                    if has_open_usage_limit(slot) {
+                        changes.push(ChangeKind::Updated);
+                    }
+                    Ok((effects, changes))
+                })
+            })
+            .await?;
+        let (effects, changes) = match result {
+            Err(ChatError::UnknownChat(_)) => return Ok(()),
+            other => other?,
         };
         let limit = {
             let chats = self.lock();

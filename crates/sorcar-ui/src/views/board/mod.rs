@@ -46,13 +46,14 @@ pub struct BoardView {
 impl BoardView {
     /// A board for `run_id`; `None` follows the runtime's default (latest) run.
     pub fn new(bridge: SharedBridge, run_id: Option<String>, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(InlineTextInput::new);
+        let input = cx.new(|cx| InlineTextInput::new("board-input", cx));
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
         cx.subscribe(
             &input,
             |this, _, event: &PromptInputEvent, cx| match event {
                 PromptInputEvent::Submit(_) => this.submit_input(cx),
                 PromptInputEvent::Dismiss => this.set_input_target(None, cx),
+                PromptInputEvent::Changed(_) => {}
             },
         )
         .detach();

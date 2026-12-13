@@ -1,0 +1,6 @@
+1 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler
+2 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler
+3 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler
+7 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler
+8 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler
+10 args.ts validation reports no error for empty --text; Orca rejects it in the terminal-send handler

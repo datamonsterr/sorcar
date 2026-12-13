@@ -1,0 +1,14 @@
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":true,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"done","turnOutcome":"succeeded","stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"done","turnOutcome":"failed","stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":false,"awaitsAnswer":true,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"attention","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":true}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"attention","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false,"childWork":[]}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":false,"awaitsAnswer":true,"attentionAsksOnlyQuestions":false,"childWork":[]}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"attention","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":true,"childWork":[]}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"attention","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false,"childWork":[]}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"done","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"done","turnOutcome":"cancelled","stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false}]}
+{"fn":"structuredAgentSessionAgentStatus","args":[{"status":"working","turnOutcome":null,"stopping":false,"awaitsAnswer":false,"attentionAsksOnlyQuestions":false,"childWork":[{"state":"working"}]}]}

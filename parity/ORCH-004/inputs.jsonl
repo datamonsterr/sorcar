@@ -1,0 +1,6 @@
+{"fn":"parseOrchestrationTaskDepsFlag","args":["[\"task_a\",\"task_b\"]"]}
+{"fn":"parseOrchestrationTaskDepsFlag","args":["[task_012345abcdef,task_deadbeef1234]"]}
+{"fn":"parseOrchestrationTaskDepsFlag","args":["[]"]}
+{"fn":"parseOrchestrationTaskDepsFlag","args":["task_a"]}
+{"fn":"parseOrchestrationTaskDepsFlag","args":["[foo,bar]"]}
+{"fn":"parseOrchestrationTaskDepsFlag","args":["[\"not-an-id\"]"]}

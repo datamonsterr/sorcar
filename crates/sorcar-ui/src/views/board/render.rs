@@ -7,44 +7,33 @@ use sorcar_orchestration::board::{BoardCard, BoardColumn};
 use sorcar_orchestration::model::Message;
 
 use crate::model::board::{self as model, DiffKind};
-use crate::model::shell::theme::{Appearance, Palette, ThemeMode, resolve};
+use sorcar_ui_kit::{Badge, Button, ButtonStyle, theme::Palette};
 
 use super::{BoardView, InputTarget};
 
-fn palette() -> Palette {
-    resolve(ThemeMode::Dark, Appearance::Dark)
-}
-
-fn button(
+fn review_action(
     id: impl Into<SharedString>,
     label: &str,
     enabled: bool,
-    p: &Palette,
+    palette: &Palette,
 ) -> Stateful<gpui::Div> {
-    let id: SharedString = id.into();
-    let base = div()
-        .id(id)
-        .px_2()
-        .py_1()
-        .border_1()
-        .border_color(rgb(p.border))
-        .child(label.to_string());
-    if enabled {
-        base.cursor_pointer()
-            .bg(rgb(p.accent))
-            .text_color(rgb(p.bg))
+    let style = if enabled {
+        ButtonStyle::Accent
     } else {
-        base.bg(rgb(p.panel)).text_color(rgb(p.muted_text))
-    }
+        ButtonStyle::Disabled
+    };
+    Button::render(id, label.to_owned(), style, palette)
+        .border_1()
+        .border_color(rgb(palette.border))
 }
 
 impl BoardView {
     pub(super) fn render_board(
         &mut self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = palette();
+        let p = Palette::current(window, cx);
         let root = div()
             .flex()
             .flex_col()
@@ -161,12 +150,13 @@ impl BoardView {
                     .child(format!("deps: {}", deps.join(", "))),
             );
         }
-        for badge in &card.badges {
-            el = el.child(
-                div()
-                    .text_color(rgb(p.modified))
-                    .child(model::badge_label(badge)),
-            );
+        for (index, badge) in card.badges.iter().enumerate() {
+            el = el.child(Badge::render(
+                format!("badge-{index}"),
+                model::badge_label(badge),
+                true,
+                p,
+            ));
         }
         if let Some(note) = &card.note {
             el = el.child(div().text_color(rgb(p.muted_text)).child(note.clone()));
@@ -181,7 +171,7 @@ impl BoardView {
             .gap_1()
             .child(div().child(format!("Inbox ({})", inbox.len())));
         for msg in inbox {
-            let id = msg.id.clone();
+            let id = msg.id.to_string();
             let is_question = msg.msg_type == sorcar_orchestration::model::MessageType::Question;
             let mut item = div()
                 .flex()
@@ -198,20 +188,21 @@ impl BoardView {
                     let can_send = !self.input_text(cx).trim().is_empty();
                     let send_id = id.clone();
                     item = item.child(self.input.clone()).child(
-                        button(format!("reply-send-{id}"), "Send reply", can_send, p).on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        review_action(format!("reply-send-{id}"), "Send reply", can_send, p)
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 if can_send {
                                     this.reply(&send_id, cx);
                                 }
+                            })),
+                    );
+                } else {
+                    item = item.child(
+                        review_action(format!("reply-{id}"), "Reply", true, p).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.set_input_target(Some(InputTarget::Reply(id.clone())), cx)
                             }),
                         ),
                     );
-                } else {
-                    item = item.child(button(format!("reply-{id}"), "Reply", true, p).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.set_input_target(Some(InputTarget::Reply(id.clone())), cx)
-                        }),
-                    ));
                 }
             }
             panel = panel.child(item);
@@ -235,12 +226,12 @@ impl BoardView {
                 .flex()
                 .gap_2()
                 .child(
-                    button("board-accept", "Accept", true, p)
+                    review_action("board-accept", "Accept", true, p)
                         .debug_selector(|| "board-accept".into())
                         .on_click(cx.listener(|this, _, _, cx| this.accept(false, cx))),
                 )
                 .child(
-                    button("board-accept-merge", "Accept and merge", true, p)
+                    review_action("board-accept-merge", "Accept and merge", true, p)
                         .debug_selector(|| "board-accept-merge".into())
                         .on_click(cx.listener(|this, _, _, cx| this.accept(true, cx))),
                 ),
@@ -249,12 +240,12 @@ impl BoardView {
             panel = panel.child(self.input.clone());
         } else {
             panel = panel.child(
-                button("board-feedback", "Write feedback", true, p).on_click(cx.listener(
+                review_action("board-feedback", "Write feedback", true, p).on_click(cx.listener(
                     |this, _, _, cx| this.set_input_target(Some(InputTarget::Reject), cx),
                 )),
             );
         }
-        let reject = button("board-reject", "Reject", can_reject, p)
+        let reject = review_action("board-reject", "Reject", can_reject, p)
             .debug_selector(move || {
                 if can_reject {
                     "board-reject".into()
@@ -284,8 +275,8 @@ impl BoardView {
             let mut diff = div().flex().flex_col().id("board-diff").text_xs();
             for (kind, text) in lines {
                 let (bg, fg) = match kind {
-                    DiffKind::Added => (0x24402f, p.text),
-                    DiffKind::Removed => (0x4b2727, p.text),
+                    DiffKind::Added => (p.added_background(), p.text),
+                    DiffKind::Removed => (p.removed_background(), p.text),
                     DiffKind::Hunk => (p.panel, p.accent),
                     DiffKind::Header => (p.panel, p.muted_text),
                     DiffKind::Context => (p.bg, p.text),

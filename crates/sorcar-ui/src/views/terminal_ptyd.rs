@@ -29,13 +29,16 @@ impl TerminalSurface for PtydSurface {
         self.session.title()
     }
     fn write_input(&mut self, bytes: &[u8]) {
-        let _ = self.session.write_input(bytes.to_vec());
+        let _ = self.session.write_input(bytes.to_vec()); // ignore: a stopped terminal cannot receive input
     }
     fn resize(&mut self, cols: u16, rows: u16) {
-        let _ = self.session.resize(cols, rows);
+        let _ = self.session.resize(cols, rows); // ignore: a stopped terminal has no grid to resize
     }
     fn is_alive(&self) -> bool {
         self.session.is_alive()
+    }
+    fn error(&self) -> Option<String> {
+        self.session.error()
     }
     fn visible_lines(&self) -> Vec<String> {
         self.session.visible_lines()
@@ -84,58 +87,29 @@ pub fn ptyd_surface_factory(host: Arc<TerminalHost>) -> TerminalSurfaceFactory {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use sorcar_terminal::daemon::{SpecBuilder, serve};
-    use sorcar_terminal::protocol::{Endpoint, SpawnRequest};
-    use sorcar_terminal::session::SpawnSpec;
-    use std::collections::BTreeMap;
+    use sorcar_rpc::profile::Profile;
+    use sorcar_runtime::{RuntimeBuilder, RuntimeHandle};
     use std::time::{Duration, Instant};
-
-    #[cfg(unix)]
-    fn endpoint(dir: &tempfile::TempDir) -> Endpoint {
-        Endpoint::from_path(dir.path().join("ptyd.sock"))
-    }
-    #[cfg(windows)]
-    fn endpoint(_dir: &tempfile::TempDir) -> Endpoint {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        Endpoint::from_name(format!(
-            "sorcar-ui-test-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ))
-    }
 
     async fn host(
         dir: &tempfile::TempDir,
     ) -> (
         Arc<TerminalHost>,
         tokio::task::JoinHandle<std::io::Result<()>>,
+        RuntimeHandle,
     ) {
-        let endpoint = endpoint(dir);
-        let builder: Box<SpecBuilder> = Box::new(|request: &SpawnRequest| {
-            #[cfg(unix)]
-            let (program, args) = ("/bin/sh".to_owned(), Vec::new());
-            #[cfg(windows)]
-            let (program, args) = ("cmd.exe".to_owned(), Vec::new());
-            Ok(SpawnSpec {
-                program,
-                args,
-                cwd: request.cwd.clone(),
-                // The parent environment: cmd.exe and ConPTY need SystemRoot and PATH.
-                env: std::env::vars().collect::<BTreeMap<_, _>>(),
-                cols: request.cols,
-                rows: request.rows,
-                startup_command: None,
-                ready_timeout: Duration::from_secs(1),
-            })
-        });
-        let server_endpoint = endpoint.clone();
-        let server = tokio::spawn(async move { serve(&server_endpoint, builder).await });
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        (TerminalHost::new(endpoint).expect("host connects"), server)
+        let runtime = RuntimeBuilder::new(Profile::at(dir.path()))
+            .with_terminals()
+            .expect("terminal module")
+            .start()
+            .await
+            .expect("runtime");
+        let handle = tokio::runtime::Handle::current();
+        let bridge = crate::runtime_tests::bridge(handle.clone(), &runtime);
+        let (host, server) = crate::runtime_tests::start_ptyd(dir.path(), bridge).await;
+        (host, server, runtime)
     }
 
     fn wait_until(mut predicate: impl FnMut() -> bool) {
@@ -152,12 +126,12 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn ws_012_switch_preserves_each_workspace_terminal() {
         let dir_a = tempfile::tempdir().expect("workspace A");
         let dir_b = tempfile::tempdir().expect("workspace B");
         let daemon_dir = tempfile::tempdir().expect("daemon directory");
-        let (host, server) = host(&daemon_dir).await;
+        let (host, server, runtime) = host(&daemon_dir).await;
         let workspaces = WorkspaceTerminals::new(Arc::clone(&host));
         let a = workspaces.open("A", dir_a.path());
         wait_until(|| a.error().is_some() || a.cwd() == dir_a.path());
@@ -195,13 +169,14 @@ mod tests {
         );
         drop((a, b, a_again, workspaces, host));
         server.abort();
+        runtime.shutdown().await.expect("runtime shutdown");
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn ui_008_ptyd_surface_writes_reach_pty() {
         let dir = tempfile::tempdir().expect("workspace");
         let daemon_dir = tempfile::tempdir().expect("daemon directory");
-        let (host, server) = host(&daemon_dir).await;
+        let (host, server, runtime) = host(&daemon_dir).await;
         let session = host.open(dir.path(), 80, 24);
         let mut surface = PtydSurface::new(session.clone());
         wait_until(|| session.is_alive() && session.cwd() == dir.path());
@@ -217,5 +192,6 @@ mod tests {
         });
         drop((surface, session, host));
         server.abort();
+        runtime.shutdown().await.expect("runtime shutdown");
     }
 }

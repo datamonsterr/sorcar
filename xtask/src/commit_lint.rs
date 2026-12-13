@@ -9,12 +9,12 @@ use std::path::Path;
 
 /// Allowed commit types. `.github/workflows/pr-title.yml` must list the same ones
 /// (checked by `cargo xtask release-check --config`).
-pub const TYPES: [&str; 11] = [
+pub(crate) const TYPES: [&str; 11] = [
     "feat", "fix", "perf", "refactor", "revert", "docs", "style", "test", "build", "ci", "chore",
 ];
 
 /// Longest allowed header line, in characters.
-pub const MAX_HEADER: usize = 100;
+pub(crate) const MAX_HEADER: usize = 100;
 
 /// Messages git writes itself; they are accepted as they are.
 const GIT_GENERATED: [&str; 5] = ["Merge ", "Revert \"", "fixup! ", "squash! ", "amend! "];
@@ -25,7 +25,7 @@ const SCISSORS: &str = "# ------------------------ >8 ------------------------";
 const USAGE: &str = "usage: cargo xtask commit-lint <message-file> | --message <text>";
 
 /// `cargo xtask commit-lint <file>` (commit-msg hook) or `--message <text>` (PR titles).
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let message = match args {
         [flag, text] if flag == "--message" => text.clone(),
         [file] if !file.starts_with('-') => std::fs::read_to_string(Path::new(file))
@@ -44,7 +44,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 /// A parsed commit header: `type(scope)!: subject`.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Header<'a> {
+pub(crate) struct Header<'a> {
     pub kind: &'a str,
     pub scope: Option<&'a str>,
     pub breaking: bool,
@@ -52,7 +52,7 @@ pub struct Header<'a> {
 }
 
 /// Checks `message` (as git passes it to the commit-msg hook) and lists every problem found.
-pub fn lint(message: &str) -> Result<(), Vec<String>> {
+pub(crate) fn lint(message: &str) -> Result<(), Vec<String>> {
     let lines = message_lines(message);
     let Some(header) = lines.first() else {
         return Err(vec!["the message is empty".to_string()]);
@@ -81,7 +81,7 @@ pub fn lint(message: &str) -> Result<(), Vec<String>> {
 }
 
 /// Parses a header line such as `feat(ui)!: add tabs`.
-pub fn parse_header(header: &str) -> Result<Header<'_>, String> {
+pub(crate) fn parse_header(header: &str) -> Result<Header<'_>, String> {
     let Some((prefix, subject)) = header.split_once(':') else {
         return Err(format!("`{header}` has no `<type>: ` prefix"));
     };

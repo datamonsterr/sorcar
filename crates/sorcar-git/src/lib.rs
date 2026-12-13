@@ -16,9 +16,8 @@ pub mod status;
 pub mod worktree;
 pub mod worktree_list;
 
-#[cfg(test)]
-#[allow(dead_code)]
-pub(crate) mod test_repo;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_repo;
 
 #[cfg(test)]
 mod env_isolation_tests;

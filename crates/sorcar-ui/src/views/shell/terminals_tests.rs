@@ -1,5 +1,4 @@
 //! TERM-010: scrollback restore after the PTY host is gone.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};

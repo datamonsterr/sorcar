@@ -1,0 +1,11 @@
+{
+  "feature": "CHAT-017",
+  "units": [
+    {
+      "unit": "src/shared/native-chat/tools/native-chat-tool-line-label.ts",
+      "exports": [
+        "nativeChatToolLineLabel"
+      ]
+    }
+  ]
+}

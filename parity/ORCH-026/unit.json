@@ -1,0 +1,9 @@
+{
+  "feature": "ORCH-026",
+  "units": [
+    {
+      "unit": "src/shared/text/surrogate-safe-text-slice.ts",
+      "exports": ["sliceAtCodeUnitLimit"]
+    }
+  ]
+}

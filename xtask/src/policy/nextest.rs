@@ -5,14 +5,14 @@ use toml::Value;
 use super::{Report, Violation};
 
 /// The test group for tests that start a real SO supervisor.
-pub const SO_GROUP: &str = "so-supervisor";
+pub(super) const SO_GROUP: &str = "so-supervisor";
 
 fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(v, |v, k| v.get(*k))
 }
 
 /// Checks the nextest configuration.
-pub fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
+pub(super) fn check(file: &str, text: &str) -> Result<Vec<Violation>, String> {
     let doc: Value = toml::from_str(text).map_err(|e| format!("{file}: invalid TOML: {e}"))?;
     let mut r = Report::new(file, text);
 

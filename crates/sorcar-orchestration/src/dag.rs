@@ -6,6 +6,7 @@ mod tests;
 use std::collections::{HashSet, VecDeque};
 
 use rusqlite::Connection;
+use sorcar_core::{GateId, RunId, TaskId};
 
 use crate::error::{OrchError, Result, codes};
 use crate::model::{DispatchStatus, Gate, GateStatus, Task, TaskStatus, new_id, now_ms, prefix};
@@ -18,7 +19,7 @@ pub const BREAKER_LIMIT: u32 = 3;
 #[derive(Debug, Clone, Default)]
 pub struct NewTask {
     /// Owning run id; required.
-    pub run_id: Option<String>,
+    pub run_id: Option<RunId>,
     /// Optional explicit title; defaults to the first line of `spec`.
     pub title: Option<String>,
     /// Task specification/brief.
@@ -26,9 +27,9 @@ pub struct NewTask {
     /// Optional display name.
     pub display_name: Option<String>,
     /// Dependency task ids within the same run.
-    pub deps: Vec<String>,
+    pub deps: Vec<TaskId>,
     /// Optional parent task id within the same run.
-    pub parent: Option<String>,
+    pub parent: Option<TaskId>,
 }
 
 /// High-level state of a run's task DAG (ORCH-023).
@@ -68,19 +69,19 @@ pub struct Convergence {
 /// Creates a task in a run, validating run ownership and dependencies (ORCH-002).
 pub fn create_task(conn: &Connection, input: NewTask) -> Result<Task> {
     let store = OrchStore::new(conn);
-    let run_id = input
+    let run_id: RunId = input
         .run_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| OrchError::invalid("Run is required"))?
-        .to_string();
+        .into();
 
     store
         .get_run(&run_id)?
         .ok_or_else(|| OrchError::not_found(format!("Run {run_id} not found")))?;
 
-    if let Some(parent_id) = input.parent.as_deref() {
+    if let Some(parent_id) = input.parent.as_ref() {
         let parent = store
             .get_task(parent_id)?
             .ok_or_else(|| OrchError::not_found(format!("Parent task {parent_id} not found")))?;
@@ -116,7 +117,7 @@ pub fn create_task(conn: &Connection, input: NewTask) -> Result<Task> {
         .map(str::to_string);
     let now = now_ms();
     let task = Task {
-        id: new_id(prefix::TASK),
+        id: new_id(prefix::TASK).into(),
         run_id,
         title,
         spec: input.spec,
@@ -142,7 +143,7 @@ pub fn create_task(conn: &Connection, input: NewTask) -> Result<Task> {
 ///
 /// Tasks with at least one pending decision gate move to [`TaskStatus::Blocked`]; others move to
 /// [`TaskStatus::Ready`]. Returns the tasks that were promoted.
-pub fn promote_dependents(conn: &Connection, run_id: &str) -> Result<Vec<Task>> {
+pub fn promote_dependents(conn: &Connection, run_id: &RunId) -> Result<Vec<Task>> {
     let store = OrchStore::new(conn);
     let pending = store.list_tasks(Some(run_id), Some(TaskStatus::Pending))?;
     let mut promoted = Vec::new();
@@ -163,7 +164,7 @@ pub fn promote_dependents(conn: &Connection, run_id: &str) -> Result<Vec<Task>> 
 }
 
 /// Promotes dependents of `task_id`'s run after `task_id` completes (ORCH-003).
-pub fn on_task_completed(conn: &Connection, task_id: &str) -> Result<Vec<Task>> {
+pub fn on_task_completed(conn: &Connection, task_id: &TaskId) -> Result<Vec<Task>> {
     let store = OrchStore::new(conn);
     let task = store
         .get_task(task_id)?
@@ -172,7 +173,7 @@ pub fn on_task_completed(conn: &Connection, task_id: &str) -> Result<Vec<Task>> 
 }
 
 /// Replaces `task_id`'s dependencies, refusing cycles with [`codes::CONFLICT`] (ORCH-003).
-pub fn replace_deps(conn: &Connection, task_id: &str, new_deps: Vec<String>) -> Result<Task> {
+pub fn replace_deps(conn: &Connection, task_id: &TaskId, new_deps: Vec<TaskId>) -> Result<Task> {
     let store = OrchStore::new(conn);
     let mut task = store
         .get_task(task_id)?
@@ -229,7 +230,7 @@ pub fn replace_deps(conn: &Connection, task_id: &str, new_deps: Vec<String>) -> 
 /// it to [`TaskStatus::Ready`], and promoting dependents when set to [`TaskStatus::Completed`].
 pub fn set_status(
     conn: &Connection,
-    task_id: &str,
+    task_id: &TaskId,
     status: TaskStatus,
     result: Option<String>,
     by_coordinator: bool,
@@ -261,7 +262,7 @@ pub fn set_status(
 /// Opens a decision gate on `task_id`, moving a `ready` task to `blocked` (ORCH-022).
 pub fn create_gate(
     conn: &Connection,
-    task_id: &str,
+    task_id: &TaskId,
     question: String,
     options: Vec<String>,
 ) -> Result<Gate> {
@@ -271,7 +272,7 @@ pub fn create_gate(
         .ok_or_else(|| OrchError::not_found(format!("Task {task_id} not found")))?;
 
     let gate = Gate {
-        id: new_id(prefix::GATE),
+        id: new_id(prefix::GATE).into(),
         run_id: task.run_id.clone(),
         task_id: task.id.clone(),
         question,
@@ -296,7 +297,7 @@ pub fn create_gate(
 /// Replaying the same answer succeeds idempotently; a different answer fails with
 /// [`codes::ANSWER_CONFLICT`]. Once all pending gates for a `blocked` task are resolved, the task
 /// moves to `ready` if its dependencies are met (or `pending` otherwise).
-pub fn resolve_gate(conn: &Connection, gate_id: &str, resolution: &str) -> Result<Gate> {
+pub fn resolve_gate(conn: &Connection, gate_id: &GateId, resolution: &str) -> Result<Gate> {
     let store = OrchStore::new(conn);
     let mut gate = store
         .get_gate(gate_id)?
@@ -336,7 +337,7 @@ pub fn resolve_gate(conn: &Connection, gate_id: &str, resolution: &str) -> Resul
 }
 
 /// Evaluates DAG convergence and stuck detection for `run_id` (ORCH-023).
-pub fn convergence(conn: &Connection, run_id: &str) -> Result<Convergence> {
+pub fn convergence(conn: &Connection, run_id: &RunId) -> Result<Convergence> {
     let store = OrchStore::new(conn);
     let tasks = store.list_tasks(Some(run_id), None)?;
     if tasks.is_empty() {
@@ -395,7 +396,7 @@ pub fn breaker_failures(conn: &Connection, task: &Task) -> Result<u32> {
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
-fn all_deps_completed(store: &OrchStore<'_>, deps: &[String]) -> Result<bool> {
+fn all_deps_completed(store: &OrchStore<'_>, deps: &[TaskId]) -> Result<bool> {
     for dep_id in deps {
         let Some(dep) = store.get_task(dep_id)? else {
             return Ok(false);
@@ -407,16 +408,16 @@ fn all_deps_completed(store: &OrchStore<'_>, deps: &[String]) -> Result<bool> {
     Ok(true)
 }
 
-fn has_pending_gate(store: &OrchStore<'_>, task_id: &str) -> Result<bool> {
+fn has_pending_gate(store: &OrchStore<'_>, task_id: &TaskId) -> Result<bool> {
     let gates = store.list_gates_for_task(task_id)?;
     Ok(gates.iter().any(|g| g.status == GateStatus::Pending))
 }
 
-fn creates_cycle(store: &OrchStore<'_>, target_id: &str, new_deps: &[String]) -> Result<bool> {
+fn creates_cycle(store: &OrchStore<'_>, target_id: &TaskId, new_deps: &[TaskId]) -> Result<bool> {
     let mut visited = HashSet::new();
-    let mut queue: VecDeque<String> = new_deps.iter().cloned().collect();
+    let mut queue: VecDeque<TaskId> = new_deps.iter().cloned().collect();
     while let Some(cur) = queue.pop_front() {
-        if cur == target_id {
+        if &cur == target_id {
             return Ok(true);
         }
         if !visited.insert(cur.clone()) {
@@ -433,7 +434,7 @@ fn creates_cycle(store: &OrchStore<'_>, target_id: &str, new_deps: &[String]) ->
     Ok(false)
 }
 
-fn dedup_preserving_order(items: Vec<String>) -> Vec<String> {
+fn dedup_preserving_order(items: Vec<TaskId>) -> Vec<TaskId> {
     let mut seen = HashSet::with_capacity(items.len());
     items
         .into_iter()

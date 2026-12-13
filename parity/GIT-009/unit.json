@@ -1,0 +1,11 @@
+{
+  "feature": "GIT-009",
+  "units": [
+    {
+      "unit": "src/shared/source-control/decisions/source-control-primary-action-decision.ts",
+      "exports": [
+        "resolveSourceControlPrimaryActionDecision"
+      ]
+    }
+  ]
+}

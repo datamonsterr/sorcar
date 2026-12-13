@@ -1,20 +1,19 @@
 name: CI
 
-# Gates (features/quality.toml QUAL-050..055, checked by `cargo xtask ci-policy`):
+# Gates (features/quality.toml QUAL-050..056, checked by `cargo xtask ci-policy`):
 # - draft PR: lint + test-linux;
 # - ready PR (ready_for_review, later pushes): adds macOS and Windows;
 # - merge gate (merge_group, push to main): everything again.
 # One run reports every failure (ADR-0004 item 5): all jobs start at once, no matrix fails
 # fast, and `cargo xtask ci` runs every step and tests with --no-fail-fast. `ci-ok` waits
 # for every job and is the single required check on main.
+# No path filter on the trigger: a skipped workflow never reports `ci-ok`. Instead the
+# `changes` job sets `code=false` for docs-only pull requests, the build jobs skip, and
+# `ci-ok` passes (skipped counts as success).
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/adr/**"
-      - "features/*.md"
-      - "*.md"
   merge_group:
   push:
     branches: [main]
@@ -33,16 +32,63 @@ env:
   SCCACHE_GHA_ENABLED: "true"
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      parity: ${{ steps.filter.outputs.parity }}
+      draft: ${{ steps.filter.outputs.draft }}
+    steps:
+      # The pull_request checkout is the merge commit; its first parent is the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: filter
+        name: Classify changed files
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Prose only (the paths the other PR workflows ignore) -> code=false. Every other
+          # event (merge queue, push to main, manual) runs the whole gate.
+          if [ "$EVENT" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "parity=true" >> "$GITHUB_OUTPUT"
+            echo "draft=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "draft=${{ github.event.pull_request.draft }}" >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$changed"
+          if grep -Evq '^(docs/adr/.*|features/[^/]*\.md|[^/]*\.md)$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs-only pull request: the build jobs skip"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(parity/|crates/|\.github/workflows/parity\.yml$)' <<<"$changed"; then
+            echo "parity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "parity=false" >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
     name: lint (fmt, clippy, deny, static checks)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       # Installs the toolchain and components pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       # clippy-windows checks the headless crates' Windows code from Linux (QUAL-054).
       - run: rustup target add x86_64-pc-windows-gnu
+        if: needs.changes.outputs.draft != 'true'
       # gpui's Linux libraries (https://gpui.rs/docs/platforms/linux/) and MinGW for the C parts
       # of the Windows cross-check.
       - name: Install system libraries
@@ -54,24 +100,33 @@ jobs:
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-deny
+        if: needs.changes.outputs.draft != 'true'
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,theme,components,ui-blocking,runtime-builder,errors,struct-size,clippy,clippy-windows,deny,dup-types,typed-ids,spawn,sql,allow-attrs,manifest,doc-refs,rules
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only fmt,clippy --draft
+        if: needs.changes.outputs.draft == 'true'
       # Release configuration (release-plz, dist, packager, commit types) stays consistent;
       # the tag check itself runs in release-check.yml on tags.
       - run: cargo xtask release-check --config
+        if: needs.changes.outputs.draft != 'true'
       - name: sccache stats
         if: always()
         run: sccache --show-stats
 
   test-linux:
     name: test (ubuntu-latest)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - run: rustup toolchain install
       - name: Install system libraries
         run: |
@@ -85,7 +140,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only test,doctest,features
+      - run: cargo xtask ci --only test-layout,flaky,test,doctest,features,test-report
+        if: needs.changes.outputs.draft != 'true'
+      - run: cargo xtask ci --only test --draft
+        if: needs.changes.outputs.draft == 'true'
       - name: Upload JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,7 +159,8 @@ jobs:
   test-os:
     name: test (${{ matrix.os }})
     # Skipped on draft pull requests; runs from ready_for_review on, and on the merge gate.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -132,18 +191,29 @@ jobs:
         if: always()
         run: sccache --show-stats
 
+  parity:
+    name: oracle parity
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.parity == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    uses: ./.github/workflows/parity.yml
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [lint, test-linux, test-os]
+    needs: [changes, lint, test-linux, test-os, parity]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A skipped job (test-os on a draft) is fine; a failed or cancelled one is not.
+      # A skipped job (test-os on a draft, the build jobs on a docs-only PR) is fine; a failed
+      # or cancelled one is not.
       - name: Every required job passed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}'
-          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "a required job failed or was cancelled"
+          printf '| Job | Result |\n| --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$NEEDS_JSON" >> "$GITHUB_STEP_SUMMARY"
+          failed="$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<< "$NEEDS_JSON")"
+          if [ -n "$failed" ]; then
+            echo "Failed or cancelled jobs: $failed" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
