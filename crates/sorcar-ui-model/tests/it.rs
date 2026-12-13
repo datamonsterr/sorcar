@@ -10,10 +10,19 @@ use sorcar_ui_model::model::layout::{
 };
 use sorcar_ui_model::model::shell::settings::{SettingsSearchEntry, score};
 
-fn cases(raw: &str) -> impl Iterator<Item = Value> + '_ {
+fn cases(raw: &str) -> Result<Vec<Value>, String> {
     raw.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| serde_json::from_str(line).expect("oracle case JSON"))
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, line)| {
+            serde_json::from_str(line).map_err(|error| {
+                format!(
+                    "invalid oracle case JSON line {} ({line:?}): {error}",
+                    index + 1
+                )
+            })
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -26,7 +35,9 @@ struct OracleDirEntry {
 #[test]
 fn edit_008_oracle_replay_file_listing_sort() {
     let mut count = 0;
-    for case in cases(include_str!("../../../parity/EDIT-008/cases.jsonl")) {
+    for case in cases(include_str!("../../../parity/EDIT-008/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid EDIT-008 fixture: {error}"))
+    {
         let input: Vec<OracleDirEntry> = serde_json::from_value(case["args"][0].clone()).unwrap();
         let mut actual: Vec<TreeEntry> = input
             .into_iter()
@@ -60,7 +71,9 @@ fn edit_008_oracle_replay_file_listing_sort() {
 #[test]
 fn edit_010_oracle_replay_quick_open_ranking() {
     let mut count = 0;
-    for case in cases(include_str!("../../../parity/EDIT-010/cases.jsonl")) {
+    for case in cases(include_str!("../../../parity/EDIT-010/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid EDIT-010 fixture: {error}"))
+    {
         let query = case["args"][0].as_str().unwrap();
         let paths: Vec<String> = serde_json::from_value(case["args"][1].clone()).unwrap();
         let expected: Vec<String> = serde_json::from_value(case["ok"].clone()).unwrap();
@@ -77,7 +90,7 @@ fn edit_011_oracle_replay_search_args() {
     let mut expected_excludes = Vec::<String>::new();
     let mut expected_includes = Vec::<String>::new();
     let mut count = 0;
-    for case in cases(lines) {
+    for case in cases(lines).unwrap_or_else(|error| panic!("invalid EDIT-011 fixture: {error}")) {
         let pattern = case["args"][0].as_str().unwrap();
         let values: Vec<String> = serde_json::from_value(case["ok"].clone()).unwrap();
         match case["fn"].as_str().unwrap() {
@@ -112,9 +125,11 @@ fn edit_011_oracle_replay_search_args() {
 
 #[test]
 fn ui_002_oracle_replay_layout_split_and_focus() {
-    let case: Value = cases(include_str!("../../../parity/UI-002/cases.jsonl"))
+    let case = cases(include_str!("../../../parity/UI-002/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid UI-002 fixture: {error}"))
+        .into_iter()
         .next()
-        .unwrap();
+        .unwrap_or_else(|| panic!("UI-002 fixture contains no cases"));
     let mut layout = Layout::new("A");
     layout.split("A", SplitDirection::Right, "N").unwrap();
     layout.split("A", SplitDirection::Down, "C").unwrap();
@@ -128,9 +143,11 @@ fn ui_002_oracle_replay_layout_split_and_focus() {
 
 #[test]
 fn ui_004_oracle_replay_tab_reorder_moves() {
-    let case: Value = cases(include_str!("../../../parity/UI-004/cases.jsonl"))
+    let case = cases(include_str!("../../../parity/UI-004/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid UI-004 fixture: {error}"))
+        .into_iter()
         .next()
-        .unwrap();
+        .unwrap_or_else(|| panic!("UI-004 fixture contains no cases"));
     let moves = case["ok"].as_array().unwrap();
     let mut layout = Layout::new("p");
     for id in case["args"][0].as_array().unwrap() {
@@ -172,9 +189,11 @@ fn ui_004_oracle_replay_tab_reorder_moves() {
 
 #[test]
 fn ui_005_oracle_replay_layout_persistence() {
-    let case: Value = cases(include_str!("../../../parity/UI-005/cases.jsonl"))
+    let case = cases(include_str!("../../../parity/UI-005/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid UI-005 fixture: {error}"))
+        .into_iter()
         .next()
-        .unwrap();
+        .unwrap_or_else(|| panic!("UI-005 fixture contains no cases"));
     assert_eq!(case["ok"]["findings"], serde_json::json!([]));
     assert_eq!(case["ok"]["firstLoadChanges"], serde_json::json!({}));
     let layout = Layout::new("A");
@@ -211,7 +230,9 @@ fn ui_007_oracle_replay_keybinding_normalization() {
 #[test]
 fn ui_013_oracle_replay_settings_search() {
     let mut count = 0;
-    for case in cases(include_str!("../../../parity/UI-013/cases.jsonl")) {
+    for case in cases(include_str!("../../../parity/UI-013/cases.jsonl"))
+        .unwrap_or_else(|error| panic!("invalid UI-013 fixture: {error}"))
+    {
         let query = case["args"][0].as_str().unwrap();
         let entry = SettingsSearchEntry {
             title: case["args"][1].as_str().unwrap().into(),

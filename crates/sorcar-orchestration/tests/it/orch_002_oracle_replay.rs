@@ -9,7 +9,7 @@ use sorcar_orchestration::store::OrchStore;
 
 const CASES: &str = include_str!("../../../../parity/ORCH-002/cases.jsonl");
 
-fn setup_run(store: &OrchStore<'_>, id: &str) {
+fn setup_run(store: &OrchStore<'_>, id: &str) -> Result<(), String> {
     store
         .insert_run(&Run {
             id: id.into(),
@@ -20,7 +20,7 @@ fn setup_run(store: &OrchStore<'_>, id: &str) {
             cwd: None,
             created_at: 1,
         })
-        .expect("insert run");
+        .map_err(|error| format!("failed to insert oracle run {id}: {error}"))
 }
 
 fn new_task(run_id: Option<&str>, id: &str, deps: Vec<String>) -> NewTask {
@@ -43,14 +43,18 @@ fn task_result(task: &sorcar_orchestration::model::Task) -> Value {
     })
 }
 
-fn replay(input: &Value) -> Value {
-    let kind = input["kind"].as_str().expect("case kind");
-    let core = Store::open_in_memory().expect("in-memory store");
+fn replay(input: &Value) -> Result<Value, String> {
+    let kind = input["kind"]
+        .as_str()
+        .ok_or_else(|| format!("oracle case has no string kind: {input}"))?;
+    let core = Store::open_in_memory().map_err(|error| {
+        format!("failed to open in-memory store for {kind} oracle case: {error}")
+    })?;
     let conn = core.conn();
     let store = OrchStore::new(conn);
-    setup_run(&store, "run_legacy_local");
+    setup_run(&store, "run_legacy_local")?;
     if kind == "cross_run" {
-        setup_run(&store, "run_other");
+        setup_run(&store, "run_other")?;
         store
             .insert_task(&sorcar_orchestration::model::Task {
                 id: "task_foreign".into(),
@@ -67,7 +71,9 @@ fn replay(input: &Value) -> Value {
                 created_at: 1,
                 updated_at: 1,
             })
-            .expect("insert foreign dependency");
+            .map_err(|error| {
+                format!("failed to insert foreign dependency for {kind} oracle case: {error}")
+            })?;
     }
     let result = match kind {
         "missing_run" => dag::create_task(conn, new_task(None, "orphan", Vec::new()))
@@ -91,10 +97,15 @@ fn replay(input: &Value) -> Value {
                 conn,
                 new_task(Some("run_legacy_local"), "task_dep", Vec::new()),
             )
-            .expect("create dependency");
+            .map_err(|error| {
+                format!("failed to create dependency for {kind} oracle case: {error}")
+            })?;
             if kind == "completed_dep" {
-                dag::set_status(conn, &dependency.id, TaskStatus::Completed, None, false)
-                    .expect("complete dependency");
+                dag::set_status(conn, &dependency.id, TaskStatus::Completed, None, false).map_err(
+                    |error| {
+                        format!("failed to complete dependency for {kind} oracle case: {error}")
+                    },
+                )?;
             }
             dag::create_task(
                 conn,
@@ -108,11 +119,9 @@ fn replay(input: &Value) -> Value {
         }
     };
     match result {
-        Ok(value) => value,
-        Err(error) if error.code == codes::NOT_FOUND => {
-            json!({ "error": error.message })
-        }
-        Err(error) => json!({ "error": error.message }),
+        Ok(value) => Ok(value),
+        Err(error) if error.code == codes::NOT_FOUND => Ok(json!({ "error": error.message })),
+        Err(error) => Ok(json!({ "error": error.message })),
     }
 }
 
@@ -127,7 +136,12 @@ fn orch_002_oracle_replay_create_task_with_dependencies() {
     {
         let case: Value = serde_json::from_str(line).expect("recorded case is JSON");
         assert_eq!(case["fn"], "createTaskCase");
-        let got = replay(&case["args"][0]);
+        let got = replay(&case["args"][0]).unwrap_or_else(|error| {
+            panic!(
+                "failed to replay oracle fixture case {}: {error}",
+                index + 1
+            )
+        });
         if got != case["ok"] {
             mismatches.push(format!(
                 "case {}: Orca={}, Rust={got}",

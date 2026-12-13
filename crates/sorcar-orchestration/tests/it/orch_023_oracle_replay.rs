@@ -35,8 +35,10 @@ fn task_statuses(counts: &Value) -> Vec<TaskStatus> {
     .collect()
 }
 
-fn rust_convergence(counts: &Value) -> (String, Option<String>) {
-    let core = Store::open_in_memory().expect("in-memory store");
+fn rust_convergence(counts: &Value) -> Result<(String, Option<String>), String> {
+    let core = Store::open_in_memory().map_err(|error| {
+        format!("failed to open in-memory store for convergence counts {counts}: {error}")
+    })?;
     let conn = core.conn();
     let run_id: RunId = "run_oracle".into();
     let store = OrchStore::new(conn);
@@ -50,7 +52,7 @@ fn rust_convergence(counts: &Value) -> (String, Option<String>) {
             cwd: None,
             created_at: 1,
         })
-        .expect("insert run");
+        .map_err(|error| format!("failed to insert convergence oracle run {run_id}: {error}"))?;
     for (index, status) in task_statuses(counts).into_iter().enumerate() {
         store
             .insert_task(&Task {
@@ -68,16 +70,19 @@ fn rust_convergence(counts: &Value) -> (String, Option<String>) {
                 created_at: index as i64 + 1,
                 updated_at: index as i64 + 1,
             })
-            .expect("insert task");
+            .map_err(|error| {
+                format!("failed to insert convergence oracle task {index}: {error}")
+            })?;
     }
-    let convergence = dag::convergence(conn, &run_id).expect("evaluate convergence");
+    let convergence = dag::convergence(conn, &run_id)
+        .map_err(|error| format!("failed to evaluate convergence for counts {counts}: {error}"))?;
     let state = match convergence.state {
         ConvergenceState::Empty => "empty",
         ConvergenceState::AllDone => "all_done",
         ConvergenceState::Stuck => "stuck",
         ConvergenceState::InProgress => "in_progress",
     };
-    (state.into(), convergence.message)
+    Ok((state.into(), convergence.message))
 }
 
 #[test]
@@ -94,7 +99,12 @@ fn orch_023_oracle_replay_dag_convergence() {
         assert_eq!(case["fn"], "evaluateCounts");
         let counts = &case["args"][0];
         let want = &case["ok"];
-        let (got_state, got_message) = rust_convergence(counts);
+        let (got_state, got_message) = rust_convergence(counts).unwrap_or_else(|error| {
+            panic!(
+                "failed to replay convergence fixture case {}: {error}",
+                index + 1
+            )
+        });
         let orca_state = want["state"].as_str().unwrap_or_default();
         if index + 1 == KNOWN_DIFFS[0] {
             // Orca reports `active` and logs stuck; Sorcar exposes `stuck` as a state.
