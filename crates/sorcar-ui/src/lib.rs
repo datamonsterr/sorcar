@@ -1,5 +1,20 @@
-//! GPUI views for sorcar; the only library crate allowed to depend on gpui.
-pub mod model;
+//! GPUI application views for sorcar.
+
+/// Compatibility exports for view models and theme settings.
+pub mod model {
+    pub use sorcar_ui_model::model::*;
+
+    /// Shell models and the theme API used by the desktop.
+    pub mod shell {
+        pub use sorcar_ui_model::model::shell::*;
+
+        /// Compatibility exports for theme tokens and color validation.
+        pub mod theme {
+            pub use sorcar_ui_kit::theme::*;
+            pub use sorcar_ui_model::model::shell::theme::*;
+        }
+    }
+}
 pub mod views;
 
 use gpui::SharedString;

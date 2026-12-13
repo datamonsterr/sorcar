@@ -9,12 +9,14 @@ use super::{Report, Violation};
 use crate::ci::{Options, STEPS, Step};
 
 /// Steps the `lint` job must run: fmt, clippy (host and Windows), deny and the static checks.
-pub(super) const LINT_STEPS: [Step; 16] = [
+pub(super) const LINT_STEPS: [Step; 18] = [
     Step::BuildEnv,
     Step::CiPolicy,
     Step::Fmt,
     Step::LintSize,
     Step::Layering,
+    Step::Theme,
+    Step::Components,
     Step::DupTypes,
     Step::TypedIds,
     Step::Spawn,

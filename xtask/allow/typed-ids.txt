@@ -7,4 +7,4 @@ crates/sorcar-agents/src/transcript.rs # sorcar-agents: transcript item IDs
 crates/sorcar-rpc/src/discovery.rs # sorcar-rpc: runtime_id in discovery data
 crates/sorcar-rpc/src/proto.rs # sorcar-rpc: runtime_id in the protocol
 crates/sorcar-rpc/src/server.rs # sorcar-rpc: runtime_id in server identity
-crates/sorcar-ui/src/model/chat.rs # sorcar-ui: chat list row ID
+crates/sorcar-ui-model/src/model/chat.rs # sorcar-ui: chat list row ID

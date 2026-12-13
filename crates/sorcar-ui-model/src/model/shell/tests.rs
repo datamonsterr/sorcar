@@ -389,13 +389,6 @@ fn ui_013_fallback_caps_eight_distinct_words_but_phrase_does_not() {
     assert_eq!(score(sentence, &entry("x", Some(sentence), &[])), 500);
 }
 #[test]
-fn ui_014_system_dark_resolves_dark_palettes() {
-    let p = resolve(ThemeMode::System, Appearance::Dark);
-    let d = resolve(ThemeMode::Dark, Appearance::Dark);
-    assert_eq!(p, d);
-    assert_eq!(p.terminal, d.terminal);
-}
-#[test]
 fn ui_014_invalid_custom_color_keeps_default() {
     assert_eq!(validated_color("var(--x)", 0x123456), 0x123456);
     assert_eq!(validated_color("#abcdef", 0), 0xabcdef);

@@ -20,7 +20,7 @@ jobs:
       - uses: Swatinem/rust-cache@{SHA}
         with:
           cache-on-failure: true
-      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,clippy,clippy-windows,deny,dup-types,typed-ids,spawn,sql,allow-attrs,manifest,doc-refs,rules
+      - run: cargo xtask ci --only build-env,ci-policy,fmt,lint-size,layering,theme,components,clippy,clippy-windows,deny,dup-types,typed-ids,spawn,sql,allow-attrs,manifest,doc-refs,rules
       - if: always()
         run: sccache --show-stats
   test-linux:

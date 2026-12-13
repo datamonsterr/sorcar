@@ -1,6 +1,6 @@
 //! Editor rendering and local presentation helpers.
 
-use super::{ACCENT, BACKGROUND, ERROR, EditorView, FOREGROUND, MUTED, Save, color_for};
+use super::{EditorView, Save};
 use crate::model::{
     editor::DocumentState,
     highlight::{self, Language},
@@ -8,6 +8,10 @@ use crate::model::{
 use gpui::{
     Context, ElementInputHandler, Render, StatefulInteractiveElement, Window, actions, div,
     prelude::*, px, rgb,
+};
+use sorcar_ui_kit::{
+    Button, ButtonStyle,
+    theme::{Palette, SyntaxColor},
 };
 
 actions!(
@@ -23,7 +27,8 @@ impl Render for EditorView {
         clippy::too_many_lines,
         reason = "QUAL-010: existing long function; split it when it next changes"
     )]
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Palette::current(window, cx);
         let language = Language::from_path(self.document.path());
         let mut root = div()
             .key_context("Editor")
@@ -31,8 +36,8 @@ impl Render for EditorView {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BACKGROUND))
-            .text_color(rgb(FOREGROUND))
+            .bg(rgb(theme.bg))
+            .text_color(rgb(theme.text))
             .on_action(cx.listener(Self::action_backspace))
             .on_action(cx.listener(Self::action_delete))
             .on_action(cx.listener(Self::action_enter))
@@ -49,33 +54,37 @@ impl Render for EditorView {
             root = root.child(
                 div()
                     .p_2()
-                    .text_color(rgb(0xe2c08d))
+                    .text_color(rgb(theme.modified))
                     .child(notice.to_owned()),
             );
         }
         if let Some((buffer, disk)) = self.compare_texts.as_ref() {
-            root = root.child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .p_2()
-                    .child("Compare changes")
-                    .child(button(
-                        "Close",
-                        cx.listener(|this, _, _, cx| {
-                            this.compare_texts = None;
-                            cx.notify();
-                        }),
-                    )),
-            );
+            root = root.child(div().flex().gap_2().p_2().child("Compare changes").child(
+                Button::render("Close", "Close", ButtonStyle::Secondary, &theme).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.compare_texts = None;
+                        cx.notify();
+                    }),
+                ),
+            ));
             root = root.child(
                 div()
                     .flex()
                     .flex_col()
                     .child(div().p_2().child("Buffer"))
-                    .child(text_panel("compare-buffer", buffer, 0x24402f))
+                    .child(text_panel(
+                        "compare-buffer",
+                        buffer,
+                        theme.added_background(),
+                        &theme,
+                    ))
                     .child(div().p_2().child("Disk"))
-                    .child(text_panel("compare-disk", disk, 0x4b2727)),
+                    .child(text_panel(
+                        "compare-disk",
+                        disk,
+                        theme.removed_background(),
+                        &theme,
+                    )),
             );
             return root;
         }
@@ -86,33 +95,41 @@ impl Render for EditorView {
                     .gap_2()
                     .p_2()
                     .child("File changed on disk")
-                    .child(button(
-                        "Reload",
-                        cx.listener(|this, _, _, cx| this.reload(cx)),
-                    ))
-                    .child(button("Keep", cx.listener(|this, _, _, cx| this.keep(cx))))
-                    .child(button(
-                        "Compare",
-                        cx.listener(|this, _, _, cx| {
-                            this.compare_texts = this
-                                .document
-                                .compare_texts()
-                                .map(|(buffer, disk)| (buffer.to_owned(), disk.to_owned()));
-                            cx.notify();
-                        }),
-                    )),
+                    .child(
+                        Button::render("Reload", "Reload", ButtonStyle::Secondary, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
+                    )
+                    .child(
+                        Button::render("Keep", "Keep", ButtonStyle::Secondary, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.keep(cx))),
+                    )
+                    .child(
+                        Button::render("Compare", "Compare", ButtonStyle::Secondary, &theme)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.compare_texts = this
+                                    .document
+                                    .compare_texts()
+                                    .map(|(buffer, disk)| (buffer.to_owned(), disk.to_owned()));
+                                cx.notify();
+                            })),
+                    ),
             );
         }
         if self.document.state() == DocumentState::Deleted {
             root = root.child(
-                div()
-                    .p_2()
-                    .child("File deleted on disk")
-                    .child(button("Keep", cx.listener(|this, _, _, cx| this.keep(cx)))),
+                div().p_2().child("File deleted on disk").child(
+                    Button::render("Keep", "Keep", ButtonStyle::Secondary, &theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.keep(cx))),
+                ),
             );
         }
         if let Some(error) = &self.last_error {
-            root = root.child(div().p_2().text_color(rgb(ERROR)).child(error.clone()));
+            root = root.child(
+                div()
+                    .p_2()
+                    .text_color(rgb(theme.removed))
+                    .child(error.clone()),
+            );
         }
         root = root.child(
             div()
@@ -134,7 +151,7 @@ impl Render for EditorView {
                 .into_iter()
                 .map(|span| {
                     div()
-                        .text_color(rgb(color_for(span.kind)))
+                        .text_color(rgb(color_for(span.kind, &theme)))
                         .child(line[span.range].to_owned())
                 })
                 .collect::<Vec<_>>();
@@ -145,13 +162,13 @@ impl Render for EditorView {
                     .child(
                         div()
                             .w(px(48.))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme.muted_text))
                             .child(format!("{:>4}", index + 1)),
                     )
                     .children(colored),
             );
         }
-        rows = rows.child(div().text_color(rgb(ACCENT)).child(format!(
+        rows = rows.child(div().text_color(rgb(theme.accent)).child(format!(
             "{}:{}",
             self.document.buffer().cursor().line + 1,
             self.document.buffer().cursor().col + 1
@@ -174,20 +191,7 @@ impl Render for EditorView {
     }
 }
 
-fn button(
-    label: &'static str,
-    click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(label)
-        .debug_selector(|| label.to_owned())
-        .px_2()
-        .py_1()
-        .bg(rgb(0x333333))
-        .on_click(click)
-        .child(label)
-}
-fn text_panel(id: &'static str, text: &str, color: u32) -> impl IntoElement {
+fn text_panel(id: &'static str, text: &str, color: u32, theme: &Palette) -> impl IntoElement {
     let mut rows = div()
         .id(id)
         .debug_selector(|| id.to_owned())
@@ -201,11 +205,24 @@ fn text_panel(id: &'static str, text: &str, color: u32) -> impl IntoElement {
                 .child(
                     div()
                         .w(px(48.))
-                        .text_color(rgb(MUTED))
+                        .text_color(rgb(theme.muted_text))
                         .child(format!("{:>4}", index + 1)),
                 )
                 .child(line.to_owned()),
         );
     }
     rows
+}
+
+fn color_for(kind: highlight::TokenKind, theme: &Palette) -> u32 {
+    let color = match kind {
+        highlight::TokenKind::Keyword => SyntaxColor::Keyword,
+        highlight::TokenKind::String => SyntaxColor::String,
+        highlight::TokenKind::Number => SyntaxColor::Number,
+        highlight::TokenKind::Comment => SyntaxColor::Comment,
+        highlight::TokenKind::Type => SyntaxColor::Type,
+        highlight::TokenKind::Heading => SyntaxColor::Heading,
+        highlight::TokenKind::Text | highlight::TokenKind::Punctuation => return theme.text,
+    };
+    theme.syntax(color)
 }

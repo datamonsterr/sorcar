@@ -5,12 +5,6 @@ mod render;
 mod tests;
 pub use render::*;
 
-pub(super) const BACKGROUND: u32 = 0x1e1e1e;
-pub(super) const FOREGROUND: u32 = 0xd4d4d4;
-pub(super) const MUTED: u32 = 0x858585;
-pub(super) const ACCENT: u32 = 0x569cd6;
-pub(super) const ERROR: u32 = 0xf48771;
-
 use std::ops::Range;
 
 use gpui::{
@@ -18,10 +12,7 @@ use gpui::{
     KeyBinding, UTF16Selection, Window, actions,
 };
 
-use crate::model::{
-    editor::{Document, OpenResult, Position, TextRange},
-    highlight,
-};
+use crate::model::editor::{Document, OpenResult, Position, TextRange};
 
 actions!(
     sorcar_editor,
@@ -391,18 +382,6 @@ impl EntityInputHandler for EditorView {
     }
 }
 
-pub(super) fn color_for(kind: highlight::TokenKind) -> u32 {
-    match kind {
-        highlight::TokenKind::Keyword => 0xc586c0,
-        highlight::TokenKind::String => 0xce9178,
-        highlight::TokenKind::Number => 0xb5cea8,
-        highlight::TokenKind::Comment => 0x6a9955,
-        highlight::TokenKind::Type => 0x4ec9b0,
-        highlight::TokenKind::Heading => 0x569cd6,
-        highlight::TokenKind::Text => FOREGROUND,
-        highlight::TokenKind::Punctuation => 0xd4d4d4,
-    }
-}
 fn offset_from_utf16(text: &str, offset: usize) -> usize {
     let mut units = 0;
     for (byte, ch) in text.char_indices() {

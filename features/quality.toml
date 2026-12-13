@@ -65,7 +65,7 @@ status = "done"
 [[feature]]
 id = "QUAL-005"
 title = "Only sorcar-git runs git"
-source = "audit: crates/sorcar-ui/src/model/files/listing.rs:271 spawns `git` with Command::new, bypassing crates/sorcar-git/src/runner.rs:65; crates/sorcar-core/src/lib.rs:5 states 'this crate never runs git' in prose only"
+source = "audit: crates/sorcar-ui-model/src/model/files/listing.rs:271 spawns `git` with Command::new, bypassing crates/sorcar-git/src/runner.rs:65; crates/sorcar-core/src/lib.rs:5 states 'this crate never runs git' in prose only"
 acceptance = [
   "given the workspace sources, when the process-spawn step of `cargo xtask ci` runs, then `Command::new(\"git\")` outside crates/sorcar-git/src/runner.rs and test-support code fails the gate",
   "given the workspace sources, when the same step runs, then any `Command::new` in sorcar-core fails the gate",
@@ -90,7 +90,7 @@ priority = "p1"
 [[feature]]
 id = "QUAL-007"
 title = "One tokio runtime per process"
-source = "audit: runtimes built in crates/sorcar-app/src/runtime.rs:19 and crates/sorcar-ui/src/model/terminal/host.rs:74 (two multi-thread runtimes in the app process); also sorcar-cli/src/runtime_exec.rs:23, sorcar-terminal/src/daemon.rs:126"
+source = "audit: runtimes built in crates/sorcar-app/src/runtime.rs:19 and crates/sorcar-ui-model/src/model/terminal/host.rs:74 (two multi-thread runtimes in the app process); also sorcar-cli/src/runtime_exec.rs:23, sorcar-terminal/src/daemon.rs:126"
 acceptance = [
   "given the workspace sources, when the runtime-builder step of `cargo xtask ci` runs, then `tokio::runtime::Builder` outside the binaries' entry files (sorcar-app/src/runtime.rs, sorcar-cli/src/runtime_exec.rs, sorcar-terminal/src/daemon.rs) fails the gate",
   "given the TerminalHost API, when it is constructed in a test, then it takes a tokio Handle instead of building its own runtime",
@@ -129,7 +129,7 @@ priority = "p1"
 [[feature]]
 id = "QUAL-010"
 title = "Stricter workspace lints"
-source = "audit: Cargo.toml:58-71 lint table; 28 `pub mod` in sorcar-ui and 277 pub fns with no unreachable_pub; 26 files over 500 lines just under the 600 cap (crates/sorcar-ui/src/model/keymap.rs: 595); redundant #[allow(clippy::unwrap_used, ...)] on test modules (e.g. crates/sorcar-app/src/main.rs:139) despite clippy.toml:1"
+source = "audit: Cargo.toml:58-71 lint table; 28 `pub mod` in sorcar-ui and 277 pub fns with no unreachable_pub; 26 files over 500 lines just under the 600 cap (crates/sorcar-ui-model/src/model/keymap.rs: 595); redundant #[allow(clippy::unwrap_used, ...)] on test modules (e.g. crates/sorcar-app/src/main.rs:139) despite clippy.toml:1"
 acceptance = [
   "given Cargo.toml, when the manifest step of `cargo xtask ci` runs, then it fails unless [workspace.lints] sets rust.unreachable_pub, clippy.too_many_lines, clippy.allow_attributes_without_reason and clippy.allow_attributes to deny",
   "given clippy.toml, when the manifest step runs, then too-many-lines-threshold is set (100)",
@@ -157,7 +157,7 @@ status = "done"
 [[feature]]
 id = "QUAL-012"
 title = "sorcar-ui view models are gpui-free"
-source = "audit: crates/sorcar-ui/src/model/mod.rs:3 'Nothing under model may use gpui' is prose only; model/ is 6.3k lines inside the gpui crate, so its 143 unit tests compile gpui"
+source = "audit: the model module was inside sorcar-ui, so its unit tests compiled gpui"
 acceptance = [
   "given cargo metadata, when `cargo xtask layering` runs, then the crate holding the view models (sorcar-ui-model) has no gpui dependency and the check fails if one is added",
   "given the view-model tests, when `cargo nextest run -p sorcar-ui-model` runs, then gpui is not in the crate's build graph (`cargo tree -p sorcar-ui-model -i gpui` finds nothing, asserted by the layering step)",
@@ -165,6 +165,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-013"
@@ -200,7 +201,7 @@ status = "done"
 [[feature]]
 id = "QUAL-020"
 title = "Views use theme tokens, never colour literals"
-source = "audit: 25 rgb()/rgba() literals in crates/sorcar-ui/src/views (status_bar.rs:14-15, pane.rs:54-57, terminal_slot.rs:177-201, sidebar.rs:521,534, palette.rs:352 ...) bypass crates/sorcar-ui/src/model/shell/theme.rs:22 Palette, so light mode renders dark chrome"
+source = "audit: 25 rgb()/rgba() literals in crates/sorcar-ui/src/views (status_bar.rs:14-15, pane.rs:54-57, terminal_slot.rs:177-201, sidebar.rs:521,534, palette.rs:352 ...) bypassed the palette, now defined in crates/sorcar-ui-kit/src/theme.rs, and produced dark chrome in light mode"
 acceptance = [
   "given crates/sorcar-ui/src/views and the components crate, when the theme step of `cargo xtask ci` runs, then any `rgb(0x`, `rgba(0x` or `hsla(` literal outside the theme module fails the gate",
   "given ThemeMode::Light, when the shell renders in a gpui test, then the status bar, sidebar, palette and pane backgrounds equal the light Palette values",
@@ -208,6 +209,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-021"
@@ -222,6 +224,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p1"
+status = "done"
 
 [[feature]]
 id = "QUAL-022"
@@ -234,6 +237,7 @@ acceptance = [
 headless = false
 parity = "spec"
 priority = "p2"
+status = "done"
 
 [[feature]]
 id = "QUAL-023"
@@ -436,7 +440,7 @@ status = "done"
 [[feature]]
 id = "QUAL-051"
 title = "Lint job and the gate step split across jobs"
-source = "audit: .github/workflows/ci.yml:20-44 runs the whole gate per OS; PR #1: Linux clippy 1m40s and macOS 4m49s before any test, Windows died in clippy at crates/sorcar-ui/src/model/shell/onboarding.rs:65 after 5 min; cargo-deny printed 43 duplicate warnings (~7k log lines, deny.toml:46)"
+source = "audit: .github/workflows/ci.yml:20-44 runs the whole gate per OS; PR #1: Linux clippy 1m40s and macOS 4m49s before any test, Windows died in clippy at crates/sorcar-ui-model/src/model/shell/onboarding.rs:65 after 5 min; cargo-deny printed 43 duplicate warnings (~7k log lines, deny.toml:46)"
 acceptance = [
   "given ci.yml, when the ci-policy step runs, then it fails unless a `lint` job on ubuntu runs fmt, clippy, deny and the static xtask steps (the OS test jobs start with it, see QUAL-055)",
   "given `cargo xtask ci --only <steps>` and `--skip <steps>`, when the CI jobs call them, then the union of steps over all jobs equals STEPS (unit test on the job definitions)",
@@ -476,7 +480,7 @@ priority = "p1"
 [[feature]]
 id = "QUAL-054"
 title = "Windows clippy runs before push"
-source = "audit: PR #1 Windows job failed clippy (needless_bool-style guard) at crates/sorcar-ui/src/model/shell/onboarding.rs:65, code behind cfg(unix) that Linux clippy never sees"
+source = "audit: PR #1 Windows job failed clippy (needless_bool-style guard) at crates/sorcar-ui-model/src/model/shell/onboarding.rs:65, code behind cfg(unix) that Linux clippy never sees"
 acceptance = [
   "given the lint job, when it runs on ubuntu, then it also runs `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` for the headless crates (all but sorcar-ui and sorcar-app) and fails on warnings",
   "given main, when the Windows gate job runs, then clippy passes",

@@ -10,8 +10,6 @@ docs/adr/0004-roadmap.md -> SPEC.md
 docs/adr/0005-release-pipeline.md -> CHANGELOG.md
 docs/release.md -> CHANGELOG.md
 features/M0_QUESTIONS.md -> .github/workflows/parity.yml
-features/M0_QUESTIONS.md -> crates/sorcar-ui-kit
-features/M0_QUESTIONS.md -> crates/sorcar-ui-model
 features/M0_QUESTIONS.md -> parity/orca.lock
 features/quality.toml -> .github/workflows/parity.yml
 features/quality.toml -> CHANGELOG.md

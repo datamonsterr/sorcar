@@ -7,7 +7,7 @@ pub const DEFAULT_FG: u32 = 0x00d4_d4d4;
 /// Default background used when inverse video needs a concrete colour.
 pub const DEFAULT_BG: u32 = 0x0011_1111;
 
-const ANSI: [u32; 16] = [
+pub(super) const DEFAULT_PALETTE: [u32; 18] = [
     0x0000_0000,
     0x00cd_3131,
     0x000d_bc79,
@@ -24,6 +24,8 @@ const ANSI: [u32; 16] = [
     0x00d6_70d6,
     0x0029_b8db,
     0x00ff_ffff,
+    DEFAULT_FG,
+    DEFAULT_BG,
 ];
 
 fn dim(rgb: u32) -> u32 {
@@ -32,17 +34,17 @@ fn dim(rgb: u32) -> u32 {
 }
 
 /// Resolves a terminal colour; `None` means the default foreground/background.
-pub(super) fn resolve(color: Color) -> Option<u32> {
+pub(super) fn resolve(color: Color, palette: &[u32; 18]) -> Option<u32> {
     match color {
         Color::Rgb { r, g, b } => Some((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
-        Color::Indexed(index) => Some(indexed(index)),
-        Color::Named(named) => named_rgb(named),
+        Color::Indexed(index) => Some(indexed(index, palette)),
+        Color::Named(named) => named_rgb(named, palette),
     }
 }
 
-fn indexed(index: u8) -> u32 {
+fn indexed(index: u8, palette: &[u32; 18]) -> u32 {
     match index {
-        0..=15 => ANSI[usize::from(index)],
+        0..=15 => palette[usize::from(index)],
         16..=231 => {
             let value = u32::from(index) - 16;
             let level = |n: u32| if n == 0 { 0 } else { 55 + n * 40 };
@@ -55,10 +57,10 @@ fn indexed(index: u8) -> u32 {
     }
 }
 
-fn named_rgb(named: NamedColor) -> Option<u32> {
+fn named_rgb(named: NamedColor, palette: &[u32; 18]) -> Option<u32> {
     use NamedColor::*;
-    let ansi = |i: usize| Some(ANSI[i]);
-    let dimmed = |i: usize| Some(dim(ANSI[i]));
+    let ansi = |i: usize| Some(palette[i]);
+    let dimmed = |i: usize| Some(dim(palette[i]));
     match named {
         Black => ansi(0),
         Red => ansi(1),
@@ -85,7 +87,7 @@ fn named_rgb(named: NamedColor) -> Option<u32> {
         DimCyan => dimmed(6),
         DimWhite => dimmed(7),
         BrightForeground => Some(0x00ff_ffff),
-        DimForeground => Some(dim(DEFAULT_FG)),
+        DimForeground => Some(dim(palette[16])),
         Foreground | Background | Cursor => None,
     }
 }
@@ -96,10 +98,25 @@ mod tests {
 
     #[test]
     fn resolves_named_indexed_and_rgb() {
-        assert_eq!(resolve(Color::Named(NamedColor::Red)), Some(0xcd3131));
-        assert_eq!(resolve(Color::Named(NamedColor::Foreground)), None);
-        assert_eq!(resolve(Color::Indexed(196)), Some(0xff0000));
-        assert_eq!(resolve(Color::Indexed(232)), Some(0x080808));
-        assert_eq!(resolve(Color::Rgb { r: 1, g: 2, b: 3 }), Some(0x010203));
+        assert_eq!(
+            resolve(Color::Named(NamedColor::Red), &DEFAULT_PALETTE),
+            Some(0xcd3131)
+        );
+        assert_eq!(
+            resolve(Color::Named(NamedColor::Foreground), &DEFAULT_PALETTE),
+            None
+        );
+        assert_eq!(
+            resolve(Color::Indexed(196), &DEFAULT_PALETTE),
+            Some(0xff0000)
+        );
+        assert_eq!(
+            resolve(Color::Indexed(232), &DEFAULT_PALETTE),
+            Some(0x080808)
+        );
+        assert_eq!(
+            resolve(Color::Rgb { r: 1, g: 2, b: 3 }, &DEFAULT_PALETTE),
+            Some(0x010203)
+        );
     }
 }
