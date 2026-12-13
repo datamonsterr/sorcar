@@ -273,10 +273,13 @@ fn isolated_serve(home: &std::path::Path) -> StdCommand {
     #[cfg(unix)]
     let missing_socket = so_dir.join("s.sock");
     #[cfg(windows)]
-    let missing_socket = PathBuf::from(format!(
-        r"\\.\pipe\sorcar-runtime-test-{}",
-        home.file_name().expect("tempdir name").to_string_lossy()
-    ));
+    let missing_socket = {
+        let home_sentinel = home
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "temp-home".to_string());
+        PathBuf::from(format!(r"\\.\pipe\sorcar-runtime-test-{home_sentinel}"))
+    };
     let mut cmd = StdCommand::new(assert_cmd::cargo::cargo_bin!("sorcar"));
     cmd.arg("serve")
         .current_dir(home)
