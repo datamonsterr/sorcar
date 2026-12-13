@@ -194,3 +194,13 @@ User decision, replaces the fail-fast ordering above. One CI round must report e
 - Workflow: `fail-fast: false` on every matrix; lint, test and the 3 OS jobs start in parallel (macOS and Windows no longer wait for lint); tests split with nextest partitions (`--partition count:i/N`) where it shortens wall time; build once per OS and share the test archive (`cargo nextest archive`) across partitions.
 - `ci-ok` aggregates all jobs and fails if any failed, after all of them finish.
 - Cost stays low with path filters, concurrency cancellation of superseded runs, caching and job timeouts, not by early exit.
+
+## Published v1 / M0 closeout (2026-12-13)
+
+Draft CI passed Linux lint and 699 unit tests. macOS, Windows, and parity were skipped ([Draft CI run 49074470791](https://github.com/datamonsterr/sorcar/actions/runs/49074470791)). Ready CI passed on Linux, macOS, and Windows and re-recorded 41 oracle units ([Ready CI run 49076661326](https://github.com/datamonsterr/sorcar/actions/runs/49076661326)). Main CI was also all green ([Main CI run 49081750994](https://github.com/datamonsterr/sorcar/actions/runs/49081750994)). The docs-only release PR preserved `ci-ok` ([Release PR run 49079531357](https://github.com/datamonsterr/sorcar/actions/runs/49079531357)).
+
+Release-plz tagged exactly `v0.1.0` at `f59484b7babfa3977cb16f72b5cb239617293d19` and drafted the changelog release ([Release workflow run 49080554705](https://github.com/datamonsterr/sorcar/actions/runs/49080554705)). The tagged workflow passed all five archive targets, four desktop build jobs, the version/tag/changelog gate, and the host ([Tagged release workflow run 49080582867](https://github.com/datamonsterr/sorcar/actions/runs/49080582867)). The public v0.1.0 release was published at 07:33:58 UTC on December 13, 2026 ([Public v0.1.0 release](https://github.com/datamonsterr/sorcar/releases/tag/v0.1.0)).
+
+The 38 release assets were downloaded and verified. They include 10 binary archives, each containing the correct executable. They also include four installers and five unsigned desktop bundles (AppImage, deb, two DMGs, and MSI). All expected SHA-256 files, the source archive, and the dist manifest were present.
+
+The pre-release Main CI run reported 24.751 seconds in root JUnit time, within the 120-second limit ([Pre-release Main CI run 49079473891](https://github.com/datamonsterr/sorcar/actions/runs/49079473891)). It executed 40 of 1,067 tests in `*_e2e` suites (3.7% of tests), accounting for 37.8% of summed testcase time. This exceeded the non-gating 25% review target for e2e time.
