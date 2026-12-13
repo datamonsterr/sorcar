@@ -130,9 +130,11 @@ fn qual_051_jobs_together_run_every_step() {
         "test-layout,flaky,test,doctest,features,test-report",
         "test,doctest",
     );
-    assert_eq!(
-        one(&text),
-        "ci.yml:8: step-coverage: no job runs gate steps: test-layout, flaky, features, test-report"
+    let violations = rules(&text);
+    assert!(violations.iter().any(|v| v == "ci.yml:8: step-coverage: no job runs gate steps: test-layout, flaky, features, test-report"), "{violations:?}");
+    assert!(
+        violations.iter().any(|v| v.contains("full-gate")),
+        "{violations:?}"
     );
 }
 
@@ -184,7 +186,7 @@ fn qual_055_jobs_start_in_parallel() {
     );
     assert_eq!(
         one(&text),
-        "ci.yml:31: parallel: job `test-os` may only need `changes`; only `ci-ok` aggregates other jobs"
+        "ci.yml:43: parallel: job `test-os` may only need `changes`; only `ci-ok` aggregates other jobs"
     );
 }
 
@@ -207,22 +209,19 @@ fn qual_056_build_jobs_skip_when_only_docs_changed() {
         "ci.yml:9: changes-job: job `lint` must need `changes` and run `if: needs.changes.outputs.code == 'true'`"
     );
     let text = good().replace(
-        "    if: needs.changes.outputs.code == 'true'\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test",
-        "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test",
+        "  test-linux:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'",
+        "  test-linux:\n    needs: changes",
     );
     assert_eq!(
         one(&text),
-        "ci.yml:20: changes-job: job `test-linux` must need `changes` and run `if: needs.changes.outputs.code == 'true'`"
+        "ci.yml:26: changes-job: job `test-linux` must need `changes` and run `if: needs.changes.outputs.code == 'true'`"
     );
 }
 
 #[test]
 fn qual_056_changes_job_classifies_docs_only_files() {
     assert!(good().contains(DOCS_ONLY_PATTERN));
-    let text = good().replace(
-        "    outputs:\n      code: ${{ steps.filter.outputs.code }}\n      parity: ${{ steps.filter.outputs.parity }}\n",
-        "",
-    );
+    let text = good().replace("      code: ${{ steps.filter.outputs.code }}\n", "");
     assert!(
         rules(&text)
             .iter()
@@ -246,7 +245,7 @@ fn qual_055_matrices_do_not_fail_fast() {
     let text = good().replace("      fail-fast: false\n", "");
     assert_eq!(
         one(&text),
-        "ci.yml:31: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
+        "ci.yml:43: fail-fast: job `test-os`: a matrix must set `fail-fast: false`"
     );
     let text = good().replace("fail-fast: false", "fail-fast: true");
     assert!(one(&text).contains("fail-fast"));
@@ -345,7 +344,7 @@ fn qual_040_test_jobs_upload_junit() {
     let text = good().replacen("path: target/nextest/ci/junit.xml", "path: other", 1);
     assert_eq!(
         one(&text),
-        "ci.yml:20: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
+        "ci.yml:26: junit-upload: job `test-linux` runs tests but does not upload the JUnit report"
     );
 }
 
@@ -354,7 +353,7 @@ fn qual_052_rust_cache_saves_on_failure_and_on_every_branch() {
     let text = good().replace("cache-on-failure: true", "cache-on-failure: false");
     assert_eq!(
         one(&text),
-        "ci.yml:14: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
+        "ci.yml:17: rust-cache: job `lint`: rust-cache needs `cache-on-failure: true`"
     );
     let text = good().replace(
         "cache-on-failure: true\n",
@@ -394,8 +393,8 @@ fn qual_054_lint_runs_windows_clippy_and_the_windows_job_runs_clippy() {
 #[test]
 fn qual_031_gate_matrix_needs_all_three_oses() {
     let no_ubuntu = good().replace(
-        "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ci --only test-layout,",
-        "    runs-on: freebsd-latest\n    steps:\n      - run: cargo xtask ci --only test-layout,",
+        "  test-linux:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'\n    runs-on: ubuntu-latest",
+        "  test-linux:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'\n    runs-on: freebsd-latest",
     );
     assert_eq!(
         one(&no_ubuntu),
