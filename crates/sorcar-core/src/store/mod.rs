@@ -462,3 +462,17 @@ fn row_to_workspace(row: &rusqlite::Row<'_>) -> rusqlite::Result<Workspace> {
         so_owner: None,
     })
 }
+
+/// SO runs dispatched from this profile, including completed Board workers.
+/// Reading the worker list must never create or migrate an absent Board store.
+pub fn dispatch_run_ids(db: &Path) -> Result<Vec<String>> {
+    if !db.try_exists()? {
+        return Ok(Vec::new());
+    }
+    let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT so_run_id FROM orch_dispatches WHERE so_run_id IS NOT NULL")?;
+    Ok(stmt
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}

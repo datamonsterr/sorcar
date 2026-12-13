@@ -34,6 +34,7 @@ pub enum InputTarget {
 
 /// One board tab.
 pub struct BoardView {
+    workspace: Option<std::path::PathBuf>,
     pub(crate) bridge: SharedBridge,
     pub(crate) run_id: Option<String>,
     pub(crate) snapshot: Option<BoardSnapshot>,
@@ -43,6 +44,8 @@ pub struct BoardView {
     pub(crate) notice: Option<String>,
     pub(crate) selected: Option<String>,
     pub(crate) selected_dependencies: Vec<String>,
+    machines: Vec<String>,
+    machine: Option<String>,
     pub(crate) dispatch_task: Option<String>,
     pub(crate) dispatch_harness: Option<String>,
     pub(crate) dispatching: bool,
@@ -79,6 +82,7 @@ impl BoardView {
             }
         });
         Self {
+            workspace: None,
             bridge,
             run_id,
             snapshot: None,
@@ -86,6 +90,8 @@ impl BoardView {
             notice: None,
             selected: None,
             selected_dependencies: Vec::new(),
+            machines: Vec::new(),
+            machine: None,
             dispatch_task: None,
             dispatch_harness: None,
             dispatching: false,
@@ -282,22 +288,27 @@ impl BoardView {
         self.set_input_target(Some(InputTarget::CreateTask), cx);
     }
 
+    /// Root new worker worktrees in the project that opened this board.
+    pub fn in_workspace(mut self, path: std::path::PathBuf) -> Self {
+        self.workspace = Some(path);
+        self
+    }
+
     /// Creates a run through the orchestration RPC and opens its Board snapshot.
     pub fn create_objective(&mut self, cx: &mut Context<Self>) {
         let objective = self.input_text(cx).trim().to_string();
         if objective.is_empty() || self.run_id.is_some() {
             return;
         }
+        let mut params = serde_json::json!({ "objective": objective });
+        if let Some(path) = &self.workspace {
+            params["cwd"] = serde_json::json!(path);
+        }
         let bridge = self.bridge.clone();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    bridge.call(
-                        "orchestration.run-create",
-                        serde_json::json!({ "objective": objective }),
-                    )
-                })
+                .spawn(async move { bridge.call("orchestration.run-create", params) })
                 .await;
             this.update(cx, |this, cx| match result {
                 Ok(run) => {
@@ -311,7 +322,7 @@ impl BoardView {
                 }
                 Err(e) => this.error = Some(format!("run-create failed: {}", e.message)),
             })
-            .ok();
+            .ok(); // ignore: the Board can close while run creation is in flight.
         })
         .detach();
     }
@@ -350,7 +361,7 @@ impl BoardView {
                 }
                 Err(e) => this.notice = Some(format!("task-create failed: {}", e.message)),
             })
-            .ok();
+            .ok(); // ignore: the Board can close while the task is saved.
         })
         .detach();
     }
@@ -373,6 +384,30 @@ impl BoardView {
             .and_then(|s| model::find_card(&s.board, task_id))
             .is_some_and(|card| card.display == "ready" && card.live_dispatch.is_none());
         if eligible && !self.dispatched_tasks.contains(task_id) {
+            self.machine = None;
+            self.machines.clear();
+            let bridge = self.bridge.clone();
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                let Ok(rows) = cx
+                    .background_executor()
+                    .spawn(async move { bridge.call("settings.machines", serde_json::json!({})) })
+                    .await
+                else {
+                    return;
+                };
+                this.update(cx, |s, cx| {
+                    s.machines = rows
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|r| r["enabled"] != false && r["status"] != "unreachable")
+                        .filter_map(|r| r["name"].as_str().map(str::to_owned))
+                        .collect();
+                    cx.notify();
+                })
+                .ok(); // ignore: board closed
+            })
+            .detach();
             self.dispatch_task = Some(task_id.to_string());
             self.dispatch_harness = None;
             cx.notify();
@@ -411,18 +446,15 @@ impl BoardView {
         }
         self.dispatching = true;
         let bridge = self.bridge.clone();
-        let dispatched_task = task.clone();
+        let mut params = serde_json::json!({"run":run,"task":task,"harness":harness});
+        if let Some(name) = &self.machine {
+            params["machine"] = serde_json::json!(name);
+        }
+        let dispatched_task = task;
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    bridge.call(
-                        "orchestration.worker-start",
-                        serde_json::json!({
-                            "run": run, "task": task, "harness": harness
-                        }),
-                    )
-                })
+                .spawn(async move { bridge.call("orchestration.worker-start", params) })
                 .await;
             this.update(cx, |this, cx| {
                 this.dispatching = false;
@@ -438,7 +470,7 @@ impl BoardView {
                 }
                 cx.notify();
             })
-            .ok();
+            .ok(); // ignore: a closed Board has no dispatch notice to update.
         })
         .detach();
     }

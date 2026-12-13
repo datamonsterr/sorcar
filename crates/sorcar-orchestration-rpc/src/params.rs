@@ -290,6 +290,7 @@ pub(crate) async fn parse_worker_start(
     map: &Map<String, Value>,
 ) -> Result<WorkerStartInput, RpcError> {
     Ok(WorkerStartInput {
+        machine: opt_string(map, "machine")?,
         run: opt_string(map, "run")?.map(Into::into),
         task: opt_string(map, "task")?.map(Into::into),
         spec: text_or_file(map, "spec", "spec-file").await?,

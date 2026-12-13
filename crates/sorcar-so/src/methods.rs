@@ -20,6 +20,20 @@ use crate::connection::Role::{Operator, Session};
 use crate::{SoConnection, SoError};
 
 impl SoConnection {
+    /// Live driver commands are single-use. Never retry on connection loss.
+    pub async fn native_control(
+        &self,
+        command: so_core::proto::NativeControl,
+    ) -> Result<(), SoError> {
+        self.rpc(
+            Operator,
+            so_core::proto::METHOD_NATIVE_CONTROL,
+            &command,
+            false,
+        )
+        .await
+    }
+
     /// Daemon status (pid, version, uptime, active runs).
     pub async fn status(&self) -> Result<StatusResult, SoError> {
         self.rpc(Operator, METHOD_STATUS, &EmptyParams {}, true)
@@ -157,5 +171,121 @@ impl SoConnection {
         };
         self.rpc(Operator, METHOD_ACCOUNT_LOGIN_CANCEL, &p, true)
             .await
+    }
+}
+impl SoConnection {
+    /// Forward the SO mesh_machines contract on the operator connection.
+    pub async fn settings_mesh_machines(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(
+            Operator,
+            so_core::proto::METHOD_MESH_MACHINES,
+            &params,
+            false,
+        )
+        .await
+    }
+    /// Forward the SO mesh_invite contract on the operator connection.
+    pub async fn settings_mesh_invite(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(Operator, so_core::proto::METHOD_MESH_INVITE, &params, false)
+            .await
+    }
+    /// Forward the SO mesh_join contract on the operator connection.
+    pub async fn settings_mesh_join(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(Operator, so_core::proto::METHOD_MESH_JOIN, &params, false)
+            .await
+    }
+    /// Forward the SO machine_set contract on the operator connection.
+    pub async fn settings_machine_set(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(Operator, so_core::proto::METHOD_MACHINE_SET, &params, false)
+            .await
+    }
+    /// Forward the SO levels_get contract on the operator connection.
+    pub async fn settings_levels_get(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(Operator, so_core::proto::METHOD_LEVELS_GET, &params, false)
+            .await
+    }
+    /// Forward the SO levels_put contract on the operator connection.
+    pub async fn settings_levels_put(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, SoError> {
+        self.rpc(Operator, so_core::proto::METHOD_LEVELS_PUT, &params, false)
+            .await
+    }
+}
+
+impl SoConnection {
+    /// System One configuration with no credentials.
+    pub async fn provider(&self) -> Result<serde_json::Value, SoError> {
+        self.rpc(
+            Operator,
+            so_core::proto::METHOD_SYSTEM_ONE_GET,
+            &EmptyParams {},
+            true,
+        )
+        .await
+    }
+    /// The patch has a redacted Debug implementation. Return only the public projection.
+    pub async fn save_provider(
+        &self,
+        patch: so_core::proto::SystemOnePatch,
+    ) -> Result<serde_json::Value, SoError> {
+        let result: so_core::proto::SystemOneView = self
+            .rpc(
+                Operator,
+                so_core::proto::METHOD_SYSTEM_ONE_SET,
+                &patch,
+                false,
+            )
+            .await?;
+        Ok(serde_json::json!(result))
+    }
+}
+
+impl SoConnection {
+    /// Move only to the connected supervisor. The desktop never requests a forced takeover.
+    pub async fn move_here(
+        &self,
+        name: String,
+    ) -> Result<so_core::proto::MeshAccountMoveResult, SoError> {
+        use so_core::proto::{
+            METHOD_MESH_ACCOUNT_MOVE, METHOD_MESH_MACHINES, MachineRow, MeshAccountMove,
+            UNAVAILABLE,
+        };
+        let rows: Vec<MachineRow> = self
+            .rpc(Operator, METHOD_MESH_MACHINES, &EmptyParams {}, true)
+            .await?;
+        let machine = rows
+            .into_iter()
+            .find(|r| r.is_self)
+            .ok_or_else(|| SoError::rpc(UNAVAILABLE, "not_joined"))?
+            .name;
+        self.rpc(
+            Operator,
+            METHOD_MESH_ACCOUNT_MOVE,
+            &MeshAccountMove {
+                name,
+                machine,
+                force: false,
+                verified_fencing: false,
+            },
+            false,
+        )
+        .await
     }
 }

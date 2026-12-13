@@ -120,7 +120,7 @@ impl Shell {
             &self.layout.focused_pane.clone(),
             SplitDirection::Right,
             new_id,
-        );
+        ); // ignore: a missing focused pane makes the split a no-op.
     }
 
     /// Splits the focused pane downward.
@@ -130,7 +130,7 @@ impl Shell {
             &self.layout.focused_pane.clone(),
             SplitDirection::Down,
             new_id,
-        );
+        ); // ignore: a missing focused pane makes the split a no-op.
     }
 
     pub(crate) fn next_tab_id(&mut self, prefix: &str) -> TabId {

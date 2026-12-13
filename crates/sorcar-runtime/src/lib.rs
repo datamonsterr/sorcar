@@ -22,6 +22,7 @@ pub use sorcar_terminal_rpc::ptyd_endpoint;
 pub struct RuntimeBuilder {
     profile: Profile,
     modules: Vec<Arc<dyn RpcModule>>,
+    orchestration: Arc<OrchestrationModule>,
     keepalive_interval: Duration,
 }
 
@@ -29,10 +30,17 @@ impl RuntimeBuilder {
     /// Creates a new [`RuntimeBuilder`] for `profile` with the default 15-second keepalive.
     pub fn new(profile: Profile) -> Self {
         Self {
+            orchestration: Arc::new(OrchestrationModule::new(profile.dir.clone())),
             profile,
             modules: Vec::new(),
             keepalive_interval: Duration::from_secs(15),
         }
+    }
+
+    /// Supply an embedded supervisor-backed engine instead of resolving SO from the environment.
+    pub fn with_orchestration(mut self, module: OrchestrationModule) -> Self {
+        self.orchestration = Arc::new(module);
+        self
     }
 
     /// Adds an [`RpcModule`] whose methods, capabilities, and status are exposed by this runtime.
@@ -87,7 +95,7 @@ impl RuntimeBuilder {
 
         let mut registry = Registry::new();
         register_event_methods(&mut registry)?;
-        registry.add_module(Arc::new(OrchestrationModule::new(self.profile.dir.clone())))?;
+        registry.add_module(self.orchestration)?;
         for module in self.modules {
             registry.add_module(module)?;
         }

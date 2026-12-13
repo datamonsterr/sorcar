@@ -37,6 +37,10 @@ allow = [
 # cbindgen is a build-time tool of gpui's Apple backend; dwrote is font-kit's DirectWrite binding
 # (gpui on Windows). Any other MPL-2.0 crate needs a new reviewed entry here.
 exceptions = [
+  # Mirror SO’s exceptions for the WebAssembly dependencies of iroh-relay.
+  { allow = ["Unlicense"], crate = "async_io_stream" },
+  { allow = ["Unlicense"], crate = "pharos" },
+  { allow = ["Unlicense"], crate = "ws_stream_wasm" },
   { allow = ["MPL-2.0"], crate = "option-ext" },
   { allow = ["MPL-2.0"], crate = "cbindgen" },
   { allow = ["MPL-2.0"], crate = "dwrote" },

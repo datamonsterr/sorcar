@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sorcar_agents_rpc::AgentsModule;
 use sorcar_rpc::profile::Profile;
 use sorcar_runtime::{LocalClient, RuntimeBuilder, RuntimeHandle};
@@ -63,16 +63,6 @@ pub(crate) struct ChatTestRuntime {
 }
 
 impl ChatTestRuntime {
-    /// Starts a fresh SO test environment with `accounts` (`(name, harness, script)`),
-    /// and a sorcar runtime at `profile_dir` wired with workspaces, terminals, and agents.
-    pub(crate) fn start(profile_dir: &Path, accounts: &[(&str, &str, String)]) -> Self {
-        let env = SoTestEnv::new();
-        for (name, harness, script_body) in accounts {
-            env.write_account(name, harness, 4, script_body);
-        }
-        Self::start_with_env(profile_dir, env)
-    }
-
     /// Starts (or restarts) a sorcar runtime at `profile_dir` over an existing [`SoTestEnv`].
     pub(crate) fn start_with_env(profile_dir: &Path, env: SoTestEnv) -> Self {
         let tokio = tokio::runtime::Builder::new_multi_thread()
@@ -88,10 +78,19 @@ impl ChatTestRuntime {
                 let conn = SoConnection::new(env.so_config_failing_spawn());
                 let chat_db = profile_dir.join("chats.db");
                 let agents = AgentsModule::new(conn.clone(), chat_db);
+                let backend = sorcar_so::session::SupervisorBackend::from_config(
+                    &env.so_config_failing_spawn(),
+                );
+                let store =
+                    sorcar_core::store::Store::open(sorcar_core::paths::db_path(profile_dir))
+                        .expect("board store");
+                let engine = sorcar_orchestration::engine::Orchestrator::new(backend, store);
+                let board = sorcar_orchestration_rpc::OrchestrationModule::with_engine(engine);
                 let runtime = RuntimeBuilder::new(Profile::at(profile_dir))
                     .with_workspaces()?
                     .with_terminals()?
                     .module(Arc::new(agents))
+                    .with_orchestration(board)
                     .start()
                     .await?;
                 Ok::<_, sorcar_rpc::proto::RpcError>((conn, runtime))
@@ -176,4 +175,20 @@ pub(crate) fn await_causal_event(
             }
         }
     }
+}
+
+/// Simulate a native Codex turn with a preview, a completed Read, and a final reply.
+pub(crate) fn codex_script() -> String {
+    let thread = "01a162ee-5ba3-7400-be98-4eb69d75fead";
+    sorcar_so::testing::script(&[
+        json!({"expect":"initialize","respond":{"userAgent":"test","codexHome":"/h","platformFamily":"unix","platformOs":"linux"}}),
+        json!({"expect":"initialized"}),
+        json!({"expect":"thread/start","respond":{"thread":{"id":thread}}}),
+        json!({"expect":"turn/start","respond":{"turn":{"id":"t1","status":"inProgress"}}}),
+        json!({"send":{"method":"item/agentMessage/delta","params":{"turnId":"t1","itemId":"m1","delta":"Project "}}}),
+        json!({"send":{"method":"item/started","params":{"item":{"type":"dynamicToolCall","id":"read","tool":"Read","status":"inProgress"}}}}),
+        json!({"send":{"method":"item/completed","params":{"item":{"type":"dynamicToolCall","id":"read","tool":"Read","status":"completed","success":true}}}}),
+        json!({"send":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"m1","text":"Project summary.","phase":"final_answer"}}}}),
+        json!({"send":{"method":"turn/completed","params":{"threadId":thread,"turn":{"id":"t1","status":"completed","items":[]}}}}),
+    ])
 }

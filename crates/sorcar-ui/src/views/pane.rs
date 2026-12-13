@@ -84,10 +84,6 @@ pub(crate) fn render_pane_tree(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "QUAL-010: existing long function; split it when it next changes"
-)]
 fn render_leaf_pane(
     shell: &mut Shell,
     pane_id: &str,
@@ -105,61 +101,16 @@ fn render_leaf_pane(
             this.drop_tab_on_pane(&drag.tab_id, &drop_pane_id, cx);
         }));
 
-    if let Some(pane) = &pane_snapshot {
-        for tab in &pane.tabs {
-            let is_active = pane.active_tab.as_deref() == Some(tab.id.as_str());
-            let title = shell.tab_display_title(tab, cx);
-            let is_preview = matches!(tab.kind, TabKind::Editor { preview: true, .. });
-            let click_pane = pane_id.to_owned();
-            let click_tab = tab.id.clone();
-            let close_tab = tab.id.clone();
-            let tab_selector = format!("tab-{}", tab.id);
-            let close_selector = format!("tab-close-{}", tab.id);
-            let drag = TabDrag::new(tab.id.clone(), title.clone());
-
-            let mut tab_el = div()
-                .id(gpui::SharedString::from(format!("tab-el-{}", tab.id)))
-                .debug_selector(move || tab_selector.clone())
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_3()
-                .h_full()
-                .cursor_pointer()
-                .border_r_1()
-                .border_color(rgb(theme.border))
-                .bg(rgb(if is_active { theme.bg } else { theme.panel }))
-                .text_color(rgb(if is_preview {
-                    theme.muted_text
-                } else {
-                    theme.text
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.activate_tab(&click_pane, &click_tab, cx);
-                }))
-                .on_drag(drag, |payload: &TabDrag, position, _, cx| {
-                    cx.new(|_| payload.with_position(position))
-                })
-                .child(title)
-                .child(
-                    div()
-                        .id(gpui::SharedString::from(format!("tab-close-el-{}", tab.id)))
-                        .debug_selector(move || close_selector.clone())
-                        .px_1()
-                        .text_color(rgb(theme.muted_text))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.close_tab_by_id(&close_tab, false, cx);
-                        }))
-                        .child("×"),
-                );
-
-            if is_active {
-                tab_el = tab_el.border_b_2().border_color(rgb(theme.accent));
-            }
-            tab_bar = tab_bar.child(tab_el);
-        }
-    }
+    tab_bar = tab_bar.child(
+        div()
+            .id("new-tab")
+            .debug_selector(|| "new-tab".to_owned())
+            .cursor_pointer()
+            .px_3()
+            .child("+")
+            .on_click(cx.listener(|shell, _, window, cx| shell.open_tab_menu(Some(window), cx))),
+    );
+    tab_bar = append_tabs(shell, pane_id, theme, cx, tab_bar);
 
     let active_tab = pane_snapshot.as_ref().and_then(|pane| {
         pane.active_tab
@@ -251,4 +202,70 @@ fn edge_drop_zone(
         SplitDirection::Down => zone.bottom_0().left(px(64.0)).right(px(64.0)).h(px(48.0)),
     };
     zone.into_any_element()
+}
+
+fn append_tabs(
+    shell: &mut Shell,
+    pane_id: &str,
+    theme: &Palette,
+    cx: &mut Context<Shell>,
+    mut tab_bar: gpui::Stateful<gpui::Div>,
+) -> gpui::Stateful<gpui::Div> {
+    if let Some(pane) = shell.layout.panes.get(pane_id).cloned() {
+        for tab in &pane.tabs {
+            let is_active = pane.active_tab.as_deref() == Some(tab.id.as_str());
+            let title = shell.tab_display_title(tab, cx);
+            let is_preview = matches!(tab.kind, TabKind::Editor { preview: true, .. });
+            let click_pane = pane_id.to_owned();
+            let click_tab = tab.id.clone();
+            let close_tab = tab.id.clone();
+            let tab_selector = format!("tab-{}", tab.id);
+            let close_selector = format!("tab-close-{}", tab.id);
+            let drag = TabDrag::new(tab.id.clone(), title.clone());
+
+            let mut tab_el = div()
+                .id(gpui::SharedString::from(format!("tab-el-{}", tab.id)))
+                .debug_selector(move || tab_selector.clone())
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .h_full()
+                .cursor_pointer()
+                .border_r_1()
+                .border_color(rgb(theme.border))
+                .bg(rgb(if is_active { theme.bg } else { theme.panel }))
+                .text_color(rgb(if is_preview {
+                    theme.muted_text
+                } else {
+                    theme.text
+                }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.activate_tab(&click_pane, &click_tab, cx);
+                }))
+                .on_drag(drag, |payload: &TabDrag, position, _, cx| {
+                    cx.new(|_| payload.with_position(position))
+                })
+                .child(title)
+                .child(
+                    div()
+                        .id(gpui::SharedString::from(format!("tab-close-el-{}", tab.id)))
+                        .debug_selector(move || close_selector.clone())
+                        .px_1()
+                        .text_color(rgb(theme.muted_text))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.close_tab_by_id(&close_tab, false, cx);
+                        }))
+                        .child("×"),
+                );
+
+            if is_active {
+                tab_el = tab_el.border_b_2().border_color(rgb(theme.accent));
+            }
+            tab_bar = tab_bar.child(tab_el);
+        }
+    }
+
+    tab_bar
 }

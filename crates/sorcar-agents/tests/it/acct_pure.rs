@@ -368,3 +368,11 @@ fn acct_011_preview_without_alternatives_or_effort_is_still_complete() {
     assert_eq!(p.effort, None);
     assert_eq!(p.account, "codex-b");
 }
+
+#[test]
+fn mesh_003_account_projects_current_holder() {
+    let mut a = account("codex-a", Harness::Codex, 0, 1);
+    a.holder = Some("builder".into());
+    let view = build_accounts_view(&harnesses(vec![a]), now(), 20.0);
+    assert_eq!(view.rows[0].holder.as_deref(), Some("builder"));
+}

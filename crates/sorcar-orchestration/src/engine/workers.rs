@@ -277,6 +277,7 @@ impl<B: SoBackend> Orchestrator<B> {
             &task.spec,
         );
         let spec = SpawnSpec {
+            machine: non_blank(input.machine.as_deref()),
             prompt,
             harness: harness.clone(),
             account: non_blank(input.account.as_deref()),

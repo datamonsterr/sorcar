@@ -4879,6 +4879,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5688da11ccf90d77535f99e6ea6db13c1c8930cfd0f48a28e00127750724006d"
 
 [[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
+
+[[package]]
 name = "qoi"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6422,6 +6428,7 @@ name = "sorcar-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "qrcodegen",
  "serde_json",
  "so-core",
  "sorcar-agents",
@@ -6429,6 +6436,7 @@ dependencies = [
  "sorcar-core",
  "sorcar-git",
  "sorcar-orchestration",
+ "sorcar-orchestration-rpc",
  "sorcar-rpc",
  "sorcar-runtime",
  "sorcar-so",

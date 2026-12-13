@@ -383,3 +383,24 @@ fn orch_031_board_creates_run_and_task_with_dependencies(cx: &mut TestAppContext
         })]
     );
 }
+
+#[gpui::test]
+fn mesh_004_board_sends_machine_pin(cx: &mut TestAppContext) {
+    let fake = bridge();
+    fake.set_default(
+        "settings.machines",
+        Ok(json!([{"name":"builder","enabled":true,"status":"direct"}])),
+    );
+    fake.set_default("orchestration.worker-start", Ok(json!({})));
+    let (view, visual) = open(cx, &fake, Some("run_1"));
+    view.update(visual, |v, cx| v.open_card("task_5", cx));
+    visual.run_until_parked();
+    click(visual, "board-dispatch-task_5");
+    click(visual, "board-harness-codex");
+    click(visual, "board-machine-builder");
+    click(visual, "board-dispatch-confirm");
+    assert_eq!(
+        fake.calls_to("orchestration.worker-start")[0]["machine"],
+        "builder"
+    );
+}

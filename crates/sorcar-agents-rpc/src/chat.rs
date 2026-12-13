@@ -21,11 +21,13 @@ const DEFAULT_WAIT_MS: u64 = 300_000;
 const WAIT_TICK: Duration = Duration::from_millis(250);
 
 pub(crate) fn register(reg: &mut Registry, shared: &Arc<Shared>) -> Result<(), RpcError> {
+    route(reg, shared, "workers.snapshot", crate::workers::snapshot)?;
     route(reg, shared, "chat.start", start)?;
     route(reg, shared, "chat.list", list)?;
     route(reg, shared, "chat.send", send)?;
     route(reg, shared, "chat.steer", steer)?;
     route(reg, shared, "chat.answer", answer)?;
+    route(reg, shared, "chat.decide", decide)?;
     route(reg, shared, "chat.retry", retry)?;
     route(reg, shared, "chat.stop", stop)?;
     route(reg, shared, "chat.delete", delete)?;
@@ -120,6 +122,19 @@ async fn steer(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<V
     let text = p.str("text")?;
     let o = svc.steer(&chat, &text).await.map_err(|e| chat_error(&e))?;
     Ok(outcome(&chat, &o))
+}
+
+async fn decide(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<Value, RpcError> {
+    let (svc, p, chat) = target(&shared, &ctx, params).await?;
+    let allow = match p.str("decision")?.as_str() {
+        "allow" => true,
+        "deny" => false,
+        _ => return Err(invalid_argument("expected allow or deny")),
+    };
+    svc.decide(&chat, p.str("requestId")?, allow)
+        .await
+        .map_err(|e| chat_error(&e))?;
+    Ok(Value::Null)
 }
 
 async fn answer(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<Value, RpcError> {

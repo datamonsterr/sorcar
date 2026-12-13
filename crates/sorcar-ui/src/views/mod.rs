@@ -7,6 +7,7 @@ pub mod editor;
 pub mod keys;
 pub mod palette;
 pub mod pane;
+pub(crate) mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod source_control;
@@ -17,3 +18,4 @@ pub mod terminal_slot;
 
 #[cfg(test)]
 mod terminal_tests;
+pub(crate) mod workers;

@@ -124,6 +124,55 @@ impl ChatView {
         col
     }
 
+    fn row_actions(
+        &self,
+        mut r: gpui::Div,
+        item: &ItemView,
+        n: usize,
+        live: bool,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        if let ItemView::Approval {
+            request_id,
+            allowed: None,
+            ..
+        } = item
+            && let Some(chat) = &self.chat_id
+            && live
+        {
+            for (decision, label) in [("allow", "Allow"), ("deny", "Deny")] {
+                let params =
+                    serde_json::json!({"chat":chat,"requestId":request_id,"decision":decision});
+                r = r.child(chat_action(
+                    palette,
+                    format!("chat-{decision}-{n}"),
+                    label.into(),
+                    false,
+                    cx.listener(move |this, _, _, cx| {
+                        this.call("chat.decide", params.clone(), cx, |t, r, cx| {
+                            t.after_action(r, cx)
+                        })
+                    }),
+                ));
+            }
+        }
+        if let ItemView::User {
+            id, retry: true, ..
+        } = item
+        {
+            let mid = id.clone();
+            r = r.child(chat_action(
+                palette,
+                format!("chat-retry-{id}"),
+                "Retry".into(),
+                false,
+                cx.listener(move |this, _, _, cx| this.retry(mid.clone(), cx)),
+            ));
+        }
+        r
+    }
+
     fn render_transcript(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let mut col = div()
             .id("chat-transcript")
@@ -161,19 +210,7 @@ impl ChatView {
                 line,
                 color,
             ));
-            if let ItemView::User {
-                id, retry: true, ..
-            } = item
-            {
-                let mid = id.clone();
-                r = r.child(chat_action(
-                    palette,
-                    format!("chat-retry-{id}"),
-                    "Retry".into(),
-                    false,
-                    cx.listener(move |this, _, _, cx| this.retry(mid.clone(), cx)),
-                ));
-            }
+            r = self.row_actions(r, item, n, vm.status.is_live(), palette, cx);
             col = col.child(r);
         }
         if let Some(pending) = &self.pending_user {

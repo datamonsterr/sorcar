@@ -411,3 +411,72 @@ fn chat_007_late_running_state_change_keeps_waiting_while_a_question_is_open() {
     ));
     assert_eq!(s.status, ChatStatus::Working);
 }
+
+#[test]
+fn chat_020_deltas_survive_tool_events_and_reconcile_once() {
+    let mut t = Transcript::new();
+    let delta = |id, text: &str| {
+        ev(
+            id,
+            EventType::AssistantDelta,
+            json!({"item_id":"m1","text":text}),
+        )
+    };
+    assert!(t.apply_event(&delta(1, "Project ")));
+    assert!(!t.apply_event(&delta(1, "Project ")));
+    t.apply_event(&delta(2, "summary"));
+    assert_eq!(t.visible_preview(true).as_deref(), Some("Project summary"));
+    t.apply_event(&ev(3, EventType::ToolCallStarted, json!({"name":"Read"})));
+    t.apply_event(&ev(
+        4,
+        EventType::ToolCallFinished,
+        json!({"name":"Read","ok":true}),
+    ));
+    assert_eq!(t.visible_preview(true).as_deref(), Some("Project summary"));
+    t.apply_event(&ev(
+        5,
+        EventType::AssistantMessage,
+        json!({"item_id":"m1","excerpt":"Project…","text":"Project summary."}),
+    ));
+    assert_eq!(t.visible_preview(true), None);
+    assert!(
+        matches!(&t.items[..], [Item::Tool(row), Item::Assistant { text, .. }] if row.state == ToolState::Done && text == "Project summary.")
+    );
+}
+
+#[test]
+fn chat_021_native_decisions_are_separate_from_worker_questions() {
+    let mut t = Transcript::new();
+    t.apply_event(&ev(
+        1,
+        EventType::QuestionAsked,
+        json!({"question":"which database?","options":["sqlite","postgres"]}),
+    ));
+    t.apply_event(&ev(
+        2,
+        EventType::ApprovalRequested,
+        json!({"request_id":"R","description":"Read file"}),
+    ));
+    t.apply_event(&ev(
+        3,
+        EventType::ApprovalResolved,
+        json!({"request_id":"other","allowed":true}),
+    ));
+    assert!(matches!(
+        t.items.last(),
+        Some(Item::Approval { allowed: None, .. })
+    ));
+    t.apply_event(&ev(
+        4,
+        EventType::ApprovalResolved,
+        json!({"request_id":"R","allowed":false}),
+    ));
+    assert!(matches!(
+        t.items.last(),
+        Some(Item::Approval {
+            allowed: Some(false),
+            ..
+        })
+    ));
+    assert!(matches!(t.items.first(),Some(Item::Question(q)) if q.answer.is_none()));
+}

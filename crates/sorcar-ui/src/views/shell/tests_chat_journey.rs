@@ -238,8 +238,17 @@ fn verify_transcript(open: &OpenChat<'_>) {
         let assistant = vm
             .items
             .iter()
-            .position(|i| matches!(i, ItemView::Assistant { .. }))
+            .position(
+                |i| matches!(i, ItemView::Assistant { text, .. } if text == "Project summary."),
+            )
             .expect("assistant reply");
+        assert_eq!(
+            vm.items
+                .iter()
+                .filter(|i| matches!(i, ItemView::Assistant { .. }))
+                .count(),
+            1
+        );
         assert!(user < tool && tool < assistant, "{lines:?}");
     });
 }
@@ -309,9 +318,9 @@ fn verify_restored(
                 .any(|i| matches!(i, ItemView::User { text, .. } if text == CHAT_PROMPT))
         );
         assert!(
-            vm.items
-                .iter()
-                .any(|i| matches!(i, ItemView::Assistant { .. }))
+            vm.items.iter().any(
+                |i| matches!(i, ItemView::Assistant { text, .. } if text == "Project summary.")
+            )
         );
     });
     let shown = runtime
@@ -325,13 +334,10 @@ fn verify_restored(
 fn qual_024_chat(cx: &mut TestAppContext) {
     let (_tmp, repo) = init_git_repo();
     let profile = tempfile::tempdir().expect("profile");
-    let runtime = ChatTestRuntime::start(
-        profile.path(),
-        &[
-            ("claude-a", "claude", ok_script(CHAT_PROMPT, &[])),
-            ("codex-a", "codex", ok_script(CHAT_PROMPT, &[])),
-        ],
-    );
+    let env = sorcar_so::testing::SoTestEnv::new();
+    env.write_account("claude-a", "claude", 4, &ok_script(CHAT_PROMPT, &[]));
+    env.write_codex_account("codex-a", 4, &crate::chat_runtime_tests::codex_script());
+    let runtime = ChatTestRuntime::start_with_env(profile.path(), env);
     let events = runtime.bridge.subscribe("chat");
     let (chat_id, run_id, workspace_path) = {
         let mut open = open_and_submit(cx, &repo, profile.path(), &runtime);
@@ -352,3 +358,130 @@ fn qual_024_chat(cx: &mut TestAppContext) {
         &workspace_path,
     );
 }
+
+#[gpui::test]
+fn qual_024_orchestrate(cx: &mut TestAppContext) {
+    use crate::views::board::BoardView;
+    let (_tmp, repo) = init_git_repo();
+    let profile = tempfile::tempdir().expect("profile");
+    let env = sorcar_so::testing::SoTestEnv::new();
+    // Leave the turn open until supervisor shutdown so the worktree remains inspectable.
+    let script = crate::chat_runtime_tests::codex_script();
+    env.write_codex_account(
+        "codex-a",
+        1,
+        &script.lines().take(5).collect::<Vec<_>>().join("\n"),
+    );
+    let runtime = ChatTestRuntime::start_with_env(profile.path(), env);
+    let (board, visual) = cx.add_window_view(|_, cx| {
+        BoardView::new(runtime.bridge.clone(), None, cx).in_workspace(repo.clone())
+    });
+    visual.run_until_parked();
+    let input = |text: &str, visual: &mut VisualTestContext| {
+        board.update(visual, |v, cx| {
+            v.input.update(cx, |i, cx| i.reset(text, "", cx))
+        });
+    };
+    click(visual, "board-new-orchestration");
+    input("Ship the search improvements", visual);
+    click(visual, "board-create-orchestration");
+    let card = |title: &str, visual: &mut VisualTestContext| {
+        board.read_with(visual, |v, _| {
+            v.snapshot()
+                .expect("board")
+                .board
+                .columns
+                .iter()
+                .flat_map(|c| &c.cards)
+                .find(|c| c.title == title)
+                .cloned()
+                .unwrap_or_else(|| panic!("missing {title}: {:?}", v.notice))
+        })
+    };
+    click(visual, "board-add-task");
+    input("Add fixtures", visual);
+    click(visual, "board-create-task");
+    let dep = card("Add fixtures", visual);
+    assert_eq!(dep.display, "ready");
+    click(visual, "board-add-task");
+    input("Implement parser", visual);
+    board.update(visual, |v, cx| v.toggle_dependency(&dep.task_id, cx));
+    click(visual, "board-create-task");
+    let task = card("Implement parser", visual);
+    assert_eq!(task.display, "pending");
+    assert_eq!(task.deps[0].task_id, dep.task_id);
+    runtime
+        .bridge
+        .call(
+            "orchestration.task-update",
+            json!({"id":dep.task_id,"status":"completed","result":"fixtures added"}),
+        )
+        .expect("complete dependency");
+    board.update(visual, |v, cx| v.refresh(cx));
+    visual.run_until_parked();
+    assert_eq!(card("Implement parser", visual).display, "ready");
+    board.update(visual, |v, cx| {
+        v.open_card(&task.task_id, cx);
+        v.choose_dispatch(&task.task_id, cx);
+    });
+    visual.run_until_parked();
+    click(visual, "board-harness-codex");
+    click(visual, "board-dispatch-confirm");
+    let deadline = Instant::now() + WAIT_TIMEOUT;
+    let dispatch = loop {
+        board.update(visual, |v, cx| v.refresh(cx));
+        visual.run_until_parked();
+        if let Some(d) = card("Implement parser", visual).live_dispatch
+            && d.worktree.is_some()
+        {
+            break d;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            board.read_with(visual, |v, _| v.notice.clone())
+        );
+    };
+    assert_eq!(dispatch.harness.as_deref(), Some("codex"));
+    let worker = Path::new(dispatch.worktree.as_deref().unwrap());
+    assert!(worker.join("README.md").exists());
+    assert_ne!(worker, repo);
+    board.update(visual, |v, cx| {
+        v.open_card(&task.task_id, cx);
+        v.choose_dispatch(&task.task_id, cx);
+        v.refresh(cx);
+    });
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("board-harness-codex").is_none());
+    verify_single_worker(&runtime, &repo, &dispatch.so_run_id);
+}
+
+fn verify_single_worker(runtime: &ChatTestRuntime, repo: &Path, run_id: &str) {
+    let runs = runtime
+        .tokio
+        .block_on(runtime.conn.list_runs(ListRunsParams::default()))
+        .unwrap()
+        .runs;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].id, run_id);
+    let snapshot = runtime
+        .bridge
+        .call("workers.snapshot", json!({"run":run_id}))
+        .expect("Board workers");
+    assert_eq!(snapshot["rows"][0]["run"]["id"], run_id);
+    assert_eq!(snapshot["rows"].as_array().unwrap().len(), 1);
+    let trees = sorcar_git::test_repo::hermetic_git()
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(repo)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&trees.stdout)
+            .matches("worktree ")
+            .count(),
+        2
+    );
+}
+
+#[path = "tests_chat_control.rs"]
+mod tests_chat_control;

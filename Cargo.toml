@@ -11,6 +11,7 @@ publish = false
 repository = "https://github.com/datamonsterr/sorcar"
 
 [workspace.dependencies]
+qrcodegen = "1.8"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
@@ -37,6 +38,7 @@ sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
 sorcar-agents-rpc = { path = "crates/sorcar-agents-rpc" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
+sorcar-orchestration-rpc = { path = "crates/sorcar-orchestration-rpc" }
 sorcar-so = { path = "crates/sorcar-so" }
 sorcar-ui-kit = { path = "crates/sorcar-ui-kit" }
 sorcar-ui-model = { path = "crates/sorcar-ui-model" }

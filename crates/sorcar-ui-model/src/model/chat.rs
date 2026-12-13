@@ -214,9 +214,21 @@ pub fn transcript_lines(vm: &ChatViewModel) -> Vec<String> {
                 }
             }
             ItemView::Divider { text } | ItemView::Notice { text } => text.clone(),
+            ItemView::Approval {
+                description,
+                allowed,
+                ..
+            } => {
+                let state = match allowed {
+                    Some(true) => "Allowed",
+                    Some(false) => "Denied",
+                    None => "Tool approval",
+                };
+                format!("{state} · {description}")
+            }
             ItemView::Question { text, answer, .. } => match answer {
-                Some(a) => format!("? {text} → {a}"),
-                None => format!("? {text}"),
+                Some(a) => format!("Worker question · {text} → {a}"),
+                None => format!("Worker question · {text}"),
             },
         })
         .collect()

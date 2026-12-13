@@ -282,6 +282,53 @@ impl BoardView {
         panel.into_any_element()
     }
 
+    fn render_dispatch(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut buttons = div().flex().flex_wrap().gap_2();
+        for target in std::iter::once(None).chain(self.machines.iter().cloned().map(Some)) {
+            let name = target.as_deref().unwrap_or("Auto");
+            buttons = buttons.child(
+                review_action(
+                    format!("board-machine-{name}"),
+                    name,
+                    self.machine == target,
+                    p,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.machine.clone_from(&target);
+                    cx.notify();
+                })),
+            );
+        }
+        buttons
+            .child(
+                review_action(
+                    "board-harness-codex",
+                    "Codex",
+                    self.dispatch_harness.as_deref() == Some("codex"),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.select_dispatch_harness("codex", cx))),
+            )
+            .child(
+                review_action(
+                    "board-harness-claude",
+                    "Claude",
+                    self.dispatch_harness.as_deref() == Some("claude"),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.select_dispatch_harness("claude", cx))),
+            )
+            .child(
+                review_action(
+                    "board-dispatch-confirm",
+                    "Confirm dispatch",
+                    self.dispatch_harness.is_some() && !self.dispatching,
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.confirm_dispatch(cx))),
+            )
+    }
+
     fn render_detail(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.selected_card()?;
         let mut panel = div()
@@ -298,42 +345,7 @@ impl BoardView {
                 );
             }
             if self.dispatch_task.as_deref() == Some(card.task_id.as_str()) {
-                panel = panel.child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(
-                            review_action(
-                                "board-harness-codex",
-                                "Codex",
-                                self.dispatch_harness.as_deref() == Some("codex"),
-                                p,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.select_dispatch_harness("codex", cx)
-                            })),
-                        )
-                        .child(
-                            review_action(
-                                "board-harness-claude",
-                                "Claude",
-                                self.dispatch_harness.as_deref() == Some("claude"),
-                                p,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.select_dispatch_harness("claude", cx)
-                            })),
-                        )
-                        .child(
-                            review_action(
-                                "board-dispatch-confirm",
-                                "Confirm dispatch",
-                                self.dispatch_harness.is_some() && !self.dispatching,
-                                p,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.confirm_dispatch(cx))),
-                        ),
-                );
+                panel = panel.child(self.render_dispatch(p, cx));
             }
             return Some(panel.into_any_element());
         }

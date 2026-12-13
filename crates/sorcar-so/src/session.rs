@@ -211,6 +211,7 @@ impl SupervisorSession {
             prompt: Some(spec.prompt),
             harness: spec.harness,
             account: spec.account,
+            machine: spec.machine,
             model: spec.model,
             effort: spec.effort,
             cwd: spec.cwd.map(|p| p.to_string_lossy().into_owned()),
@@ -491,6 +492,8 @@ mod tests {
 
     fn base_view() -> RunView {
         RunView {
+            machine: None,
+            machine_attempts: Vec::new(),
             run_id: "r1".into(),
             session_id: "s1".into(),
             state: RunState::Succeeded,

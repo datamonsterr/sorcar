@@ -4,6 +4,7 @@ mod actions;
 mod agents_wiring;
 mod content;
 mod git_ops;
+mod locations;
 pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
@@ -15,7 +16,7 @@ mod terminals_tests;
 mod tests;
 #[cfg(test)]
 mod tests_agents;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests_chat_journey;
 #[cfg(test)]
 mod tests_content;
@@ -92,6 +93,8 @@ pub enum OverlayMode {
     None,
     /// Command and workspace palette (`Mod+K`).
     CommandPalette,
+    /// Filter commands to new tab types.
+    NewTab,
     /// Fuzzy file quick open (`Mod+P`).
     QuickOpen,
 }
@@ -122,6 +125,10 @@ pub(crate) fn tab_kind_key(kind: &TabKind) -> &'static str {
         TabKind::SourceControl => "source_control",
         TabKind::Chat { .. } => "chat",
         TabKind::Board { .. } => "board",
+        TabKind::Settings => "settings",
+        TabKind::WorkerChat { .. } => "worker-chat",
+        TabKind::Agents => "agents",
+        TabKind::Timeline { .. } => "timeline",
         TabKind::Placeholder => "placeholder",
     }
 }
@@ -135,6 +142,14 @@ struct WorkspaceReads {
     explorer_task: Option<gpui::Task<()>>,
     #[cfg(test)]
     test_git_ops: Option<Arc<dyn crate::model::source_control::GitOps>>,
+}
+
+#[derive(Default)]
+struct RuntimePanels {
+    auto_timeline: bool,
+    boards: BTreeMap<TabId, Entity<BoardView>>,
+    settings: BTreeMap<TabId, Entity<super::settings::Settings>>,
+    workers: BTreeMap<TabId, Entity<super::workers::Workers>>,
 }
 
 /// GPUI application shell containing sidebars, nested panes, content views, and overlays.
@@ -171,7 +186,7 @@ pub struct Shell {
     pub(crate) terminals: BTreeMap<TabId, Entity<TerminalPane>>,
     pub(crate) bridge: Option<SharedBridge>,
     pub(crate) chats: BTreeMap<TabId, Entity<ChatView>>,
-    pub(crate) boards: BTreeMap<TabId, Entity<BoardView>>,
+    panels: RuntimePanels,
     workspace_reads: WorkspaceReads,
     quick_open_task: Option<gpui::Task<()>>,
     pub(crate) inline_message: Option<String>,
@@ -228,7 +243,7 @@ impl Shell {
             terminals: BTreeMap::new(),
             bridge: None,
             chats: BTreeMap::new(),
-            boards: BTreeMap::new(),
+            panels: RuntimePanels::default(),
             workspace_reads: WorkspaceReads {
                 source_control: None,
                 source_control_workspace: None,
@@ -286,6 +301,11 @@ impl Shell {
 
     /// Attaches the profile Store used to restore and persist workspace layouts and sidebar state.
     pub fn attach_store(&mut self, store: Rc<Store>) {
+        self.panels.auto_timeline = store
+            .get_app_state_json("ui.auto_timeline")
+            .ok()
+            .flatten()
+            .unwrap_or(false);
         if let Ok(Some(layouts)) = WorkspaceLayouts::restore(&store, "ui.workspace_layouts") {
             self.workspace_layouts = layouts;
         }

@@ -21,7 +21,6 @@ crates/sorcar-orchestration-rpc/Cargo.toml path-dep sorcar-orchestration
 crates/sorcar-orchestration-rpc/Cargo.toml path-dep sorcar-rpc
 crates/sorcar-ptyd/Cargo.toml path-dep sorcar-terminal
 crates/sorcar-runtime/Cargo.toml path-dep sorcar-agents-rpc
-crates/sorcar-runtime/Cargo.toml path-dep sorcar-orchestration-rpc
 crates/sorcar-runtime/Cargo.toml path-dep sorcar-rpc
 crates/sorcar-runtime/Cargo.toml path-dep sorcar-terminal-rpc
 crates/sorcar-runtime/Cargo.toml path-dep sorcar-workspace-rpc

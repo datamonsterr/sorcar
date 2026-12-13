@@ -25,6 +25,16 @@ pub struct HeaderView {
 /// One rendered transcript row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ItemView {
+    /// A harness request, separate from a worker question.
+    Approval {
+        /// Opaque handle scoped to the current driver and turn.
+        request_id: String,
+        /// Description shown to the operator.
+        description: String,
+        /// Recorded decision, if any.
+        allowed: Option<bool>,
+    },
+
     /// A user message with its delivery state.
     User {
         /// Local id.
@@ -178,6 +188,15 @@ fn item_view(item: &Item, now: DateTime<Utc>) -> ItemView {
             state: t.state,
         },
         Item::Failover(f) => ItemView::Divider { text: f.text() },
+        Item::Approval {
+            request_id,
+            description,
+            allowed,
+        } => ItemView::Approval {
+            request_id: request_id.clone(),
+            description: description.clone(),
+            allowed: *allowed,
+        },
         Item::Question(q) => ItemView::Question {
             id: q.id.clone(),
             text: q.text.clone(),

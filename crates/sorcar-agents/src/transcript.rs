@@ -6,6 +6,8 @@
 //! here does I/O or reads a clock. Applying the same event id twice is a no-op, so a live
 //! subscription and a `get_run` replay can overlap.
 
+mod native;
+
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -154,6 +156,16 @@ pub enum Notice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "item", rename_all = "snake_case")]
 pub enum Item {
+    /// A harness request, separate from a worker question.
+    Approval {
+        /// Opaque handle scoped to the current driver and turn.
+        request_id: String,
+        /// Description shown to the operator.
+        description: String,
+        /// Recorded decision, if any.
+        allowed: Option<bool>,
+    },
+
     /// A user message.
     User(UserTurn),
     /// An assistant reply block.
@@ -183,6 +195,8 @@ pub struct Transcript {
     /// Last run state seen in events.
     pub run_state: Option<RunState>,
     seen: BTreeSet<String>,
+    #[serde(default)]
+    preview_item: Option<String>,
 }
 
 /// A local turn as it shows after a restart: `Sent` when SO has it, and never `Sending`,
@@ -202,7 +216,7 @@ fn restored_turn(turn: &UserTurn, seen_by_so: bool) -> UserTurn {
 }
 
 fn excerpt(data: &Value) -> Option<String> {
-    ["excerpt", "text"]
+    ["text", "excerpt"]
         .iter()
         .find_map(|k| data.get(k).and_then(Value::as_str))
         .map(String::from)
@@ -315,14 +329,11 @@ impl Transcript {
         }
         let data = &ev.data;
         match ev.event_type {
-            EventType::AssistantMessage => {
-                if let Some(text) = excerpt(data).filter(|t| !t.trim().is_empty()) {
-                    self.items.push(Item::Assistant {
-                        id: ev.id.clone(),
-                        text,
-                    });
-                }
-            }
+            EventType::AssistantDelta
+            | EventType::ApprovalRequested
+            | EventType::ApprovalResolved
+            | EventType::TurnInterrupted
+            | EventType::AssistantMessage => self.apply_native(ev),
             EventType::ToolCallStarted => {
                 let name = opt_string(data, "name").unwrap_or_else(|| "tool".into());
                 self.items.push(Item::Tool(ToolRow {

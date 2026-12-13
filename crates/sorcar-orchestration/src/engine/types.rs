@@ -120,6 +120,8 @@ pub struct WorkerStartInput {
     pub harness: Option<String>,
     /// Account pin.
     pub account: Option<String>,
+    /// Explicit mesh machine pin. None leaves selection to SO.
+    pub machine: Option<String>,
     /// Model.
     pub model: Option<String>,
     /// Effort (requires `model`).

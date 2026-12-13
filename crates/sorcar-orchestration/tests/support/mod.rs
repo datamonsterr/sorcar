@@ -100,6 +100,7 @@ impl Env {
     /// Default `SpawnSpec` targeting `account` in the test repository.
     pub(crate) fn spawn_spec(&self, account: &str, isolation: SoIsolation) -> SpawnSpec {
         SpawnSpec {
+            machine: None,
             prompt: PROMPT.into(),
             harness: Some("claude".into()),
             account: Some(account.into()),
