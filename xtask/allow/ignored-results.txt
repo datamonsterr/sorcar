@@ -30,7 +30,6 @@ crates/sorcar-rpc/src/server.rs|let _ = tx.send(true);
 crates/sorcar-rpc/src/server.rs|let _ = writer_task.await;
 crates/sorcar-rpc/src/transport.rs|let _ = profile;
 crates/sorcar-rpc/src/transport.rs|let _ = runtime_id;
-crates/sorcar-rpc/src/transport.rs|let _ = std::fs::remove_file(&self.socket_path);
 crates/sorcar-runtime/src/lib.rs|let _ = handle.shutdown().await;
 crates/sorcar-runtime/src/lib.rs|let _ = registry_slot.set(Arc::downgrade(&registry));
 crates/sorcar-runtime/src/lib.rs|let _ = self.cleanup_files();
