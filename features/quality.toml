@@ -331,7 +331,7 @@ status = "done"
 [[feature]]
 id = "QUAL-041"
 title = "Hermetic tests: no ambient git identity or home config"
-source = "audit: pre-push incident 2026-12-12 (a hook-run test inherited GIT_DIR and committed into the real repo; fixed hook d6635eb on datamonsterr/initialize-project); PR #1 Linux job failed at crates/sorcar-git/src/branch.rs:159 'Author identity unknown' (git_008_uses_origin_branch_without_configured_upstream); macOS failed crates/sorcar-agents/tests/acct_service_list.rs:42 (sign-in state Unknown vs SignedOut)"
+source = "audit: pre-push incident 2026-12-12 (a hook-run test inherited GIT_DIR and committed into the real repo; fixed hook d6635eb on datamonsterr/initialize-project); PR #1 Linux job failed at crates/sorcar-git/src/branch.rs:159 'Author identity unknown' (git_008_uses_origin_branch_without_configured_upstream); macOS failed crates/sorcar-agents/tests/it/acct_service_list.rs:48 (sign-in state Unknown vs SignedOut)"
 acceptance = [
   "given a CI test step with HOME set to an empty temp dir and GIT_CONFIG_NOSYSTEM=1, when the workspace tests run, then all pass on Linux, macOS and Windows",
   "given the workspace test sources, when the process-spawn step runs, then `Command::new(\"git\")` in a test outside the shared test-repo helper (which sets author, committer and GIT_CONFIG_GLOBAL) fails the gate",
@@ -340,11 +340,12 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-042"
 title = "SO-backed account tests finish in seconds"
-source = "audit: crates/sorcar-agents/tests/acct_canary.rs:21, acct_manage.rs:26, :100, :160 take 33-34 s on Linux and 98 s on macOS (PR #1 run 48951093489)"
+source = "audit: crates/sorcar-agents/tests/it/acct_canary.rs:24, acct_manage.rs:29, :103, :163 (paths after QUAL-044) took 33-34 s on Linux and 98 s on macOS (PR #1 run 48951093489)"
 acceptance = [
   "given the ci nextest profile with a 10 s slow-timeout and terminate-after, when acct_004, acct_005, acct_006 and acct_011 run, then each finishes before termination on Linux and macOS",
   "given `cargo nextest run --workspace` on Linux CI, when it completes, then the Summary wall time is under 120 s (checked by a CI step that parses the JUnit total)",
@@ -352,6 +353,7 @@ acceptance = [
 headless = true
 parity = "spec"
 priority = "p0"
+status = "done"
 
 [[feature]]
 id = "QUAL-043"

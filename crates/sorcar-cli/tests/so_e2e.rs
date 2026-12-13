@@ -8,11 +8,14 @@
     reason = "integration-test code: clippy.toml allow-*-in-tests covers only #[test] fns and #[cfg(test)] modules"
 )]
 
+#[path = "it/so_support/mod.rs"]
 mod so_support;
 
+use crate::so_support::{Fx, reply_script, stderr, stdout, write_resumable};
 use serde_json::json;
-use so_support::{Fx, reply_script, stderr, stdout, write_resumable};
-use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script};
+use sorcar_so::testing::{PROMPT, SoTestEnv, finishing_script, idle_script, wait_until_async};
+use sorcar_terminal::client::PtydClient;
+use sorcar_terminal_rpc::ptyd_endpoint;
 
 const CLAUDE: &str = "claude-a";
 
@@ -123,18 +126,28 @@ async fn cli_013_chat_send_then_wait_prints_final_reply_exit_0() {
     assert_eq!(sent.status.code(), Some(0), "{}", stderr(&sent));
 
     // The turn may not have flipped to busy yet; wait until the second reply shows.
-    let mut reply = String::new();
-    for _ in 0..40 {
-        let w = fx
-            .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
-            .await;
-        assert_eq!(w.status.code(), Some(0), "{}", stderr(&w));
-        reply = stdout(&w);
-        if reply != "done\n" {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    wait_until_async(
+        "second chat reply",
+        std::time::Duration::from_secs(5),
+        || async {
+            let w = fx
+                .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
+                .await;
+            assert_eq!(w.status.code(), Some(0), "{}", stderr(&w));
+            stdout(&w) != "done\n"
+        },
+    )
+    .await;
+    let final_reply = fx
+        .cli(&["chat", "wait", "--chat", &chat, "--timeout-ms", "60000"])
+        .await;
+    assert_eq!(
+        final_reply.status.code(),
+        Some(0),
+        "{}",
+        stderr(&final_reply)
+    );
+    let reply = stdout(&final_reply);
     assert_eq!(reply, "all tests added\n");
 }
 
@@ -312,4 +325,35 @@ async fn cli_016_status_prints_versions_ids_and_counts() {
     assert!(text.contains("active runs 0"), "{text}");
     assert_eq!(doc["so"]["state"], json!("connected"));
     assert!(doc["so"]["version"].is_string(), "{doc}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn qual_041_so_e2e_fixture_stops_its_ptyd() {
+    let fx = one_account(&finishing_script()).await;
+    let out = fx.cli(&["status"]).await;
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let client = PtydClient::connect(&ptyd_endpoint(fx.home.path()))
+        .await
+        .expect("status started ptyd");
+    let daemon_pid = client.daemon_pid();
+    drop(client);
+    drop(fx);
+
+    wait_until_async(
+        "ptyd fixture shutdown",
+        std::time::Duration::from_secs(5),
+        || async { !daemon_alive(daemon_pid) },
+    )
+    .await;
+}
+
+fn daemon_alive(pid: u32) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .map(|out| {
+            let stat = String::from_utf8_lossy(&out.stdout);
+            !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+        })
+        .unwrap_or(false)
 }

@@ -133,8 +133,22 @@ mod tests {
         });
         let server_endpoint = endpoint.clone();
         let server = tokio::spawn(async move { serve(&server_endpoint, builder).await });
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        wait_until_async("ptyd server listening", || {
+            TerminalHost::new(endpoint.clone()).is_ok()
+        })
+        .await;
         (TerminalHost::new(endpoint).expect("host connects"), server)
+    }
+
+    async fn wait_until_async(what: &str, mut predicate: impl FnMut() -> bool) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while !predicate() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     fn wait_until(mut predicate: impl FnMut() -> bool) {

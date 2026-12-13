@@ -187,15 +187,12 @@ impl SoTestEnv {
         slot.as_ref().map(|h| h.state().connected_clients())
     }
 
-    /// Waits until the supervisor has begun shutting down; `false` if it did not within `max`.
+    /// Waits until the supervisor has begun shutting down, panicking if it does not within `max`.
     pub async fn wait_supervisor_exit(&self, max: Duration) -> bool {
-        let deadline = tokio::time::Instant::now() + max;
-        while self.supervisor_running().await {
-            if tokio::time::Instant::now() >= deadline {
-                return false;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+        super::wait_until_async("supervisor shutdown", max, || async {
+            !self.supervisor_running().await
+        })
+        .await;
         true
     }
 
@@ -234,7 +231,7 @@ impl SoTestEnv {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = sorcar_git::runner::git_command()
+    let out = sorcar_git::test_repo::hermetic_git()
         .current_dir(dir)
         .args(args)
         .output()
