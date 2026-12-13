@@ -14,6 +14,8 @@ mod terminals_tests;
 mod tests;
 #[cfg(test)]
 mod tests_agents;
+#[cfg(all(test, unix))]
+mod tests_chat_journey;
 #[cfg(test)]
 mod tests_content;
 #[cfg(test)]
