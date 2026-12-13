@@ -2,6 +2,7 @@
 //!
 //! All runtime traffic goes through [`crate::model::bridge::RuntimeBridge`] on gpui's
 //! background executor; the orchestration module publishes no events, so the board polls.
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use gpui::{
@@ -21,6 +22,10 @@ mod tests;
 /// What the shared text input is currently collecting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputTarget {
+    /// Objective for a new orchestration run.
+    CreateObjective,
+    /// Title/spec for a new task.
+    CreateTask,
     /// Reject feedback for the selected card.
     Reject,
     /// A reply to the inbox question with this message id.
@@ -37,6 +42,12 @@ pub struct BoardView {
     /// Result of the last action (shown until the next one).
     pub(crate) notice: Option<String>,
     pub(crate) selected: Option<String>,
+    pub(crate) selected_dependencies: Vec<String>,
+    pub(crate) dispatch_task: Option<String>,
+    pub(crate) dispatch_harness: Option<String>,
+    pub(crate) dispatching: bool,
+    /// Tasks dispatched in this view, retained across refreshes to guard stale snapshots.
+    pub(crate) dispatched_tasks: BTreeSet<String>,
     pub(crate) review: Option<ReviewView>,
     pub(crate) input: Entity<InlineTextInput>,
     pub(crate) input_target: Option<InputTarget>,
@@ -74,6 +85,11 @@ impl BoardView {
             error: None,
             notice: None,
             selected: None,
+            selected_dependencies: Vec::new(),
+            dispatch_task: None,
+            dispatch_harness: None,
+            dispatching: false,
+            dispatched_tasks: BTreeSet::new(),
             review: None,
             input,
             input_target: None,
@@ -193,6 +209,8 @@ impl BoardView {
     /// Switches what the shared text input collects (clearing it).
     pub fn set_input_target(&mut self, target: Option<InputTarget>, cx: &mut Context<Self>) {
         let placeholder = match &target {
+            Some(InputTarget::CreateObjective) => "What should this orchestration achieve?",
+            Some(InputTarget::CreateTask) => "Task title and brief",
             Some(InputTarget::Reject) => "Feedback for the worker (required)",
             Some(InputTarget::Reply(_)) => "Your answer",
             None => "",
@@ -245,10 +263,184 @@ impl BoardView {
     /// Sends the typed text for the current input target.
     pub fn submit_input(&mut self, cx: &mut Context<Self>) {
         match self.input_target.clone() {
+            Some(InputTarget::CreateObjective) => self.create_objective(cx),
+            Some(InputTarget::CreateTask) => self.create_task(cx),
             Some(InputTarget::Reject) => self.reject(cx),
             Some(InputTarget::Reply(id)) => self.reply(&id, cx),
             None => {}
         }
+    }
+
+    /// Starts collecting an objective before creating the orchestration run.
+    pub fn new_orchestration(&mut self, cx: &mut Context<Self>) {
+        self.set_input_target(Some(InputTarget::CreateObjective), cx);
+    }
+
+    /// Opens the task form for the current run.
+    pub fn add_task(&mut self, cx: &mut Context<Self>) {
+        self.selected_dependencies.clear();
+        self.set_input_target(Some(InputTarget::CreateTask), cx);
+    }
+
+    /// Creates a run through the orchestration RPC and opens its Board snapshot.
+    pub fn create_objective(&mut self, cx: &mut Context<Self>) {
+        let objective = self.input_text(cx).trim().to_string();
+        if objective.is_empty() || self.run_id.is_some() {
+            return;
+        }
+        let bridge = self.bridge.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge.call(
+                        "orchestration.run-create",
+                        serde_json::json!({ "objective": objective }),
+                    )
+                })
+                .await;
+            this.update(cx, |this, cx| match result {
+                Ok(run) => {
+                    this.run_id = run.get("id").and_then(Value::as_str).map(str::to_string);
+                    this.set_input_target(None, cx);
+                    if this.run_id.is_some() {
+                        this.refresh(cx);
+                    } else {
+                        this.error = Some("run-create returned no run id".into());
+                    }
+                }
+                Err(e) => this.error = Some(format!("run-create failed: {}", e.message)),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Creates a task with selected dependency ids through the orchestration RPC.
+    pub fn create_task(&mut self, cx: &mut Context<Self>) {
+        let (Some(run), title) = (
+            self.run().map(str::to_string),
+            self.input_text(cx).trim().to_string(),
+        ) else {
+            return;
+        };
+        if title.is_empty() {
+            return;
+        }
+        let deps =
+            serde_json::to_string(&self.selected_dependencies).unwrap_or_else(|_| "[]".into());
+        let bridge = self.bridge.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge.call(
+                        "orchestration.task-create",
+                        serde_json::json!({
+                            "run": run, "spec": title, "title": title, "deps": deps
+                        }),
+                    )
+                })
+                .await;
+            this.update(cx, |this, cx| match result {
+                Ok(_) => {
+                    this.notice = Some("task added".into());
+                    this.set_input_target(None, cx);
+                    this.refresh(cx);
+                }
+                Err(e) => this.notice = Some(format!("task-create failed: {}", e.message)),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Adds/removes an existing task from the task form's dependency list.
+    pub fn toggle_dependency(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        if self.selected_dependencies.iter().any(|id| id == task_id) {
+            self.selected_dependencies.retain(|id| id != task_id);
+        } else {
+            self.selected_dependencies.push(task_id.to_string());
+        }
+        cx.notify();
+    }
+
+    /// Opens harness selection only for a currently ready, undispatched task.
+    pub fn choose_dispatch(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        let eligible = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| model::find_card(&s.board, task_id))
+            .is_some_and(|card| card.display == "ready" && card.live_dispatch.is_none());
+        if eligible && !self.dispatched_tasks.contains(task_id) {
+            self.dispatch_task = Some(task_id.to_string());
+            self.dispatch_harness = None;
+            cx.notify();
+        }
+    }
+
+    /// Selects a harness for the pending dispatch confirmation.
+    pub fn select_dispatch_harness(&mut self, harness: &str, cx: &mut Context<Self>) {
+        if self.dispatch_task.is_some() && matches!(harness, "codex" | "claude") {
+            self.dispatch_harness = Some(harness.to_string());
+            cx.notify();
+        }
+    }
+
+    /// Confirms a selected worker dispatch. The in-flight guard prevents double clicks.
+    pub fn confirm_dispatch(&mut self, cx: &mut Context<Self>) {
+        if self.dispatching {
+            return;
+        }
+        let (Some(run), Some(task), Some(harness)) = (
+            self.run().map(str::to_string),
+            self.dispatch_task.clone(),
+            self.dispatch_harness.clone(),
+        ) else {
+            return;
+        };
+        let eligible = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| model::find_card(&s.board, &task))
+            .is_some_and(|card| card.display == "ready" && card.live_dispatch.is_none());
+        if !eligible || self.dispatched_tasks.contains(&task) {
+            self.dispatch_task = None;
+            self.dispatch_harness = None;
+            return;
+        }
+        self.dispatching = true;
+        let bridge = self.bridge.clone();
+        let dispatched_task = task.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge.call(
+                        "orchestration.worker-start",
+                        serde_json::json!({
+                            "run": run, "task": task, "harness": harness
+                        }),
+                    )
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.dispatching = false;
+                match result {
+                    Ok(_) => {
+                        this.notice = Some("worker dispatched".into());
+                        this.dispatched_tasks.insert(dispatched_task);
+                        this.dispatch_task = None;
+                        this.dispatch_harness = None;
+                        this.refresh(cx);
+                    }
+                    Err(e) => this.notice = Some(format!("worker-start failed: {}", e.message)),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Answers inbox question `message_id` with the typed text (no-op while it is blank).

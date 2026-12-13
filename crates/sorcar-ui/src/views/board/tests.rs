@@ -1,9 +1,8 @@
 //! UI-011 board view tests: gpui `TestAppContext` + `FakeBridge`.
 
+use crate::model::bridge::FakeBridge;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::{Value, json};
-
-use crate::model::bridge::FakeBridge;
 
 use super::{BoardView, InputTarget};
 
@@ -295,8 +294,92 @@ fn ui_011_no_run_shows_empty_state(cx: &mut TestAppContext) {
         )),
     );
     let (view, visual) = open(cx, &fake, None);
+    assert!(visual.debug_bounds("board-new-orchestration").is_some());
     view.read_with(visual, |v, _| {
         assert!(v.snapshot().is_none());
         assert_eq!(v.error.as_deref(), Some("Run is required"));
     });
+}
+
+#[gpui::test]
+fn orch_031_board_creates_objective_tasks_and_dispatches_once(cx: &mut TestAppContext) {
+    let fake = bridge();
+    fake.set_default("orchestration.run-create", Ok(json!({ "id": "run_1" })));
+    fake.set_default("orchestration.task-create", Ok(json!({ "id": "task_new" })));
+    fake.set_default(
+        "orchestration.worker-start",
+        Ok(json!({
+            "dispatchId": "dispatch_5", "soRunId": "so_worker_5", "state": "running",
+            "harness": "codex", "workspace": "/tmp/worker-5"
+        })),
+    );
+    let (view, visual) = open(cx, &fake, Some("run_1"));
+
+    assert!(visual.debug_bounds("board-add-task").is_some());
+    view.update(visual, |v, cx| v.open_card("task_5", cx));
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("board-dispatch-task_5").is_some());
+    click(visual, "board-dispatch-task_5");
+    assert!(visual.debug_bounds("board-harness-codex").is_some());
+    click(visual, "board-harness-codex");
+    click(visual, "board-dispatch-confirm");
+    visual.run_until_parked();
+    assert_eq!(
+        fake.calls_to("orchestration.worker-start"),
+        [json!({
+            "run": "run_1", "task": "task_5", "harness": "codex"
+        })]
+    );
+    assert!(fake.calls_to("orchestration.worker-start").len() == 1);
+    view.update(visual, |v, cx| v.refresh(cx));
+    visual.run_until_parked();
+    view.update(visual, |v, cx| v.choose_dispatch("task_5", cx));
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("board-harness-codex").is_none());
+    assert_eq!(fake.calls_to("orchestration.worker-start").len(), 1);
+}
+
+#[gpui::test]
+fn orch_031_board_creates_run_and_task_with_dependencies(cx: &mut TestAppContext) {
+    let fake = FakeBridge::new();
+    fake.reply(
+        "orchestration.board",
+        Err(crate::model::bridge::BridgeError::new(
+            -32602,
+            "Run is required",
+        )),
+    );
+    fake.set_default("orchestration.board", Ok(board_json()));
+    fake.set_default("orchestration.inbox", Ok(json!([])));
+    fake.set_default("orchestration.run-create", Ok(json!({ "id": "run_1" })));
+    fake.set_default("orchestration.task-create", Ok(json!({ "id": "task_6" })));
+    let (view, visual) = open(cx, &fake, None);
+
+    click(visual, "board-new-orchestration");
+    view.update(visual, |v, cx| {
+        v.input
+            .update(cx, |i, cx| i.reset("Ship the search improvements", "", cx))
+    });
+    click(visual, "board-create-orchestration");
+    visual.run_until_parked();
+    assert_eq!(
+        fake.calls_to("orchestration.run-create"),
+        [json!({ "objective": "Ship the search improvements" })]
+    );
+    assert!(view.read_with(visual, |v, _| v.snapshot().is_some()));
+
+    click(visual, "board-add-task");
+    view.update(visual, |v, cx| {
+        v.input
+            .update(cx, |i, cx| i.reset("Implement parser", "", cx))
+    });
+    click(visual, "board-dependency-task_1");
+    click(visual, "board-create-task");
+    visual.run_until_parked();
+    assert_eq!(
+        fake.calls_to("orchestration.task-create"),
+        [json!({
+            "run": "run_1", "spec": "Implement parser", "title": "Implement parser", "deps": "[\"task_1\"]"
+        })]
+    );
 }
