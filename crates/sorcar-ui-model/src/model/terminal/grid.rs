@@ -2,7 +2,7 @@
 
 use sorcar_terminal::emulator::{Cell, GridSnapshot};
 
-use super::palette::{self, DEFAULT_BG, DEFAULT_FG};
+use super::palette::{self, DEFAULT_PALETTE};
 
 /// A run of adjacent cells that share one style.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,16 +27,16 @@ pub struct Span {
 
 type Style = (u32, Option<u32>, bool, bool, bool);
 
-fn style_of(cell: &Cell) -> Style {
-    let mut fg = palette::resolve(cell.fg);
-    let mut bg = palette::resolve(cell.bg);
+fn style_of(cell: &Cell, palette: &[u32; 18]) -> Style {
+    let mut fg = palette::resolve(cell.fg, palette);
+    let mut bg = palette::resolve(cell.bg, palette);
     if cell.flags.inverse {
-        let (f, b) = (fg.unwrap_or(DEFAULT_FG), bg.unwrap_or(DEFAULT_BG));
+        let (f, b) = (fg.unwrap_or(palette[16]), bg.unwrap_or(palette[17]));
         fg = Some(b);
         bg = Some(f);
     }
     (
-        fg.unwrap_or(DEFAULT_FG),
+        fg.unwrap_or(palette[16]),
         bg,
         cell.flags.bold,
         cell.flags.italic,
@@ -58,24 +58,36 @@ fn push_text(text: &mut String, cell: &Cell) {
 
 /// Builds one span list per row. Trailing blank default-background cells produce no span.
 pub fn styled_rows(snapshot: &GridSnapshot) -> Vec<Vec<Span>> {
-    snapshot.cells.iter().map(|row| row_spans(row)).collect()
+    styled_rows_with_palette(snapshot, &DEFAULT_PALETTE)
 }
 
-fn is_blank(cell: &Cell) -> bool {
-    let style = style_of(cell);
+/// Builds styled rows using ANSI colors 0–15 followed by the default foreground and background.
+pub fn styled_rows_with_palette(snapshot: &GridSnapshot, palette: &[u32; 18]) -> Vec<Vec<Span>> {
+    snapshot
+        .cells
+        .iter()
+        .map(|row| row_spans(row, palette))
+        .collect()
+}
+
+fn is_blank(cell: &Cell, palette: &[u32; 18]) -> bool {
+    let style = style_of(cell, palette);
     (cell.character == ' ' || cell.character == '\0')
         && cell.combining.is_empty()
         && style.1.is_none()
         && !style.4
 }
 
-fn row_spans(row: &[Cell]) -> Vec<Span> {
-    let used = row.iter().rposition(|c| !is_blank(c)).map_or(0, |i| i + 1);
+fn row_spans(row: &[Cell], palette: &[u32; 18]) -> Vec<Span> {
+    let used = row
+        .iter()
+        .rposition(|c| !is_blank(c, palette))
+        .map_or(0, |i| i + 1);
     let row = &row[..used];
     let mut spans: Vec<Span> = Vec::new();
     let mut current: Option<(Span, Style)> = None;
     for (col, cell) in row.iter().enumerate() {
-        let style = style_of(cell);
+        let style = style_of(cell, palette);
         match &mut current {
             Some((span, existing)) if *existing == style => {
                 span.width_cols += 1;

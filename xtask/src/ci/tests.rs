@@ -18,6 +18,8 @@ fn steps_run_in_the_documented_order() {
             "fmt",
             "lint-size",
             "layering",
+            "theme",
+            "components",
             "dup-types",
             "typed-ids",
             "spawn",
@@ -102,6 +104,8 @@ fn qual_051_fast_is_the_pre_push_subset() {
             "fmt",
             "lint-size",
             "layering",
+            "theme",
+            "components",
             "dup-types",
             "typed-ids",
             "spawn",
@@ -127,7 +131,7 @@ fn qual_054_windows_clippy_covers_the_headless_crates() {
     let joined = a.join(" ");
     assert!(
         joined.starts_with(
-            "clippy --workspace --keep-going --exclude sorcar-ui --exclude sorcar-app"
+            "clippy --workspace --keep-going --exclude sorcar-ui --exclude sorcar-ui-kit --exclude sorcar-app"
         )
     );
     assert!(joined.contains("--target x86_64-pc-windows-gnu"));

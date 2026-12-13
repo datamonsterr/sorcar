@@ -3,16 +3,17 @@
 use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
-use gpui::{AnyElement, Bounds, FontWeight, Pixels, canvas, div, prelude::*, px, rgb, rgba};
+use gpui::{AnyElement, Bounds, FontWeight, Hsla, Pixels, canvas, div, prelude::*, px, rgb};
 use sorcar_terminal::emulator::GridSnapshot;
 
-use crate::model::terminal::{CellPos, Selection, Span, styled_rows};
+use crate::model::terminal::{CellPos, Selection, Span, styled_rows_with_palette};
+
+use sorcar_ui_kit::theme::{Appearance, Palette, ThemeMode, resolve};
 
 /// Terminal font size in pixels.
 pub const FONT_SIZE: f32 = 13.0;
 /// Height of one terminal row in pixels.
 pub const LINE_HEIGHT: f32 = 18.0;
-const SELECTION_BG: u32 = 0x4026_4f78;
 
 /// Pixel size of one terminal cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +76,20 @@ pub fn render_grid(
     selection: Option<Selection>,
     bounds_sink: Rc<StdCell<Bounds<Pixels>>>,
 ) -> AnyElement {
-    let rows = styled_rows(snapshot);
+    let theme = resolve(ThemeMode::Dark, Appearance::Dark);
+    themed_grid(snapshot, metrics, selection, bounds_sink, &theme)
+}
+
+pub(super) fn themed_grid(
+    snapshot: &GridSnapshot,
+    metrics: CellMetrics,
+    selection: Option<Selection>,
+    bounds_sink: Rc<StdCell<Bounds<Pixels>>>,
+    theme: &Palette,
+) -> AnyElement {
+    let mut terminal = theme.terminal;
+    terminal[17] = theme.terminal_background();
+    let rows = styled_rows_with_palette(snapshot, &terminal);
     let mut grid = div()
         .id("terminal-grid")
         .relative()
@@ -104,7 +118,7 @@ pub fn render_grid(
                     .top(metrics.height * row as f32)
                     .w(metrics.width * (to + 1).saturating_sub(from) as f32)
                     .h(metrics.height)
-                    .bg(rgba(SELECTION_BG)),
+                    .bg(Hsla::from(rgb(theme.selection)).opacity(0.4)),
             );
         }
     }

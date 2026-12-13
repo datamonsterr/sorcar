@@ -1,5 +1,4 @@
-//! `cargo xtask layering`: enforce crate layering (gpui restricted to `sorcar-ui` and
-//! `sorcar-app`, normal `so-supervisor` dependencies restricted to `sorcar-so`,
+//! `cargo xtask layering`: enforce crate layering (gpui restricted to the desktop crates, normal `so-supervisor` dependencies restricted to `sorcar-so`,
 //! `so-harness`/`so-testkit` restricted to dev or optional deps, and
 //! `sorcar-orchestration` engine/dag free of `so_core`/`so_supervisor` paths).
 
@@ -10,7 +9,7 @@ use serde::Deserialize;
 use crate::{scan, util};
 
 /// Workspace crates allowed to depend on gpui directly.
-pub(crate) const GPUI_ALLOWED: [&str; 2] = ["sorcar-ui", "sorcar-app"];
+pub(crate) const GPUI_ALLOWED: [&str; 3] = ["sorcar-ui-kit", "sorcar-ui", "sorcar-app"];
 
 #[derive(Debug, Deserialize)]
 struct Metadata {
@@ -37,10 +36,28 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
     let json = util::cargo_output(root, &["metadata", "--format-version", "1", "--no-deps"])?;
     let mut found = violations(&json)?;
     found.extend(source_violations(root)?);
+    let tree = util::cargo_output(
+        root,
+        &[
+            "tree",
+            "--package",
+            "sorcar-ui-model",
+            "--target",
+            "all",
+            "--all-features",
+            "--edges",
+            "normal,build,dev",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+        ],
+    )?;
+    found.extend(model_graph_violations(&tree));
     if found.is_empty() {
         println!(
             "layering: only {} depend on gpui; only sorcar-so has normal so-supervisor deps; \
-             no normal so-harness/so-testkit deps; \
+             sorcar-ui-model is headless; no normal so-harness/so-testkit deps; \
              engine/dag free of so_core/so_supervisor",
             GPUI_ALLOWED.join(" and ")
         );
@@ -51,8 +68,18 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
 }
 
 /// True for gpui and its family of crates (`gpui_platform`, `gpui-macros`, ...).
-pub(crate) fn is_gpui(name: &str) -> bool {
+fn is_gpui(name: &str) -> bool {
     name == "gpui" || name.starts_with("gpui_") || name.starts_with("gpui-")
+}
+
+fn model_graph_violations(tree: &str) -> Vec<String> {
+    tree.lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|name| is_gpui(name))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|name| format!("sorcar-ui-model has {name} in its build graph"))
+        .collect()
 }
 
 /// Parses `cargo metadata --no-deps` JSON and lists direct gpui dependencies (any kind) of
@@ -63,6 +90,18 @@ pub(crate) fn violations(metadata_json: &str) -> Result<Vec<String>, String> {
         serde_json::from_str(metadata_json).map_err(|e| format!("bad cargo metadata: {e}"))?;
     let mut out = Vec::new();
     for package in &metadata.packages {
+        if package.name == "sorcar-ui-kit" {
+            for dep in package
+                .dependencies
+                .iter()
+                .filter(|dep| !is_gpui(&dep.name))
+            {
+                out.push(format!(
+                    "sorcar-ui-kit depends on {}; its dependencies must be GPUI crates",
+                    dep.name
+                ));
+            }
+        }
         if !GPUI_ALLOWED.contains(&package.name.as_str()) {
             for dep in package.dependencies.iter().filter(|d| is_gpui(&d.name)) {
                 out.push(format!(
@@ -220,6 +259,23 @@ mod tests {
         let found = violations(&json).unwrap();
         assert_eq!(found.len(), 2);
         assert!(found[0].starts_with("sorcar-core depends on gpui"));
+    }
+
+    #[test]
+    fn qual_012_model_has_no_direct_or_transitive_gpui() {
+        let json = metadata(&[
+            ("sorcar-ui-model", &["gpui"]),
+            ("sorcar-ui-kit", &["gpui", "sorcar-core"]),
+        ]);
+        let found = violations(&json).unwrap();
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found[0].contains("sorcar-ui-model depends on gpui"));
+        assert!(found[1].contains("sorcar-ui-kit depends on sorcar-core"));
+        assert!(model_graph_violations("sorcar-ui-model v0.1.0\nserde v1.0.0").is_empty());
+        assert_eq!(
+            model_graph_violations("sorcar-ui-model v0.1.0\nthird-party v0.1.0\ngpui v0.3.0"),
+            ["sorcar-ui-model has gpui in its build graph"],
+        );
     }
 
     #[test]

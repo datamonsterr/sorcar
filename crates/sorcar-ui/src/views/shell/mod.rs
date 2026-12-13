@@ -16,6 +16,8 @@ mod tests;
 mod tests_agents;
 #[cfg(test)]
 mod tests_content;
+#[cfg(test)]
+mod tests_theme;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -228,6 +230,7 @@ impl Shell {
     pub fn new_in(cx: &mut Context<Self>) -> Self {
         let mut shell = Self::new();
         shell.focus_handle = Some(cx.focus_handle());
+        cx.observe_global::<ThemeMode>(|_, cx| cx.notify()).detach();
 
         let theme = shell.theme.clone();
         let overlay = cx.new(|cx| PaletteOverlay::new(theme, cx));
@@ -237,13 +240,14 @@ impl Shell {
         shell.palette_overlay = Some(overlay);
         shell._overlay_sub = Some(overlay_sub);
 
-        let prompt_input = cx.new(InlineTextInput::new);
+        let prompt_input = cx.new(|cx| InlineTextInput::new("sidebar-inline-input", cx));
         let prompt_sub =
             cx.subscribe(
                 &prompt_input,
                 |this, _, event: &PromptInputEvent, cx| match event {
                     PromptInputEvent::Submit(_) => this.submit_sidebar_prompt(cx),
                     PromptInputEvent::Dismiss => this.dismiss_sidebar_prompt(cx),
+                    PromptInputEvent::Changed(_) => {}
                 },
             );
         shell.prompt_input = Some(prompt_input);

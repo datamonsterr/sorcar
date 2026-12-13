@@ -1,6 +1,4 @@
 //! Window-free view models: all UI state and logic, testable without gpui.
-//!
-//! Nothing under `model` may use gpui; views in [`crate::views`] render these models.
 
 pub mod board;
 pub mod bridge;

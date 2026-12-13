@@ -37,6 +37,8 @@ sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
 sorcar-so = { path = "crates/sorcar-so" }
+sorcar-ui-kit = { path = "crates/sorcar-ui-kit" }
+sorcar-ui-model = { path = "crates/sorcar-ui-model" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util", "sync", "time", "net", "signal", "process"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"

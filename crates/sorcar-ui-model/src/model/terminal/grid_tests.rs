@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::terminal::selection::{CellPos, Selection};
+use crate::model::terminal::{DEFAULT_BG, DEFAULT_FG};
 use sorcar_terminal::emulator::Emulator;
 
 fn snapshot(input: &str) -> GridSnapshot {
@@ -26,6 +27,23 @@ fn inverse_swaps_colours() {
     let rows = styled_rows(&snapshot("\x1b[7mx"));
     assert_eq!(rows[0][0].fg, DEFAULT_BG);
     assert_eq!(rows[0][0].bg, Some(DEFAULT_FG));
+}
+
+#[test]
+fn styled_rows_resolve_theme_colors_without_changing_true_color() {
+    let mut palette = DEFAULT_PALETTE;
+    palette[1] = 0x123456;
+    palette[16] = 0x202020;
+    palette[17] = 0xffffff;
+    let rows = styled_rows_with_palette(
+        &snapshot("a\x1b[31mb\x1b[38;2;255;0;0mc\x1b[0;7md"),
+        &palette,
+    );
+    let row = &rows[0];
+    assert_eq!(row[0].fg, 0x202020);
+    assert_eq!(row[1].fg, 0x123456);
+    assert_eq!(row[2].fg, 0xff0000);
+    assert_eq!((row[3].fg, row[3].bg), (0xffffff, Some(0x202020)));
 }
 
 #[test]
