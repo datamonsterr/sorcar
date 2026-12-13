@@ -33,6 +33,7 @@ pub struct TextInput {
     prefix: SharedString,
     palette: Option<Palette>,
     multiline: bool,
+    secret: bool,
 }
 
 impl EventEmitter<TextInputEvent> for TextInput {}
@@ -50,9 +51,22 @@ impl TextInput {
             prefix: "".into(),
             palette: None,
             multiline: false,
+            secret: false,
         }
     }
 
+    /// Masks the value, including selection, input method queries and event payloads.
+    pub fn masked(mut self) -> Self {
+        self.secret = true;
+        self
+    }
+    fn visible(&self, s: &str) -> String {
+        if self.secret {
+            "•".repeat(s.encode_utf16().count())
+        } else {
+            s.to_owned()
+        }
+    }
     /// Sets a decorative prefix outside the editable value.
     pub fn with_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
         self.prefix = prefix.into();
@@ -103,7 +117,7 @@ impl TextInput {
                 let changed = self.replace(self.selection.clone(), "\n");
                 self.notify_edit(changed, window, cx);
             }
-            "enter" | "return" => cx.emit(TextInputEvent::Submit(self.text.clone())),
+            "enter" | "return" => cx.emit(TextInputEvent::Submit(self.visible(&self.text))),
             "escape" => cx.emit(TextInputEvent::Dismiss),
             "a" if stroke.modifiers.platform || stroke.modifiers.control => {
                 self.selection = 0..self.text.len();
@@ -139,7 +153,7 @@ impl TextInput {
 
     fn notify_edit(&self, changed: bool, window: &mut Window, cx: &mut Context<Self>) {
         if changed {
-            cx.emit(TextInputEvent::Changed(self.text.clone()));
+            cx.emit(TextInputEvent::Changed(self.visible(&self.text)));
         }
         window.notify_text_input_changed(&self.focus);
         cx.notify();
@@ -187,7 +201,7 @@ impl EntityInputHandler for TextInput {
     ) -> Option<String> {
         let range = self.byte_range(range);
         *actual = Some(self.utf16_range(&range));
-        Some(self.text[range].to_owned())
+        Some(self.visible(&self.text[range]))
     }
 
     fn selected_text_range(
@@ -292,8 +306,8 @@ impl Render for TextInput {
             div()
                 .text_color(rgb(palette.muted_text))
                 .child(self.placeholder.clone())
-        } else if self.selection.is_empty() {
-            div().child(self.text.clone())
+        } else if self.secret || self.selection.is_empty() {
+            div().child(self.visible(&self.text))
         } else {
             div()
                 .flex()

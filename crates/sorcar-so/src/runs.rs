@@ -92,6 +92,8 @@ pub enum SoIsolation {
 /// What to spawn (maps onto SO `SpawnParams`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpawnSpec {
+    /// Mesh machine pin. None uses SO automatic selection.
+    pub machine: Option<String>,
     /// Full prompt (preamble + task spec).
     pub prompt: String,
     /// Harness name; `None` means `auto`.

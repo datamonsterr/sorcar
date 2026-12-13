@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+qrcodegen.workspace = true
 gpui.workspace = true
 sorcar-ui-kit.workspace = true
 sorcar-ui-model.workspace = true
@@ -23,9 +24,13 @@ sorcar-agents.workspace = true
 sorcar-orchestration.workspace = true
 
 [dev-dependencies]
+sorcar-orchestration-rpc.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
+so-core.workspace = true
+sorcar-agents-rpc.workspace = true
 sorcar-git = { workspace = true, features = ["test-support"] }
-tempfile.workspace = true
 sorcar-orchestration = { workspace = true, features = ["test-fake"] }
 sorcar-rpc.workspace = true
 sorcar-runtime.workspace = true
+sorcar-so = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

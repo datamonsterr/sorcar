@@ -258,6 +258,7 @@ fn prebuild_so_test_bins(root: &Path, sandbox: &TestSandbox) -> Result<(), Strin
     std::fs::create_dir_all(&support).map_err(|e| e.to_string())?;
     for (package, bin, features) in [
         ("so-harness", "fake-harness", Some("test-support")),
+        ("so-harness", "fake-codex", Some("test-support")),
         ("so", "so", None),
     ] {
         build_so_test_bin(root, sandbox, &so_root, &support, package, bin, features)?;

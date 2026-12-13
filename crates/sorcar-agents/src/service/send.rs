@@ -142,6 +142,25 @@ impl Inner {
 }
 
 impl ChatService {
+    /// Resolve one native request through the driver owning the chat.
+    pub async fn decide(
+        &self,
+        chat_id: &str,
+        request_id: String,
+        allow: bool,
+    ) -> Result<(), ChatError> {
+        let run = self.run_id(chat_id)?.ok_or(ChatError::NoRun)?;
+        self.inner
+            .conn
+            .native_control(so_core::proto::NativeControl::Decide {
+                run,
+                request_id,
+                allow,
+            })
+            .await?;
+        Ok(())
+    }
+
     /// Submits composer text. While the agent works it is queued (CHAT-004); otherwise it is
     /// sent: to a finished run `send_message` resumes the same native session, to a running
     /// run it is delivered live (CHAT-003); to a run that asked a question it answers it
@@ -204,11 +223,25 @@ impl ChatService {
             .await?
     }
 
-    /// Stop: the chat is idle at once (well inside 5 s), queued cards stay unsent, and the
-    /// run is cancelled with SO's `cancel_agent` in the background (CHAT-006). Returns without
-    /// waiting for SO; a failed cancel arrives as [`ChangeKind::Warning`].
+    /// Interrupt a live Codex turn. Its driver reports the outcome on the event stream.
+    /// Other harnesses retain their historical stop behavior.
     pub async fn stop(&self, chat_id: &str) -> Result<(), ChatError> {
         let inner = &self.inner;
+        let native_run = inner.lock().get(chat_id).and_then(|slot| {
+            let s = &slot.session;
+            if s.status.is_live() && s.header.harness == Some(so_core::Harness::Codex) {
+                s.run_id.clone()
+            } else {
+                None
+            }
+        });
+        if let Some(run) = native_run {
+            inner
+                .conn
+                .native_control(so_core::proto::NativeControl::Interrupt { run })
+                .await?;
+            return Ok(());
+        }
         let effects = inner
             .update_chat_async(chat_id, |slot, writes| {
                 let effects = slot.session.stop();

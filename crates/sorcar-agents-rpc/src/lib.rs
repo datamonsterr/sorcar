@@ -14,6 +14,7 @@ mod chat;
 pub mod errors;
 mod params;
 mod state;
+mod workers;
 pub mod workspace;
 
 use std::future::Future;

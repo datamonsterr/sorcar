@@ -1,0 +1,188 @@
+# M1 scope map: CHAT-020..021 = desktop chat journey/controls; ACCT-015..016 = account
+# settings/router settings; ORCH-031..034 = board/tree/timeline journeys; MESH-001..004 =
+# machine list, join, account holder and remote dispatch; CLOUD-001 = cloud design ADR only.
+# Existing CHAT/ACCT/ORCH IDs specify headless service contracts; these specify new surfaces.
+
+[[feature]]
+id = "CHAT-020"
+title = "Complete the desktop chat journey from workspace to streamed reply"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.1; orca: tests/e2e/golden-journeys/native-chat.spec.ts; features/chat.toml CHAT-001,002,003,010"
+acceptance = [
+  "given workspace W is open, when I open the existing Chat tab from the palette, choose harness codex, enter 'Explain this project' and submit, then the chat remains in W, an SO run starts with cwd W and isolation none, and the user turn appears before the first assistant event",
+  "given that chat is running, when SO emits a token preview, tool_call_started{name:'Read'}, tool_call_finished{ok:true}, and assistant_message in that order, then the visible transcript updates in that order, shows Read as done, and does not duplicate preview text in the final reply",
+  "given the app is restarted after the reply, when I reopen the chat tab, then its title, user turn, assistant reply, selected harness and run association are restored"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CHAT-021"
+title = "Chat ask-parent answers and harness-native approvals"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.1; orca: docs/site/content/docs/agents/native-chat.mdx; so: SPEC.md §4, §9, §12; harness-native approval events are a required SO driver dependency, not current behavior"
+acceptance = [
+  "given SO ask_parent asks 'which database?' with options [sqlite, postgres], when it reaches the focused chat, then the transcript labels it as a worker question and selecting sqlite sends exactly one kind=answer message to that worker run",
+  "given a harness-native approval request with request_id R and choices Allow and Deny, when it reaches the focused chat, then the transcript labels it as a tool approval distinct from ask_parent; choosing Deny sends one approval-decision response containing R and Deny, and a duplicate/stale response for R is refused",
+  "given a running chat, when I choose Stop, then Sorcar invokes the SO driver interrupt operation for that run and shows the harness-reported interrupted state; it does not cancel/delete the run when same-session resume remains supported",
+  "given a finished chat, when I enter 'continue with the tests' and submit, then the same SO run/session resumes and the follow-up appears as a new user turn",
+  "given SO or the harness exposes rewind capability for checkpoint C, when I choose Rewind to C and confirm, then the UI requests rewind for C and shows the resulting transcript; when capability is absent, no rewind action is offered"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ACCT-015"
+title = "Accounts settings surface"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.2; orca: src/renderer/src/components/settings; features/accounts.toml ACCT-001..006,008,013,014"
+acceptance = [
+  "given SO reports three accounts, when I open Settings > Accounts, then rows show harness, enabled state, sign-in state, active/cap load, headroom and cooldown without displaying credential paths or secret values",
+  "given an installed harness and no matching account, when I choose Add account and confirm the generated name, then the new account appears in the list without leaving Settings",
+  "given a signed-out account, when I choose Sign in, then Sorcar follows SO's reported login mode: device URL/code is displayed when provided, an interactive terminal is opened when required, and the row changes to signed in only after SO confirms success",
+  "given a disabled account, when I choose Enable, then the SO account becomes enabled and appears eligible for routing; given an enabled account, when I choose Disable, flag for 2 hours, clear its flag, or remove after typing its exact name, then each resulting row/state matches SO and a mismatched removal confirmation changes nothing"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ACCT-016"
+title = "Smart router settings and system-1 provider secret"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.3; so: SPEC.md §8.2, §8.3, §14; features/accounts.toml ACCT-011"
+acceptance = [
+  "given SO levels are configured, when I open Settings > Routing, then each level's name, score bounds and model refs are editable and Save persists values through the SO settings contract",
+  "given a task description and eligible SO accounts, when I choose Preview route, then the preview shows selected level, harness, model, account, rationale and alternatives without creating a run",
+  "given I select OpenRouter Decisions, direct Cloudflare Clef/Clairic, or direct TypeSafe Jev /v1/systemone as the system-1 backend, when I enter an API key and save, then that backend's own request API is configured, the key is submitted as a secret, its field is masked, and reopening settings never reveals the full key",
+  "given a system-1 provider/model is saved, when routing scores a task, then the route result identifies the selected level, harness, model and account; given provider failure, the UI displays the failure and offers retry without silently saving an alternate key"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-031"
+title = "Desktop orchestration journey creates and dispatches Board tasks"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.4; features/M0_QUESTIONS.md §2 UI/UX QUAL-024; orca: tests/e2e/golden-journeys/orchestration*.spec.ts; existing board model: crates/sorcar-orchestration/src/board.rs"
+acceptance = [
+  "given I choose New Orchestration, enter objective 'Ship the search improvements' and confirm, then Sorcar creates one orchestration run and opens its existing Board view",
+  "given the Board is open, when I add task 'Implement parser' with dependency task 'Add fixtures' and save, then both task cards appear in the correct dependency-ready columns without leaving the Board",
+  "given task 'Implement parser' is ready, when I choose Dispatch, select harness codex and confirm, then exactly one SO worker run starts and the task card shows that run's id, workspace, harness and state",
+  "given that task is already dispatched, when I reopen its Board card or refresh the Board, then it shows the existing SO run and does not create a second worker"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-032"
+title = "Agent tree links coordinator chats, tasks and SO workers"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.4; orca: docs/site/content/docs/model/agents-sessions.mdx; so: SPEC.md §12, §14, §22.6"
+acceptance = [
+  "given coordinator chat C dispatches workers W1 and W2 and W1 spawns child W1a, when I open the Agents view, then it renders C > {W1,W2} and W1 > W1a with each node's SO run id, task, state, harness, account and machine when known",
+  "given a worker node is selected, when I choose Open workspace, then its worker workspace opens; when I choose Chat, the chat view observes events from that worker's existing SO run and sending 'continue' adds a follow-up to that same run id without spawning another run",
+  "given a run event updates W1 from running to waiting, when subscribed events arrive, then only W1 changes state and unrelated sibling nodes retain their prior state",
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-033"
+title = "SO runs timeline tab"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.5; orca: src/shared/agent-session/view; so: SPEC.md §12, §14; PR #149 (subscribe/list_runs)"
+acceptance = [
+  "given the new-tab menu is open, when I choose Timeline, then a Timeline tab opens and lists only SO runs whose origin is a sorcar-owned session",
+  "given two runs with lifecycle events, when live events arrive, then each run lane shows lifecycle segments in event order and reflects the latest state",
+  "given three runs include parent P and children A and B, when I select A, then its detail panel shows prompt, route, events, transcript, result and available cancel/review actions; B and P remain visible",
+  "given a run belongs to another SO client, when timeline data refreshes, then that run is absent even if SO list_runs returns it"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "ORCH-034"
+title = "Start timeline automatically for multiple SO subagents"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.5; so: SPEC.md §12, §14"
+acceptance = [
+  "given a session has more than one SO subagent and the preference is enabled, when that session opens, then the Timeline tab is selected by default",
+  "given a session has zero or one SO subagent, when it opens, then its ordinary chat tab is selected even when the preference is enabled"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "MESH-001"
+title = "Add a machine by invite code, link or QR"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.6 US-01..03; so: SPEC.md §22.1..22.3, §22.8; SO #152 Mesh design, #153 US-01 Invite link, #154 US-02 LAN code, #155 US-03 transitive membership"
+acceptance = [
+  "given this device is not joined to a mesh, when I choose Settings > Machines > Add machine, then the dialog displays a short LAN code, an any-network link and a QR encoding that same link",
+  "given another machine enters the LAN code and confirms the displayed machine name, when SO reports join complete, then both machines appear in each other's list",
+  "given a machine opens the link or scans its QR and completes join, when join completes, then it appears as a member on the inviting machine and the joiner, and it can see the inviting machine's existing mesh members",
+  "given the invite expires or the code/link is invalid, when join fails, then the dialog shows SO's reason and offers a fresh invite without adding a machine"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "MESH-002"
+title = "Machine list, health and per-machine routing controls"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.6 US-07; so: SPEC.md §22.4, §22.7, §22.8; SO #159 US-07 machine routing; #161 US-09 machine list"
+acceptance = [
+  "given a Linux machine is joined to a mesh, when I open Settings > Machines, then the Linux machine appears with its SO-reported status, active/queued runs, cap, held account names and status age",
+  "given sorcar runs on Windows and SO mesh is available through WSL as specified by ADR-0004, when I add or select a machine, then Sorcar displays and routes through the WSL-hosted SO machine; on macOS the UI follows the supported SO platform capability without asserting mesh support",
+  "given a mesh contains direct, relayed, stale and unreachable members, when I open Settings > Machines, then each SO-reported status is visible including unreachable members",
+  "given I change one machine's cap, priority or enabled setting, when SO confirms the change, then the row reflects it and a later refresh retains that value",
+  "given the mesh router strategy is fill_first, round_robin, agent or decider, when I select a strategy and save, then the selected value appears after reopening and the Routing settings explain machine selection inputs",
+  "given a machine is unreachable, when the page refreshes, then the page remains usable and the unavailable machine row remains visible with degraded status",
+  "given I open the US-10 Mesh setup guide from the machines settings, when it is displayed, then it links the SO setup steps and current connectivity status reported by SO"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "MESH-003"
+title = "Show account holder and move login between machines"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.6 US-04..05; so: SPEC.md §22.3, §22.5, §22.9; SO #156 US-04 account definitions, #157 US-05 account move"
+acceptance = [
+  "given account definitions are synchronized, when I open Settings > Accounts on any joined machine, then each account row identifies its single current holder and login/sign-in state",
+  "given account A is held by machine X and has no active run or interactive session, when I choose Move here on machine Y and SO confirms, then A's holder changes to Y and the account becomes launchable only on Y",
+  "given account A has an active run on X, when I request Move here on Y, then the UI shows SO's refusal and neither machine changes the holder or gains launch access",
+  "given account A is moved, when account state syncs to X and Y, then X's login is removed only after Y confirms receipt and no credential bytes are rendered, logged or written to Sorcar's database",
+  "given machine X is unreachable and its login holder cannot provide current fencing evidence, when I choose Move here or SO proposes a forced takeover on Y, then the move is refused and holder identity and launch access remain unchanged until verified fencing evidence is available",
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "MESH-004"
+title = "Run on a selected machine or let mesh routing choose"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.6 US-06..08; so: SPEC.md §22.5..22.7; SO #158 US-06 remote run, #159 US-07 machine routing, #160 US-08 failover"
+acceptance = [
+  "given a worker dispatch form, when I select machine Y, then Sorcar passes Y as the machine pin and the worker node and run detail identify Y",
+  "given machine is set to Auto, when I dispatch a task, then SO selects an eligible machine using the configured strategy and Sorcar displays the selected machine and routing explanation",
+  "given machine Y becomes unreachable during a run and SO redispatches it to Z, when the remote event arrives, then the timeline records Y and Z as distinct attempts, the worker tree identifies Z as current, and only the authoritative attempt's result is delivered; work on Y may have been repeated",
+  "given a remote worker awaits review, when I open its run detail locally, then its diff and accept/reject controls operate through SO and the accepted changes are applied in the local workspace"
+]
+headless = false
+parity = "spec"
+priority = "p0"
+
+[[feature]]
+id = "CLOUD-001"
+title = "Cloud service design ADR before deferred implementation"
+source = "roadmap: docs/adr/0004-roadmap.md §M1.6 Sorcar cloud optional; user decision 2026-12-13: M1 ships ADR only, service deferred; orca: cloud/ and mobile/ (reference only)"
+acceptance = [
+  "given M1 mesh is used without a Sorcar cloud account, when cloud is unavailable or unconfigured, then invite/join, machine routing and account moves continue to work using SO mesh transport",
+  "given the Sorcar cloud design ADR is accepted, when it specifies new-device pairing, then it defines opt-in sign-in that restores the user's remembered mesh membership without copying an SO invite code; production pairing service is deferred to M3",
+  "given the Sorcar cloud design ADR is accepted, when it specifies backup, then it defines end-to-end encrypted account-definition backup and recovery, explicitly excludes live login credential bytes, and preserves SO's one-holder rule; production backup service is deferred",
+  "given the Sorcar cloud design ADR is accepted, when it specifies relay fallback, then it defines how opt-in relay transport preserves end-to-end encryption and what metadata the relay can observe; production relay service is deferred",
+  "given Sorcar M1 is delivered, when no cloud service has been deployed, then all M1 mesh join, routing, account move and remote-run journeys work using SO mesh without requiring a new Sorcar deployment"
+]
+headless = true
+parity = "spec"
+priority = "p2"

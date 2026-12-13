@@ -11,12 +11,13 @@ publish = false
 repository = "https://github.com/datamonsterr/sorcar"
 
 [workspace.dependencies]
+qrcodegen = "1.8"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
-so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
-so-core = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
-so-accounts = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
-so-testkit = { git = "https://github.com/datamonsterr/so", rev = "33fd2dbbdc93297b42f90f68d6266349d95c30fd" }
+so-supervisor = { git = "https://github.com/datamonsterr/so", rev = "75195ec47d793c7671a07f31adf7b9f0797c5aad" }
+so-core = { git = "https://github.com/datamonsterr/so", rev = "75195ec47d793c7671a07f31adf7b9f0797c5aad" }
+so-accounts = { git = "https://github.com/datamonsterr/so", rev = "75195ec47d793c7671a07f31adf7b9f0797c5aad" }
+so-testkit = { git = "https://github.com/datamonsterr/so", rev = "75195ec47d793c7671a07f31adf7b9f0797c5aad" }
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
 serde_json = "1"
@@ -35,7 +36,9 @@ sorcar-terminal = { path = "crates/sorcar-terminal" }
 sorcar-runtime = { path = "crates/sorcar-runtime" }
 sorcar-rpc = { path = "crates/sorcar-rpc" }
 sorcar-agents = { path = "crates/sorcar-agents" }
+sorcar-agents-rpc = { path = "crates/sorcar-agents-rpc" }
 sorcar-orchestration = { path = "crates/sorcar-orchestration" }
+sorcar-orchestration-rpc = { path = "crates/sorcar-orchestration-rpc" }
 sorcar-so = { path = "crates/sorcar-so" }
 sorcar-ui-kit = { path = "crates/sorcar-ui-kit" }
 sorcar-ui-model = { path = "crates/sorcar-ui-model" }

@@ -140,16 +140,34 @@ impl SoTestEnv {
 
     /// An account of `harness` whose binary replays `script` through SO's `fake-harness`.
     pub fn write_account(&self, name: &str, harness: &str, cap: u32, script: &str) {
+        self.write_scripted_account(name, harness, cap, script, "FAKE_HARNESS", &fake_harness());
+    }
+
+    /// Serve a JSONL app-server conversation on a loopback WebSocket.
+    pub fn write_codex_account(&self, name: &str, cap: u32, script: &str) {
+        let binary = super::build::build_so_bin("so-harness", "fake-codex", &["test-support"]);
+        self.write_scripted_account(name, "codex", cap, script, "FAKE_CODEX", &binary);
+    }
+
+    fn write_scripted_account(
+        &self,
+        name: &str,
+        harness: &str,
+        cap: u32,
+        script: &str,
+        prefix: &str,
+        binary: &Path,
+    ) {
         let dir = self.dir();
         let wrapper = dir.join(format!("{name}.sh"));
         let script_path = dir.join(format!("{name}.jsonl"));
         let log = dir.join(format!("{name}.log"));
         std::fs::write(&script_path, script).expect("write fake-harness script");
         let body = format!(
-            "#!/bin/sh\nexport FAKE_HARNESS_SCRIPT={}\nexport FAKE_HARNESS_LOG={}\nexec {} \"$@\"\n",
+            "#!/bin/sh\nexport {prefix}_SCRIPT={}\nexport {prefix}_LOG={}\nexec {} \"$@\"\n",
             script_path.display(),
             log.display(),
-            fake_harness().display()
+            binary.display()
         );
         write_executable(&wrapper, &body);
         self.write_account_binary(name, harness, cap, &wrapper);

@@ -3,7 +3,7 @@ use gpui::{AppContext as _, Context, Focusable, Window};
 
 use crate::model::files::{collect_files_recursive, rank_quick_open_paths};
 use crate::model::keymap::{Action, Keymap, Platform};
-use crate::model::layout::{LayoutTabsExt, LayoutTreeExt, SplitDirection};
+use crate::model::layout::{LayoutTabsExt, LayoutTreeExt, SplitDirection, TabKind};
 use crate::model::shell::palette::{PaletteItem, search as palette_search};
 use crate::views::keys;
 use crate::views::palette::{PaletteEvent, PaletteRow};
@@ -82,12 +82,30 @@ impl Shell {
 
     /// Opens the command palette overlay.
     pub fn open_command_palette(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
+        self.open_commands(OverlayMode::CommandPalette, window, cx);
+    }
+
+    pub(crate) fn open_tab_menu(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
+        self.open_commands(OverlayMode::NewTab, window, cx);
+    }
+
+    fn open_commands(
+        &mut self,
+        mode: OverlayMode,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
         self.quick_open_task = None;
-        self.overlay_mode = OverlayMode::CommandPalette;
+        self.overlay_mode = mode;
+        let (title, hint) = if self.overlay_mode == OverlayMode::NewTab {
+            ("New Tab", "Choose a tab…")
+        } else {
+            ("Command Palette", "Type a command or workspace…")
+        };
         let rows = self.compute_palette_rows("");
         if let Some(overlay) = self.palette_overlay.clone() {
             overlay.update(cx, |ov, cx| {
-                ov.reset("Command Palette", "Type a command or workspace…", rows, cx);
+                ov.reset(title, hint, rows, cx);
             });
             if let Some(window) = window {
                 let handle = overlay.read(cx).focus_handle(cx);
@@ -168,7 +186,9 @@ impl Shell {
         match event {
             PaletteEvent::QueryChanged(query) => {
                 let rows = match self.overlay_mode {
-                    OverlayMode::CommandPalette => self.compute_palette_rows(query),
+                    OverlayMode::CommandPalette | OverlayMode::NewTab => {
+                        self.compute_palette_rows(query)
+                    }
                     OverlayMode::QuickOpen => self.compute_quick_open_rows(query),
                     OverlayMode::None => return,
                 };
@@ -197,6 +217,22 @@ impl Shell {
             .flat_map(|g| g.rows.iter().map(|r| r.workspace.clone()))
             .collect();
         self.palette_items = palette_search(query, &actions, &keymap, platform, &recent);
+        if self.overlay_mode == OverlayMode::NewTab {
+            self.palette_items.retain(|row| {
+                matches!(
+                    row,
+                    PaletteItem::Command {
+                        action: Action::NewTerminal
+                            | Action::NewChat
+                            | Action::OpenAgents
+                            | Action::OpenTimeline
+                            | Action::OpenBoard
+                            | Action::OpenSettings,
+                        ..
+                    }
+                )
+            });
+        }
         self.palette_items
             .iter()
             .map(|item| match item {
@@ -237,7 +273,7 @@ impl Shell {
         self.quick_open_task = None;
         self.overlay_mode = OverlayMode::None;
         match mode {
-            OverlayMode::CommandPalette => {
+            OverlayMode::CommandPalette | OverlayMode::NewTab => {
                 let Some(item) = self.palette_items.get(index).cloned() else {
                     cx.notify();
                     return;
@@ -357,12 +393,16 @@ impl Shell {
                 self.zoom_scale = 1.0;
                 cx.notify();
             }
-            Action::NewChat => {
-                let cwd = self
-                    .active_workspace_root()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| ".".to_owned());
-                self.open_chat(None, cwd, cx);
+            Action::NewChat => self.new_workspace_chat(cx),
+            Action::OpenAgents => {
+                self.open_tab_of("Agents", TabKind::Agents, cx);
+            }
+            Action::ToggleAutoTimeline => self.toggle_auto_timeline(cx),
+            Action::OpenTimeline => {
+                self.open_tab_of("Timeline", TabKind::Timeline { chat: None }, cx);
+            }
+            Action::OpenSettings => {
+                self.open_tab_of("Settings", TabKind::Settings, cx);
             }
             Action::OpenBoard => {
                 self.open_board(None, cx);
@@ -382,5 +422,15 @@ impl Shell {
             editor.update(cx, |view, cx| view.save(cx));
             cx.notify();
         }
+    }
+}
+
+impl Shell {
+    fn new_workspace_chat(&mut self, cx: &mut Context<Self>) {
+        let cwd = self
+            .active_workspace_root()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| ".".to_owned());
+        self.open_chat(None, cwd, cx);
     }
 }

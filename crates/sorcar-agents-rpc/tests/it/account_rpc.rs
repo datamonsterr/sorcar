@@ -87,29 +87,32 @@ async fn acct_002_rpc_account_add_generates_name() {
 #[tokio::test]
 async fn acct_005_rpc_remove_requires_typed_confirmation() {
     let fx = Fx::new(&[]).await;
-    for _ in 0..2 {
-        fx.call("account.add", json!({ "harness": "claude" }))
-            .await
-            .unwrap();
+    for account in ["remove-first", "remove-second"] {
+        fx.call(
+            "account.add",
+            json!({ "harness": "claude", "account": account }),
+        )
+        .await
+        .unwrap();
     }
 
     // Without a confirmation, or with a different name, nothing is removed.
     for params in [
-        json!({ "account": "claude-1" }),
-        json!({ "account": "claude-1", "confirm": "claude-2" }),
-        json!({ "account": "claude-1", "confirm": "" }),
+        json!({ "account": "remove-first" }),
+        json!({ "account": "remove-first", "confirm": "remove-second" }),
+        json!({ "account": "remove-first", "confirm": "" }),
     ] {
         let err = fx.call("account.remove", params).await.unwrap_err();
         assert_eq!(err.domain_code(), Some("confirmation_mismatch"), "{err}");
     }
     let list = fx.call("account.list", json!({})).await.unwrap();
-    assert_eq!(names(&list), ["claude-1", "claude-2"]);
+    assert_eq!(names(&list), ["remove-first", "remove-second"]);
 
     // The typed name removes it; the CLI's --force confirms with the name itself.
     let r = fx
         .call(
             "account.remove",
-            json!({ "account": "claude-1", "confirm": "claude-1" }),
+            json!({ "account": "remove-first", "confirm": "remove-first" }),
         )
         .await
         .unwrap();
@@ -117,7 +120,7 @@ async fn acct_005_rpc_remove_requires_typed_confirmation() {
     let r = fx
         .call(
             "account.remove",
-            json!({ "account": "claude-2", "force": true }),
+            json!({ "account": "remove-second", "force": true }),
         )
         .await
         .unwrap();
@@ -176,4 +179,24 @@ async fn acct_013_rpc_so_status() {
     let bar = fx.call("so.status", json!({})).await.unwrap();
     assert_eq!(bar["daemon"]["connected"], json!(false), "{bar:#}");
     assert_eq!(bar["daemon"]["label"], json!("SO unavailable"));
+}
+
+#[tokio::test]
+async fn acct_016_read_levels_and_save_protected_key() {
+    let fx = Fx::new(&[]).await;
+    let levels = fx.call("settings.levels", json!({})).await.unwrap();
+    assert!(levels["levels"].is_array());
+    let result = fx
+        .call(
+            "settings.providerSave",
+            json!({"provider":"typesafe","model":"jev","api_key":"local-test-secret"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result["key_configured"], true);
+    let view = fx.call("settings.provider", json!({})).await.unwrap();
+    assert_eq!(view["provider"], "typesafe");
+    for response in [result, view] {
+        assert!(!response.to_string().contains("local-test-secret"));
+    }
 }

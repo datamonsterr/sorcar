@@ -38,6 +38,9 @@ Goal: make the v1 codebase a clean base for many parallel agents. Done means eac
    `round_robin`, `agent`, `decider`). The mesh targets Linux first, with WSL on Windows.
    The upstream mesh design and its implementation stories are in datamonsterr/so PRs #152–#162.
    [Engine features](../../features/engine.toml)
+6. **Sorcar Cloud** stays at the design stage in M1. [ADR-0007](0007-sorcar-cloud.md) describes pairing,
+   encrypted backup and relay. Mesh joins, dispatch and review run without Sorcar Cloud.
+   [M1 acceptance criteria](../../features/m1.toml)
 
 ## M2: Remote workspaces, project setup and account sync
 

@@ -124,6 +124,55 @@ impl ChatView {
         col
     }
 
+    fn row_actions(
+        &self,
+        mut r: gpui::Div,
+        item: &ItemView,
+        n: usize,
+        live: bool,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        if let ItemView::Approval {
+            request_id,
+            allowed: None,
+            ..
+        } = item
+            && let Some(chat) = &self.chat_id
+            && live
+        {
+            for (decision, label) in [("allow", "Allow"), ("deny", "Deny")] {
+                let params =
+                    serde_json::json!({"chat":chat,"requestId":request_id,"decision":decision});
+                r = r.child(chat_action(
+                    palette,
+                    format!("chat-{decision}-{n}"),
+                    label.into(),
+                    false,
+                    cx.listener(move |this, _, _, cx| {
+                        this.call("chat.decide", params.clone(), cx, |t, r, cx| {
+                            t.after_action(r, cx)
+                        })
+                    }),
+                ));
+            }
+        }
+        if let ItemView::User {
+            id, retry: true, ..
+        } = item
+        {
+            let mid = id.clone();
+            r = r.child(chat_action(
+                palette,
+                format!("chat-retry-{id}"),
+                "Retry".into(),
+                false,
+                cx.listener(move |this, _, _, cx| this.retry(mid.clone(), cx)),
+            ));
+        }
+        r
+    }
+
     fn render_transcript(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let mut col = div()
             .id("chat-transcript")
@@ -132,6 +181,14 @@ impl ChatView {
             .flex_grow(1.0)
             .overflow_y_scroll();
         let Some(vm) = &self.vm else {
+            if let Some(pending) = &self.pending_user {
+                return col.child(transcript_row(
+                    palette,
+                    "chat-item-0".into(),
+                    format!("You: {pending} (sending)"),
+                    palette.text,
+                ));
+            }
             return col.child(transcript_row(
                 palette,
                 "chat-empty".into(),
@@ -140,6 +197,7 @@ impl ChatView {
             ));
         };
         let lines = transcript_lines(vm);
+        let item_count = vm.items.len();
         for (n, (item, line)) in vm.items.iter().zip(lines).enumerate() {
             let color = match item {
                 ItemView::Tool { .. } => palette.muted_text,
@@ -152,20 +210,22 @@ impl ChatView {
                 line,
                 color,
             ));
-            if let ItemView::User {
-                id, retry: true, ..
-            } = item
-            {
-                let mid = id.clone();
-                r = r.child(chat_action(
+            r = self.row_actions(r, item, n, vm.status.is_live(), palette, cx);
+            col = col.child(r);
+        }
+        if let Some(pending) = &self.pending_user {
+            let already_shown = matches!(
+                vm.items.last(),
+                Some(ItemView::User { text, .. }) if text == pending
+            );
+            if !already_shown {
+                col = col.child(transcript_row(
                     palette,
-                    format!("chat-retry-{id}"),
-                    "Retry".into(),
-                    false,
-                    cx.listener(move |this, _, _, cx| this.retry(mid.clone(), cx)),
+                    format!("chat-item-{item_count}"),
+                    format!("You: {pending} (sending)"),
+                    palette.text,
                 ));
             }
-            col = col.child(r);
         }
         if let Some(s) = &vm.streaming {
             col = col.child(transcript_row(
@@ -294,9 +354,15 @@ impl ChatView {
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::current(window, cx);
+        let workspace_name = std::path::Path::new(&self.cwd)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.cwd);
+        let selected_harness = self.picker.harness.as_deref().unwrap_or("auto");
         let header = match &self.vm {
             Some(vm) => format!("{} — {:?}", header_text(vm), vm.status),
-            None => "New chat".to_string(),
+            None => format!("New chat · {selected_harness}"),
         };
         let mut main = div()
             .flex()
@@ -308,6 +374,12 @@ impl Render for ChatView {
                 "chat-header".into(),
                 header,
                 palette.text,
+            ))
+            .child(transcript_row(
+                &palette,
+                "chat-workspace".into(),
+                format!("Workspace: {workspace_name} ({})", self.cwd),
+                palette.muted_text,
             ));
         if self.chat_id.is_none() {
             main = main.child(self.render_picker(&palette, cx));

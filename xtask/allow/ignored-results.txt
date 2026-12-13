@@ -67,7 +67,5 @@ crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| this.apply_fe
 crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| { // Ignore a stale answer if another card was opened meanwhile. if this.selected.as_deref() != Some(card.task_id.as_str()) { return; } match result { Ok(review) => this.review = Some(review), Err(e) => this.notice = Some(format!("review failed: {}", e.message)), } cx.notify(); }) .ok();
 crates/sorcar-ui/src/views/board/mod.rs|this.update(cx, |this, cx| { match result { Ok(_) => { this.notice = Some(done.to_string()); this.review = None; this.set_input_target(None, cx); } Err(e) => this.notice = Some(format!("{method} failed: {}", e.message)), } this.refresh(cx); cx.notify(); }) .ok();
 crates/sorcar-ui/src/views/chat/mod.rs|this.update(cx, |t, cx| then(t, reply, cx)).ok();
-crates/sorcar-ui/src/views/shell/mod.rs|let _ = self.layout.split( &self.layout.focused_pane.clone(), SplitDirection::Down, new_id, );
-crates/sorcar-ui/src/views/shell/mod.rs|let _ = self.layout.split( &self.layout.focused_pane.clone(), SplitDirection::Right, new_id, );
 crates/sorcar-workspace-rpc/src/workspaces.rs|let _ = sync_workspaces(&guard, &project);
 crates/sorcar-workspace-rpc/src/workspaces.rs|let _ = sync_workspaces(&guard, project);

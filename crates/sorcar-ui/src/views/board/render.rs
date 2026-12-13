@@ -45,11 +45,29 @@ impl BoardView {
                 .error
                 .clone()
                 .unwrap_or_else(|| "Loading board…".into());
-            return root
+            let mut empty = root
                 .p_4()
                 .child(div().child("No orchestration run"))
-                .child(div().text_color(rgb(p.muted_text)).child(msg))
-                .into_any_element();
+                .child(div().text_color(rgb(p.muted_text)).child(msg));
+            if self.run_id.is_none() {
+                if self.input_target == Some(InputTarget::CreateObjective) {
+                    empty = empty.child(self.input.clone()).child(
+                        review_action(
+                            "board-create-orchestration",
+                            "Create orchestration",
+                            !self.input_text(cx).trim().is_empty(),
+                            &p,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.create_objective(cx))),
+                    );
+                } else {
+                    empty = empty.child(
+                        review_action("board-new-orchestration", "New Orchestration", true, &p)
+                            .on_click(cx.listener(|this, _, _, cx| this.new_orchestration(cx))),
+                    );
+                }
+            }
+            return empty.into_any_element();
         };
         let board = &snapshot.board;
         let header = div()
@@ -92,10 +110,57 @@ impl BoardView {
             .border_color(rgb(p.border))
             .overflow_y_scroll()
             .child(self.render_inbox(&snapshot.inbox, &p, cx))
+            .children(self.render_task_form(&snapshot.board.columns, &p, cx))
             .children(self.render_detail(&p, cx));
         root.child(header)
             .child(div().flex().flex_1().min_h_0().child(columns).child(side))
             .into_any_element()
+    }
+
+    fn render_task_form(
+        &self,
+        columns: &[BoardColumn],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.input_target != Some(InputTarget::CreateTask) {
+            return Some(
+                review_action("board-add-task", "Add task", true, p)
+                    .on_click(cx.listener(|this, _, _, cx| this.add_task(cx)))
+                    .into_any_element(),
+            );
+        }
+        let mut form = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(div().child("New task"))
+            .child(self.input.clone());
+        for card in columns.iter().flat_map(|c| c.cards.iter()) {
+            let id = card.task_id.to_string();
+            let selected = self.selected_dependencies.contains(&id);
+            form = form.child(
+                review_action(
+                    format!("board-dependency-{id}"),
+                    &format!("{}{}", if selected { "✓ " } else { "" }, card.title),
+                    true,
+                    p,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_dependency(&id, cx))),
+            );
+        }
+        Some(
+            form.child(
+                review_action(
+                    "board-create-task",
+                    "Save task",
+                    !self.input_text(cx).trim().is_empty(),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.create_task(cx))),
+            )
+            .into_any_element(),
+        )
     }
 
     fn render_column(
@@ -141,6 +206,13 @@ impl BoardView {
             );
         if let Some(worker) = model::worker_label(card) {
             el = el.child(div().child(worker));
+        }
+        if let Some(dispatch) = &card.live_dispatch {
+            el =
+                el.child(div().child(format!("SO {} · {}", dispatch.so_run_id, dispatch.so_state)));
+            if let Some(worktree) = &dispatch.worktree {
+                el = el.child(div().child(format!("Workspace: {worktree}")));
+            }
         }
         if !card.deps.is_empty() {
             let deps: Vec<String> = card.deps.iter().map(model::dep_label).collect();
@@ -210,6 +282,53 @@ impl BoardView {
         panel.into_any_element()
     }
 
+    fn render_dispatch(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut buttons = div().flex().flex_wrap().gap_2();
+        for target in std::iter::once(None).chain(self.machines.iter().cloned().map(Some)) {
+            let name = target.as_deref().unwrap_or("Auto");
+            buttons = buttons.child(
+                review_action(
+                    format!("board-machine-{name}"),
+                    name,
+                    self.machine == target,
+                    p,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.machine.clone_from(&target);
+                    cx.notify();
+                })),
+            );
+        }
+        buttons
+            .child(
+                review_action(
+                    "board-harness-codex",
+                    "Codex",
+                    self.dispatch_harness.as_deref() == Some("codex"),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.select_dispatch_harness("codex", cx))),
+            )
+            .child(
+                review_action(
+                    "board-harness-claude",
+                    "Claude",
+                    self.dispatch_harness.as_deref() == Some("claude"),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.select_dispatch_harness("claude", cx))),
+            )
+            .child(
+                review_action(
+                    "board-dispatch-confirm",
+                    "Confirm dispatch",
+                    self.dispatch_harness.is_some() && !self.dispatching,
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.confirm_dispatch(cx))),
+            )
+    }
+
     fn render_detail(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.selected_card()?;
         let mut panel = div()
@@ -218,6 +337,16 @@ impl BoardView {
             .gap_2()
             .child(div().child(format!("{} — {}", card.task_id, card.title)));
         if !model::is_pending_review(&card) {
+            if card.display == "ready" && card.live_dispatch.is_none() {
+                let id = card.task_id.to_string();
+                panel = panel.child(
+                    review_action(format!("board-dispatch-{id}"), "Dispatch", true, p)
+                        .on_click(cx.listener(move |this, _, _, cx| this.choose_dispatch(&id, cx))),
+                );
+            }
+            if self.dispatch_task.as_deref() == Some(card.task_id.as_str()) {
+                panel = panel.child(self.render_dispatch(p, cx));
+            }
             return Some(panel.into_any_element());
         }
         let can_reject = self.reject_enabled(cx);

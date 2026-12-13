@@ -1,6 +1,6 @@
 //! Tab content integration (Editor, Diff, Terminal, Source Control) and file operations.
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gpui::{AnyElement, App, Context, Window, div, prelude::*, rgb};
 use std::sync::Arc;
@@ -10,8 +10,8 @@ use sorcar_core::ProjectKind;
 use super::git_ops::RuntimeGitOps;
 use crate::model::editor::{Document, OpenResult};
 use crate::model::files::{
-    FileModelError, PathChange, build_exclude_path_prefixes, create_file as model_create_file,
-    delete_to_trash, rename_file as model_rename_file,
+    FileModelError, PathChange, create_file as model_create_file, delete_to_trash,
+    rename_file as model_rename_file,
 };
 use crate::model::files::{list_workspace_entries, normalize_path_string, paths_match};
 use crate::model::layout::{
@@ -24,7 +24,7 @@ use crate::views::source_control::{OpenDiff, SourceControlPanel};
 
 use super::{Shell, tab_kind_key};
 use crate::views::board::BoardView;
-use crate::views::chat::ChatView;
+use crate::views::chat::{ChatView, ChatViewEvent};
 
 const NO_RUNTIME: &str = "Runtime not connected";
 
@@ -123,7 +123,17 @@ impl Shell {
                     .into_any_element(),
                 None => div().p_4().child(NO_RUNTIME).into_any_element(),
             },
-            TabKind::Board { .. } => match self.boards.get(&tab.id) {
+            TabKind::WorkerChat { .. } | TabKind::Agents | TabKind::Timeline { .. } => {
+                match self.panels.workers.get(&tab.id) {
+                    Some(v) => div().size_full().child(v.clone()).into_any_element(),
+                    None => div().child(NO_RUNTIME).into_any_element(),
+                }
+            }
+            TabKind::Settings => match self.panels.settings.get(&tab.id) {
+                Some(v) => div().size_full().child(v.clone()).into_any_element(),
+                None => div().child(NO_RUNTIME).into_any_element(),
+            },
+            TabKind::Board { .. } => match self.panels.boards.get(&tab.id) {
                 Some(board) => div()
                     .flex_1()
                     .size_full()
@@ -277,6 +287,10 @@ impl Shell {
             self.editor_placeholders.remove(closed_id);
             self.diffs.remove(closed_id);
             self.terminals.remove(closed_id);
+            self.panels.workers.remove(closed_id);
+            self.panels.settings.remove(closed_id);
+            self.panels.boards.remove(closed_id);
+            self.chats.remove(closed_id);
         }
 
         if let Some((_, error)) = outcome.refused.first() {
@@ -420,17 +434,42 @@ impl Shell {
                     && let Some(bridge) = self.bridge.clone()
                 {
                     let (chat_id, cwd) = (chat_id.clone(), cwd.clone());
+                    let tab_id = tab.id.clone();
                     let view = cx.new(|cx| ChatView::new(bridge, chat_id, cwd, cx));
+                    cx.subscribe(&view, move |shell, _, ev: &ChatViewEvent, cx| match ev {
+                        ChatViewEvent::ChatChanged(id) => {
+                            shell.set_chat_tab_id(&tab_id, id.clone(), cx);
+                            shell.maybe_timeline(&tab_id, id.clone(), cx);
+                        }
+                        ChatViewEvent::TitleChanged(title) => {
+                            shell.set_chat_tab_title(&tab_id, title.clone(), cx);
+                        }
+                        ChatViewEvent::OpenAccounts => {
+                            shell.open_tab_of("Settings", TabKind::Settings, cx);
+                        }
+                    })
+                    .detach();
                     self.chats.insert(tab.id.clone(), view);
                 }
             }
+            TabKind::WorkerChat { .. }
+            | TabKind::Agents
+            | TabKind::Timeline { .. }
+            | TabKind::Settings => self.ensure_runtime_panel(tab.clone(), cx),
             TabKind::Board { run_id } => {
-                if !self.boards.contains_key(&tab.id)
+                if !self.panels.boards.contains_key(&tab.id)
                     && let Some(bridge) = self.bridge.clone()
                 {
                     let run_id = run_id.clone();
-                    let view = cx.new(|cx| BoardView::new(bridge, run_id, cx));
-                    self.boards.insert(tab.id.clone(), view);
+                    let workspace = self.active_workspace();
+                    let view = cx.new(|cx| {
+                        let view = BoardView::new(bridge, run_id, cx);
+                        match workspace {
+                            Some(w) => view.in_workspace(w.path),
+                            None => view,
+                        }
+                    });
+                    self.panels.boards.insert(tab.id.clone(), view);
                 }
             }
             TabKind::SourceControl | TabKind::Placeholder => {}
@@ -534,33 +573,5 @@ impl Shell {
         self.workspace_reads.source_control = Some(panel);
         self.workspace_reads.source_control_subscription = Some(sub);
         self.workspace_reads.source_control_workspace = Some(workspace.id);
-    }
-
-    pub(crate) fn quick_open_location(&self) -> Option<(PathBuf, Vec<String>)> {
-        let root = self.active_workspace_root()?;
-        let root_str = root.to_string_lossy();
-        let other_paths: Vec<_> = self
-            .sidebar
-            .groups
-            .iter()
-            .flat_map(|g| g.rows.iter())
-            .map(|r| r.workspace.path.to_string_lossy())
-            .collect();
-        let other_refs: Vec<&str> = other_paths.iter().map(|p| p.as_ref()).collect();
-        let exclude_prefixes = build_exclude_path_prefixes(&root_str, &other_refs);
-        Some((root, exclude_prefixes))
-    }
-
-    fn find_editor_tab_by_path(&self, target: &str) -> Option<(String, TabId)> {
-        for (pane_id, pane) in &self.layout.panes {
-            for tab in &pane.tabs {
-                if let TabKind::Editor { path, .. } = &tab.kind
-                    && paths_match(path, target)
-                {
-                    return Some((pane_id.clone(), tab.id.clone()));
-                }
-            }
-        }
-        None
     }
 }

@@ -108,6 +108,10 @@ fn action_label(a: &Action) -> String {
         Action::ZoomReset => "Reset Zoom",
         Action::NewChat => "New Chat",
         Action::OpenBoard => "Orchestration Board",
+        Action::OpenSettings => "Settings…",
+        Action::OpenAgents => "Agents",
+        Action::OpenTimeline => "Timeline",
+        Action::ToggleAutoTimeline => "Toggle automatic Timeline for multiple workers",
     }
     .into()
 }

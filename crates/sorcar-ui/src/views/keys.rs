@@ -93,6 +93,10 @@ pub fn palette_actions() -> Vec<Action> {
         Action::ZoomReset,
         Action::NewChat,
         Action::OpenBoard,
+        Action::OpenSettings,
+        Action::OpenAgents,
+        Action::OpenTimeline,
+        Action::ToggleAutoTimeline,
     ]
 }
 
@@ -215,7 +219,15 @@ fn push_binding(out: &mut Vec<KeyBinding>, action: &Action, stroke: &str) {
         Action::ZoomIn => KeyBinding::new(stroke, ZoomIn, shell_ctx),
         Action::ZoomOut => KeyBinding::new(stroke, ZoomOut, shell_ctx),
         Action::ZoomReset => KeyBinding::new(stroke, ZoomReset, shell_ctx),
-        Action::SelectWorkspace(_) | Action::NewChat | Action::OpenBoard => return,
+        Action::SelectWorkspace(_)
+        | Action::NewChat
+        | Action::OpenBoard
+        | Action::OpenSettings
+        | Action::OpenAgents
+        | Action::OpenTimeline
+        | Action::ToggleAutoTimeline => {
+            return;
+        }
     };
     out.push(binding);
 }

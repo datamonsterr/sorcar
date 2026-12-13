@@ -399,3 +399,13 @@ impl RawChat {
         })
     }
 }
+
+/// Board workers also belong to the current profile. Read only the dispatch
+/// ledger, never a client-supplied list of run IDs or the global SO history.
+pub async fn board_roots(chat_db: &Path) -> Result<Vec<String>, StoreError> {
+    let Some(parent) = chat_db.parent() else {
+        return Ok(Vec::new());
+    };
+    let db = sorcar_core::paths::db_path(parent);
+    Ok(tokio::task::spawn_blocking(move || sorcar_core::store::dispatch_run_ids(&db)).await??)
+}

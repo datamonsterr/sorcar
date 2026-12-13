@@ -1,8 +1,10 @@
 //! Main application shell view.
+mod accessors;
 mod actions;
 mod agents_wiring;
 mod content;
 mod git_ops;
+mod locations;
 pub(crate) mod prompt_input;
 mod render;
 mod sidebar_wiring;
@@ -14,6 +16,8 @@ mod terminals_tests;
 mod tests;
 #[cfg(test)]
 mod tests_agents;
+#[cfg(test)]
+mod tests_chat_journey;
 #[cfg(test)]
 mod tests_content;
 #[cfg(test)]
@@ -89,6 +93,8 @@ pub enum OverlayMode {
     None,
     /// Command and workspace palette (`Mod+K`).
     CommandPalette,
+    /// Filter commands to new tab types.
+    NewTab,
     /// Fuzzy file quick open (`Mod+P`).
     QuickOpen,
 }
@@ -119,6 +125,10 @@ pub(crate) fn tab_kind_key(kind: &TabKind) -> &'static str {
         TabKind::SourceControl => "source_control",
         TabKind::Chat { .. } => "chat",
         TabKind::Board { .. } => "board",
+        TabKind::Settings => "settings",
+        TabKind::WorkerChat { .. } => "worker-chat",
+        TabKind::Agents => "agents",
+        TabKind::Timeline { .. } => "timeline",
         TabKind::Placeholder => "placeholder",
     }
 }
@@ -132,6 +142,14 @@ struct WorkspaceReads {
     explorer_task: Option<gpui::Task<()>>,
     #[cfg(test)]
     test_git_ops: Option<Arc<dyn crate::model::source_control::GitOps>>,
+}
+
+#[derive(Default)]
+struct RuntimePanels {
+    auto_timeline: bool,
+    boards: BTreeMap<TabId, Entity<BoardView>>,
+    settings: BTreeMap<TabId, Entity<super::settings::Settings>>,
+    workers: BTreeMap<TabId, Entity<super::workers::Workers>>,
 }
 
 /// GPUI application shell containing sidebars, nested panes, content views, and overlays.
@@ -168,7 +186,7 @@ pub struct Shell {
     pub(crate) terminals: BTreeMap<TabId, Entity<TerminalPane>>,
     pub(crate) bridge: Option<SharedBridge>,
     pub(crate) chats: BTreeMap<TabId, Entity<ChatView>>,
-    pub(crate) boards: BTreeMap<TabId, Entity<BoardView>>,
+    panels: RuntimePanels,
     workspace_reads: WorkspaceReads,
     quick_open_task: Option<gpui::Task<()>>,
     pub(crate) inline_message: Option<String>,
@@ -225,7 +243,7 @@ impl Shell {
             terminals: BTreeMap::new(),
             bridge: None,
             chats: BTreeMap::new(),
-            boards: BTreeMap::new(),
+            panels: RuntimePanels::default(),
             workspace_reads: WorkspaceReads {
                 source_control: None,
                 source_control_workspace: None,
@@ -283,6 +301,11 @@ impl Shell {
 
     /// Attaches the profile Store used to restore and persist workspace layouts and sidebar state.
     pub fn attach_store(&mut self, store: Rc<Store>) {
+        self.panels.auto_timeline = store
+            .get_app_state_json("ui.auto_timeline")
+            .ok()
+            .flatten()
+            .unwrap_or(false);
         if let Ok(Some(layouts)) = WorkspaceLayouts::restore(&store, "ui.workspace_layouts") {
             self.workspace_layouts = layouts;
         }
@@ -341,6 +364,9 @@ impl Shell {
         {
             self.select_workspace(&id, cx);
         }
+        if let Some(tab) = self.layout.active_tab().cloned() {
+            self.ensure_tab_view(&tab.id, cx);
+        }
         cx.notify();
     }
 
@@ -367,6 +393,75 @@ impl Shell {
     /// Clears the inline message banner.
     pub fn clear_inline_message(&mut self) {
         self.inline_message = None;
+    }
+
+    /// Persists the active workspace layout into the attached profile store.
+    pub(crate) fn persist_workspace_layouts(&mut self) {
+        if self.workspace_id.is_empty() {
+            return;
+        }
+        self.workspace_layouts
+            .save_active(self.workspace_id.clone(), self.layout.clone());
+        if let Some(store) = &self.store
+            && let Err(error) = self
+                .workspace_layouts
+                .persist(store, "ui.workspace_layouts")
+        {
+            self.inline_message = Some(error.to_string());
+        }
+    }
+
+    /// Updates a chat tab's associated `chat_id` and persists the workspace layout.
+    pub(crate) fn set_chat_tab_id(
+        &mut self,
+        tab_id: &str,
+        chat_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut changed = false;
+        for pane in self.layout.panes.values_mut() {
+            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id)
+                && let TabKind::Chat { chat_id: slot, .. } = &mut tab.kind
+            {
+                *slot = chat_id.clone();
+                if chat_id.is_none() {
+                    tab.title = "Chat".to_owned();
+                }
+                changed = true;
+                break;
+            }
+        }
+        if changed {
+            self.persist_workspace_layouts();
+            cx.notify();
+        }
+    }
+
+    /// Updates a chat tab's title and persists the workspace layout.
+    pub(crate) fn set_chat_tab_title(
+        &mut self,
+        tab_id: &str,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        if title.trim().is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for pane in self.layout.panes.values_mut() {
+            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id)
+                && matches!(tab.kind, TabKind::Chat { .. })
+                && tab.title != title
+            {
+                tab.title = title;
+                changed = true;
+                break;
+            }
+        }
+        if changed {
+            self.persist_workspace_layouts();
+            cx.notify();
+        }
     }
 
     /// Switches workspace by string identifier and restores its saved pane layout.
@@ -422,154 +517,6 @@ impl Shell {
         tab: &Tab,
     ) -> Option<Box<dyn crate::views::terminal_slot::TerminalSurface>> {
         self.terminal_factory.as_ref().map(|factory| factory(tab))
-    }
-
-    /// Returns the currently selected right sidebar tab.
-    pub fn right_sidebar_tab(&self) -> RightSidebarTab {
-        self.right_sidebar_tab
-    }
-
-    /// Switches the right sidebar between Explorer and Source Control.
-    pub fn set_right_sidebar_tab(&mut self, tab: RightSidebarTab, cx: &mut Context<Self>) {
-        let changed = self.right_sidebar_tab != tab;
-        self.right_sidebar_tab = tab;
-        if tab == RightSidebarTab::SourceControl
-            && (changed || self.workspace_reads.source_control_dirty)
-        {
-            self.sync_source_control(cx);
-        }
-        cx.notify();
-    }
-
-    /// Returns the active UI zoom scale (`1.0` = 100%).
-    pub fn zoom_scale(&self) -> f32 {
-        self.zoom_scale
-    }
-
-    /// Returns the current workspace sidebar model.
-    pub fn sidebar_model(&self) -> &SidebarModel {
-        &self.sidebar
-    }
-
-    /// Returns the active workspace identifier string.
-    pub fn active_workspace_id(&self) -> &str {
-        &self.workspace_id
-    }
-
-    /// Returns the active core [`Workspace`] record if a store is attached.
-    pub fn active_workspace(&self) -> Option<Workspace> {
-        let active = self.sidebar.active.as_ref()?;
-        self.sidebar
-            .groups
-            .iter()
-            .flat_map(|g| g.rows.iter())
-            .find(|r| &r.workspace.id == active)
-            .map(|r| r.workspace.clone())
-    }
-
-    /// Returns the active workspace root directory on disk, if any.
-    pub fn active_workspace_root(&self) -> Option<PathBuf> {
-        self.active_workspace().map(|ws| ws.path)
-    }
-
-    /// Returns the active explorer file listing.
-    pub fn explorer_entries(&self) -> &[TreeEntry] {
-        &self.workspace_reads.explorer_entries
-    }
-
-    /// Returns the active source control panel entity, if the active workspace is a Git repo.
-    pub fn source_control_panel(&self) -> Option<&Entity<SourceControlPanel>> {
-        self.workspace_reads.source_control.as_ref()
-    }
-
-    /// Returns the live [`EditorView`] entity for a tab id, if open.
-    pub fn editor_view(&self, tab_id: &str) -> Option<&Entity<EditorView>> {
-        self.editors.get(tab_id)
-    }
-
-    /// Returns the live [`DiffView`] entity for a tab id, if open.
-    pub fn diff_view(&self, tab_id: &str) -> Option<&Entity<DiffView>> {
-        self.diffs.get(tab_id)
-    }
-
-    /// Returns the live [`TerminalPane`] entity for a tab id, if open.
-    pub fn terminal_pane(&self, tab_id: &str) -> Option<&Entity<TerminalPane>> {
-        self.terminals.get(tab_id)
-    }
-
-    /// Returns the active modal overlay mode.
-    pub fn overlay_mode(&self) -> OverlayMode {
-        self.overlay_mode
-    }
-
-    /// Returns the interactive overlay entity, if created in a GPUI context.
-    pub fn palette_overlay(&self) -> Option<&Entity<PaletteOverlay>> {
-        self.palette_overlay.as_ref()
-    }
-
-    /// Returns the active sidebar inline prompt state.
-    pub fn sidebar_prompt(&self) -> &SidebarPrompt {
-        &self.sidebar_prompt
-    }
-
-    /// Renders the sidebar inline prompt text input.
-    pub(crate) fn render_prompt_input(&self) -> AnyElement {
-        match &self.prompt_input {
-            Some(input) => div().child(input.clone()).into_any_element(),
-            None => div().into_any_element(),
-        }
-    }
-
-    /// Adds a terminal tab in the focused pane without requiring a GPUI context.
-    pub fn new_terminal(&mut self, cwd: impl Into<String>) -> TabId {
-        let id = self.next_tab_id("terminal");
-        let number = self.next_tab_seq - 1;
-        let tab = Tab {
-            id: id.clone(),
-            title: format!("Terminal {number}"),
-            kind: TabKind::Terminal { cwd: cwd.into() },
-        };
-        if let Some(pane) = self.layout.panes.get_mut(&self.layout.focused_pane) {
-            pane.active_tab = Some(tab.id.clone());
-            pane.tabs.push(tab);
-        }
-        id
-    }
-
-    /// Splits the focused pane to the right.
-    pub fn split_right(&mut self) {
-        let new_id = self.next_pane_id();
-        let _ = self.layout.split(
-            &self.layout.focused_pane.clone(),
-            SplitDirection::Right,
-            new_id,
-        );
-    }
-
-    /// Splits the focused pane downward.
-    pub fn split_down(&mut self) {
-        let new_id = self.next_pane_id();
-        let _ = self.layout.split(
-            &self.layout.focused_pane.clone(),
-            SplitDirection::Down,
-            new_id,
-        );
-    }
-
-    pub(crate) fn next_tab_id(&mut self, prefix: &str) -> TabId {
-        let n = self.next_tab_seq;
-        self.next_tab_seq += 1;
-        format!("{prefix}-{n}")
-    }
-
-    pub(crate) fn next_pane_id(&mut self) -> String {
-        loop {
-            let candidate = format!("pane-{}", self.next_pane_seq);
-            self.next_pane_seq += 1;
-            if !self.layout.panes.contains_key(&candidate) {
-                return candidate;
-            }
-        }
     }
 }
 

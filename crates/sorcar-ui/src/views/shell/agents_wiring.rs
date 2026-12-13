@@ -92,7 +92,12 @@ impl Shell {
         self.bridge.as_ref()
     }
 
-    fn open_tab_of(&mut self, title: &str, kind: TabKind, cx: &mut Context<Self>) -> TabId {
+    pub(super) fn open_tab_of(
+        &mut self,
+        title: &str,
+        kind: TabKind,
+        cx: &mut Context<Self>,
+    ) -> TabId {
         let id = self.next_tab_id(tab_kind_key(&kind));
         let tab = Tab {
             id: id.clone(),
@@ -116,11 +121,160 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> TabId {
         let cwd = cwd.into();
-        self.open_tab_of("Chat", TabKind::Chat { chat_id, cwd }, cx)
+        let id = self.open_tab_of(
+            "Chat",
+            TabKind::Chat {
+                chat_id: chat_id.clone(),
+                cwd,
+            },
+            cx,
+        );
+        self.maybe_timeline(&id, chat_id, cx);
+        self.persist_workspace_layouts();
+        id
     }
 
     /// Opens an orchestration board tab for `run_id` (the run picker when `None`).
     pub fn open_board(&mut self, run_id: Option<String>, cx: &mut Context<Self>) -> TabId {
         self.open_tab_of("Board", TabKind::Board { run_id }, cx)
+    }
+}
+
+impl Shell {
+    pub(super) fn ensure_runtime_panel(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        use crate::views::workers::{OpenWorkspace, WorkerChat, Workers};
+        use gpui::AppContext as _;
+        let Some(bridge) = self.bridge.clone() else {
+            return;
+        };
+        if tab.kind == TabKind::Settings {
+            self.panels.settings.entry(tab.id).or_insert_with(|| {
+                let settings = cx.new(|cx| crate::views::settings::Settings::new(bridge, cx));
+                cx.subscribe(
+                    &settings,
+                    |shell, _, login: &crate::views::settings::ManualLogin, cx| {
+                        let id = shell.open_terminal(".", cx);
+                        if let Some(pane) = shell.terminals.get(&id) {
+                            pane.update(cx, |terminal, _| {
+                                terminal.discard_persistence();
+                                terminal.surface_mut().write_input(login.0.as_bytes());
+                            });
+                        }
+                    },
+                )
+                .detach();
+                settings
+            });
+        } else if let std::collections::btree_map::Entry::Vacant(entry) =
+            self.panels.workers.entry(tab.id)
+        {
+            let view = cx.new(|cx| {
+                Workers::new(
+                    bridge,
+                    matches!(tab.kind, TabKind::Timeline { .. }),
+                    if let TabKind::WorkerChat { run } = &tab.kind {
+                        Some(run.clone())
+                    } else {
+                        None
+                    },
+                    if let TabKind::Timeline { chat } = tab.kind {
+                        chat
+                    } else {
+                        None
+                    },
+                    cx,
+                )
+            });
+            cx.subscribe(&view, |shell, _, path: &OpenWorkspace, cx| {
+                let existing = shell
+                    .sidebar
+                    .groups
+                    .iter()
+                    .flat_map(|g| g.rows.iter())
+                    .find(|r| r.workspace.path == path.0)
+                    .map(|r| r.workspace.id.clone());
+                if let Some(id) = existing {
+                    shell.select_workspace(&id, cx);
+                } else {
+                    shell.add_project(path.0.clone(), cx);
+                }
+            })
+            .detach();
+            cx.subscribe(&view, |shell, _, request: &WorkerChat, cx| {
+                shell.open_tab_of(
+                    &format!("Chat · {}", request.0),
+                    TabKind::WorkerChat {
+                        run: request.0.clone(),
+                    },
+                    cx,
+                );
+            })
+            .detach();
+            entry.insert(view);
+        }
+    }
+}
+
+impl Shell {
+    pub(super) fn toggle_auto_timeline(&mut self, cx: &mut Context<Self>) {
+        let enabled = !self.panels.auto_timeline;
+        if let Some(store) = &self.store
+            && let Err(e) = store.set_app_state_json("ui.auto_timeline", &enabled)
+        {
+            self.inline_message = Some(e.to_string());
+        } else {
+            self.panels.auto_timeline = enabled;
+            self.set_notice(if enabled {
+                "Automatic Timeline enabled"
+            } else {
+                "Automatic Timeline disabled"
+            });
+        }
+        cx.notify();
+    }
+    pub(super) fn maybe_timeline(
+        &self,
+        tab_id: &str,
+        chat: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::model::layout::LayoutTreeExt as _;
+        let (true, Some(bridge), Some(chat)) =
+            (self.panels.auto_timeline, self.bridge.clone(), chat)
+        else {
+            return;
+        };
+        let tab_id = tab_id.to_owned();
+        cx.spawn(async move |this, cx| {
+            let params = json!({"chat":chat});
+            let Ok(snapshot) = cx
+                .background_executor()
+                .spawn(async move { bridge.call("workers.snapshot", params) })
+                .await
+            else {
+                return;
+            };
+            if snapshot["rows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|row| row["depth"].as_u64().is_some_and(|depth| depth > 0))
+                .take(2)
+                .count()
+                == 2
+            {
+                this.update(cx, |shell, cx| {
+                    if shell.panels.auto_timeline
+                        && let Some(tab) = shell.layout.active_tab()
+                        && tab.id == tab_id
+                        && matches!(&tab.kind,TabKind::Chat{chat_id:Some(id),..} if *id==chat)
+                    {
+                        shell.open_tab_of("Timeline", TabKind::Timeline { chat: Some(chat) }, cx);
+                    }
+                })
+                .ok(); // ignore: shell closed
+            }
+        })
+        .detach();
     }
 }

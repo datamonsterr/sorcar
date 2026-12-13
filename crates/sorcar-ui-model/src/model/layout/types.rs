@@ -63,6 +63,20 @@ pub enum TabKind {
         /// Orchestration run id.
         run_id: Option<String>,
     },
+    /// Account and runtime preferences.
+    Settings,
+    /// Worker hierarchy.
+    Agents,
+    /// Chat attached to a worker without creating another session.
+    WorkerChat {
+        /// Existing SO run id, revalidated against the active profile.
+        run: String,
+    },
+    /// Lifecycle lanes.
+    Timeline {
+        /// Restrict this tab to one chat when automatically opened.
+        chat: Option<String>,
+    },
     /// Empty pane placeholder.
     Placeholder,
 }

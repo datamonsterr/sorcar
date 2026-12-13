@@ -77,6 +77,8 @@ pub(crate) fn headroom(
 /// An enabled, signed-in account with no headroom data.
 pub(crate) fn account(name: &str, harness: Harness, active: u32, cap: u32) -> AccountView {
     AccountView {
+        holder: None,
+        holder_epoch: None,
         name: name.into(),
         harness,
         signed_in: SignInState::SignedIn,

@@ -123,6 +123,9 @@ fn severity(s: HeadroomStatus) -> u8 {
 /// One row of the accounts list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountRow {
+    /// Machine holding the login, when synchronized.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<String>,
     /// Account name.
     pub name: String,
     /// Harness of the account.
@@ -198,6 +201,7 @@ impl AccountRow {
         let earliest_5h = headroom.iter().filter_map(|h| h.five_hour_resets_at).min();
         Self {
             name: a.name.clone(),
+            holder: a.holder.clone(),
             harness: a.harness,
             signed_in: a.signed_in,
             needs_sign_in: a.signed_in == SignInState::SignedOut,

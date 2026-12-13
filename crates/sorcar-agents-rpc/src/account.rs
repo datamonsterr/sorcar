@@ -17,6 +17,24 @@ use crate::route;
 use crate::state::{Shared, publish_account, to_json};
 
 pub(crate) fn register(reg: &mut Registry, shared: &Arc<Shared>) -> Result<(), RpcError> {
+    register_settings(reg, shared)?;
+    route(
+        reg,
+        shared,
+        "account.moveHere",
+        |shared, _, params| async move {
+            let name = Params::new(params)?.str("account")?;
+            to_json(
+                &shared
+                    .accounts()
+                    .await?
+                    .connection()
+                    .move_here(name)
+                    .await
+                    .map_err(|e| so_error(&e))?,
+            )
+        },
+    )?;
     route(reg, shared, "account.list", list)?;
     route(reg, shared, "account.add", add)?;
     route(reg, shared, "account.login", login)?;
@@ -46,11 +64,46 @@ async fn list(shared: Arc<Shared>, _ctx: CallContext, params: Value) -> Result<V
         .accounts()
         .await
         .map_err(|e| account_error(&e))?;
+    let suggested = if p.flag("suggestions")? {
+        let names = view
+            .rows
+            .iter()
+            .map(|row| row.name.clone())
+            .collect::<Vec<_>>();
+        let path = shared.account_options.path_var.clone();
+        Some(
+            tokio::task::spawn_blocking(move || suggestions(&names, path.as_deref()))
+                .await
+                .map_err(|_| RpcError::new(ErrorCode::Internal, "cannot suggest account names"))?,
+        )
+    } else {
+        None
+    };
     if let Some(h) = harness {
         view.rows
             .retain(|r| r.harness.to_string().eq_ignore_ascii_case(h.trim()));
     }
-    to_json(&view)
+    let mut result = to_json(&view)?;
+    if let Some(names) = suggested {
+        result["suggestions"] = names;
+    }
+    Ok(result)
+}
+
+fn suggestions(names: &[String], path: Option<&std::ffi::OsStr>) -> Value {
+    use sorcar_agents::accounts::{next_account_name, shadows_command};
+    let existing = names.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut names = json!({});
+    for harness in [
+        Harness::Codex,
+        Harness::Claude,
+        Harness::Agy,
+        Harness::Opencode,
+    ] {
+        names[harness.as_str()] = json!(next_account_name(harness, &existing, &|name| path
+            .is_some_and(|p| shadows_command(name, p, &std::path::Path::is_file))));
+    }
+    names
 }
 
 async fn add(shared: Arc<Shared>, ctx: CallContext, params: Value) -> Result<Value, RpcError> {
@@ -273,4 +326,181 @@ async fn so_status(
     _params: Value,
 ) -> Result<Value, RpcError> {
     to_json(&shared.accounts().await?.status_bar().await)
+}
+
+fn add_holders<'a>(
+    machines: &mut Value,
+    rows: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+) {
+    let mut held = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for (name, holder) in rows {
+        if let Some(host) = holder {
+            held.entry(host).or_default().push(name);
+        }
+    }
+    for machine in machines.as_array_mut().into_iter().flatten() {
+        if let Some(name) = machine["name"].as_str() {
+            machine["held_names"] = json!(held.remove(name).unwrap_or_default());
+        }
+    }
+}
+
+fn register_settings(reg: &mut Registry, shared: &Arc<Shared>) -> Result<(), RpcError> {
+    route(
+        reg,
+        shared,
+        "settings.machines",
+        |shared, _, params| async move {
+            let accounts = shared.accounts().await?;
+            let mut machines = accounts
+                .connection()
+                .settings_mesh_machines(params)
+                .await
+                .map_err(|e| so_error(&e))?;
+            // A degraded account service must not hide the machine status snapshot.
+            if machines.as_array().is_some_and(|m| !m.is_empty())
+                && let Ok(view) = accounts.accounts().await
+            {
+                add_holders(
+                    &mut machines,
+                    view.rows
+                        .iter()
+                        .map(|r| (r.name.as_str(), r.holder.as_deref())),
+                );
+            }
+            Ok(machines)
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.invite",
+        |shared, _, params| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .settings_mesh_invite(params)
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.join",
+        |shared, _, params| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .settings_mesh_join(params)
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.machineSet",
+        |shared, _, params| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .settings_machine_set(params)
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    register_routing(reg, shared)
+}
+
+fn register_routing(reg: &mut Registry, shared: &Arc<Shared>) -> Result<(), RpcError> {
+    route(
+        reg,
+        shared,
+        "settings.levels",
+        |shared, _, params| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .settings_levels_get(params)
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.saveLevels",
+        |shared, _, params| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .settings_levels_put(params)
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.provider",
+        |shared, _, _| async move {
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .provider()
+                .await
+                .map_err(|e| so_error(&e))
+        },
+    )?;
+    route(
+        reg,
+        shared,
+        "settings.providerSave",
+        |shared, _, params| async move {
+            let patch = serde_json::from_value(params)
+                .map_err(|_| invalid_argument("invalid system one settings"))?;
+            shared
+                .accounts()
+                .await?
+                .connection()
+                .save_provider(patch)
+                .await
+                .map_err(|_| invalid_argument("SO rejected the provider settings"))
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn acct_015_suggestions_skip_existing_names_and_path_commands() {
+        let bin = tempfile::tempdir().unwrap();
+        std::fs::write(bin.path().join("codex-1"), "test").unwrap();
+        let names = suggestions(&["codex-2".to_owned()], Some(bin.path().as_os_str()));
+        assert_eq!(names["codex"], "codex-3");
+    }
+
+    #[test]
+    fn mesh_002_held_names_only_match_the_reported_holder() {
+        let mut machines = json!([{"name":"desk"},{"name":"offline","status":"unreachable"}]);
+        add_holders(
+            &mut machines,
+            [
+                ("codex-1", Some("desk")),
+                ("none", None),
+                ("other", Some("third")),
+            ],
+        );
+        assert_eq!(machines[0]["held_names"], json!(["codex-1"]));
+        assert_eq!(machines[1]["held_names"], json!([]));
+        assert_eq!(machines[1]["status"], "unreachable");
+    }
 }
