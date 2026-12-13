@@ -10,14 +10,16 @@
 use std::time::Duration;
 
 use chrono::Utc;
+use serde_json::{Value, json};
 use so_core::proto::ListRunsParams;
 use so_core::{Harness, RunState};
 use sorcar_agents::accounts::earliest_reset_for_harness;
-use sorcar_agents::service::{ChangeKind, ChatError, SendOutcome, start_failure_view};
+use sorcar_agents::service::{ChangeKind, ChatChange, ChatError, SendOutcome, start_failure_view};
 use sorcar_agents::status::ChatStatus;
 use sorcar_agents::store::{ChatStore, StoreError};
 use sorcar_agents::view::ItemView;
-use sorcar_so::testing::{PROMPT, SoTestEnv};
+use sorcar_so::testing::{PROMPT, SoTestEnv, WAIT_TIMEOUT, expect_stdin, init_msg, script};
+use tokio::sync::broadcast;
 
 use crate::service_support::*;
 
@@ -271,35 +273,80 @@ async fn chat_014_success_unfocused_marks_unread() {
 
 #[tokio::test]
 async fn chat_014_success_focused_is_not_marked_unread() {
-    let fx = Fx::new(&[("claude-a", finishing())]).await;
+    let fx = Fx::new(&[("claude-a", controlled_turn(turn()))]).await;
+    let changes = fx.svc.changes();
     let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
     fx.svc.focus(&chat).unwrap();
-    wait_status(&fx.svc, &chat, ChatStatus::Done).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    assert_eq!(
+        finish_turn(&fx, &chat, changes).await.unwrap(),
+        (ChatStatus::Done, false)
+    );
     assert!(!fx.svc.list(None, None).unwrap()[0].unread);
 }
 
 #[tokio::test]
 async fn chat_014_failed_not_marked_done_unread() {
-    let fx = Fx::new(&[("claude-a", failing_script())]).await;
-    let mut changes = fx.svc.changes();
+    let fx = Fx::new(&[("claude-a", controlled_turn([json!({"exit": 1})]))]).await;
+    let changes = fx.svc.changes();
     let chat = fx.svc.start(fx.req(PROMPT)).await.unwrap();
+    assert_eq!(
+        finish_turn(&fx, &chat, changes).await.unwrap(),
+        (ChatStatus::Failed, false)
+    );
     // The state change to failed and the run-finished event (which carries the reason) are
     // separate SO events, so wait until the failed chat shows why.
     wait_view(&fx.svc, &chat, "failed with a banner", |v| {
         v.status == ChatStatus::Failed && v.banner.is_some()
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!fx.svc.list(None, None).unwrap()[0].unread);
     assert!(fx.svc.unread_workspaces().is_empty());
-    let mut finished = None;
-    while let Ok(c) = changes.try_recv() {
-        if let ChangeKind::Finished { status, notify } = c.kind {
-            finished = Some((status, notify));
-        }
+}
+
+const FINISH_TURN: &str = "finish the task";
+
+/// Waits for a live message before the harness can finish.
+fn controlled_turn(ending: impl IntoIterator<Item = Value>) -> String {
+    let mut steps = vec![
+        expect_stdin(PROMPT),
+        json!({"stdout": init_msg()}),
+        expect_stdin(FINISH_TURN),
+    ];
+    steps.extend(ending);
+    script(&steps)
+}
+
+async fn finish_turn(
+    fx: &Fx,
+    chat: &str,
+    mut changes: broadcast::Receiver<ChatChange>,
+) -> Result<(ChatStatus, bool), String> {
+    wait_status(&fx.svc, chat, ChatStatus::Working).await;
+    let out = fx
+        .svc
+        .steer(chat, FINISH_TURN)
+        .await
+        .map_err(|err| format!("steer chat {chat}: {err}"))?;
+    if !matches!(out, SendOutcome::Sent { .. }) {
+        return Err(format!("steering chat {chat} returned {out:?}"));
     }
-    assert_eq!(finished, Some((ChatStatus::Failed, false)));
+
+    tokio::time::timeout(WAIT_TIMEOUT, async {
+        loop {
+            let change = changes
+                .recv()
+                .await
+                .map_err(|err| format!("receive changes for chat {chat}: {err}"))?;
+            if change.chat_id == chat
+                && let ChangeKind::Finished { status, notify } = change.kind
+            {
+                return Ok((status, notify));
+            }
+        }
+    })
+    .await
+    .map_err(|_| format!("timed out waiting for Finished for chat {chat}"))?
 }
 
 #[tokio::test]

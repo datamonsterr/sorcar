@@ -153,11 +153,6 @@ pub(crate) fn any_then_turn() -> String {
     script(&steps)
 }
 
-/// Reads the prompt, then dies without a result: the run fails (not a quota failure).
-pub(crate) fn failing_script() -> String {
-    script(&[expect_stdin(PROMPT), json!({"exit": 1})])
-}
-
 /// Reads the prompt and ends on a claude usage limit.
 pub(crate) fn quota_script() -> String {
     script(&[
